@@ -1,0 +1,1 @@
+{"$schema":"https://json.schemastore.org/vercel","cleanUrls":true,"functions":{"api/file.js":{"maxDuration":60},"api/parse.js":{"maxDuration":60},"api/zip.js":{"maxDuration":60}}}
