@@ -431,6 +431,66 @@ async function parseXiaohongshu(inputUrl) {
 }
 
 // ---------- 抖音 ----------
+// ttwid（2026-12-01 沙箱实测）：抖音分享页 SSR 要带 ttwid Cookie 才能拿到数据，
+// 否则机房 IP 只返回约 72KB 的 JSVM 反爬壳（无 _ROUTER_DATA / videoInfoRes）。
+// 注册：POST https://ttwid.bytedance.com/ttwid/union/register/（见 registerTtwid），
+// 成功后 Set-Cookie 里的 ttwid 取出来 URL-decode 再用，格式 1|<30位随机>|<unix时间戳>|<sha256>，
+// Max-Age 约 1 年。只放内存缓存，不写文件、不持久化、不需要 key。
+// 流程：短链跳转拿 aweme_id 和类型（note/video）→ 抓干净地址
+// https://www.iesdouyin.com/share/note/<id>/ 或 /share/video/<id>/（移动 UA + Cookie:
+// ttwid=<值>）→ 读 _ROUTER_DATA 里 videoInfoRes.item_list。短链跳转落地的带跟踪参数
+// 地址即使带 Cookie 也拿不到数据，不要直接抓它。详情接口（aweme/v1/web/aweme/detail）
+// 要 a_bogus 签名，不实现，只保留作最后兜底。
+
+const TTWID_REGISTER_URL = 'https://ttwid.bytedance.com/ttwid/union/register/';
+const TTWID_REGISTER_BODY = {
+  region: 'cn',
+  aid: 1768,
+  needFid: false,
+  service: 'www.douyin.com',
+  migrate_info: { ticket: '', source: 'node' },
+  cbUrlProtocol: 'https',
+  union: true,
+};
+/** ttwid 只放内存，不写文件、不持久化。 */
+let cachedTtwid = null;
+
+/** 注册一个 ttwid：成功返回解码后的 token，失败返回 null（调用方按老流程走）。 */
+async function registerTtwid() {
+  try {
+    const res = await fetchWithTimeout(
+      TTWID_REGISTER_URL,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(TTWID_REGISTER_BODY),
+      },
+      10000
+    );
+    if (!res.ok) return null;
+    const json = await res.json().catch(() => null);
+    if (!json || json.status_code !== 0) return null;
+    const setCookie =
+      typeof res.headers.getSetCookie === 'function'
+        ? res.headers.getSetCookie()
+        : [res.headers.get('set-cookie') || ''];
+    for (const c of setCookie) {
+      const m = String(c || '').match(/(?:^|;\s*)ttwid=([^;]+)/);
+      if (m && m[1]) return decodeURIComponent(m[1]);
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/** 取 ttwid：有内存缓存直接用；forceRefresh=true 时重新注册一次（分享页没取到数据时用）。 */
+async function getTtwid(forceRefresh = false) {
+  if (!forceRefresh && cachedTtwid) return cachedTtwid;
+  const t = await registerTtwid();
+  if (t) cachedTtwid = t;
+  return t;
+}
 
 function normalizeDouyinUrl(u) {
   return u.replace('/playwm/', '/play/');
@@ -532,12 +592,19 @@ function findNoteItem(data, awemeId) {
   return walk(data) || fallback;
 }
 
-/** 图文帖通道：读 /note/ 分享页的 _ROUTER_DATA，解析作者、文案、标签和图片列表。 */
-async function parseDouyinNotePage(awemeId, resolved) {
+/**
+ * 抖音分享页通道：干净地址 https://www.iesdouyin.com/share/<note|video>/<id>/，
+ * 必须带 ttwid Cookie + 移动 UA（桌面 UA 只返回 JSVM 反爬壳），读 _ROUTER_DATA 里
+ * videoInfoRes.item_list，解析作者、文案、标签和图片/视频列表。取不到数据返回 null，
+ * 调用方决定是否重注册再试。forceRefresh=true 时先重新注册一个 ttwid 再抓。
+ */
+async function parseDouyinSharePage(awemeId, kind, resolved, forceRefresh = false) {
+  const ttwid = await getTtwid(forceRefresh);
+  if (!ttwid) return null;
   let html = '';
   try {
-    const res = await fetchWithTimeout(`https://www.douyin.com/note/${awemeId}`, {
-      headers: { ...defaultHeaders('https://www.douyin.com/'), 'User-Agent': DESKTOP_UA },
+    const res = await fetchWithTimeout(`https://www.iesdouyin.com/share/${kind}/${awemeId}/`, {
+      headers: { ...defaultHeaders('https://www.douyin.com/'), Cookie: `ttwid=${ttwid}` },
     });
     if (!res.ok) return null;
     html = await res.text();
@@ -549,28 +616,8 @@ async function parseDouyinNotePage(awemeId, resolved) {
   if (!data) return null;
   const first = findNoteItem(data, awemeId);
   if (!first) return null;
-  const images = (Array.isArray(first.images) ? first.images : [])
-    .map((im, i) => douyinImageEntry(im, i))
-    .filter(Boolean);
-  if (!images.length && !first.desc) return null;
-  const author = first.author || {};
-  const music = first.music || {};
-  const musicList = (music.play_url && music.play_url.url_list) || [];
-  const n = {
-    videoUrl: null,
-    videoUrls: [],
-    images,
-    coverUrl: images[0] ? images[0].url : null,
-    audioUrl: musicList[0] ? decodeEntities(musicList[0]) : null,
-    authorName: author.nickname || '',
-    authorAvatar:
-      author.avatar_thumb && author.avatar_thumb.url_list
-        ? decodeEntities(author.avatar_thumb.url_list[0] || '')
-        : '',
-    authorId: author.uid || author.short_id || '',
-    desc: first.desc || '',
-    createTime: first.create_time || null,
-  };
+  const n = awemeFromDetail(first);
+  if (!n.videoUrl && !(n.images && n.images.length) && !n.desc) return null;
   return finishDouyin(n, awemeId, resolved);
 }
 
@@ -582,13 +629,14 @@ async function parseDouyin(inputUrl) {
     return { ok: false, errorCode: 'bad_link', error: '没从链接里找到作品 ID，请粘贴完整的抖音分享链接。' };
   }
 
-  // 0) 图文帖：短链会跳转到 /note/ 分享页，先走 share/note 通道（双遍重试防空壳页）
-  if (/\/note\//.test(resolved)) {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const note = await parseDouyinNotePage(awemeId, resolved);
-      if (note) return note;
-      await sleep(600);
-    }
+  const kind = /\/note\//.test(resolved) ? 'note' : 'video';
+
+  // 0) 干净分享页 + ttwid（移动 UA + Cookie: ttwid=<值>）：取不到数据时重注册一次再试。
+  //    注册本身失败（getTtwid 返回 null）时直接落到下面老兜底，不编内容。
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const share = await parseDouyinSharePage(awemeId, kind, resolved, attempt === 1);
+    if (share) return share;
+    await sleep(600);
   }
 
   // 1) 先试视频页内嵌数据

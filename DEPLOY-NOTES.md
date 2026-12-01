@@ -40,3 +40,19 @@
 - 静态页 index.html / app.js / styles.css 本地 200。
 - 注意：Vercel 也是机房 IP，小红书解析在 Vercel 上同样可能被拦，
   上线后需在用户手机真实网络上实测解析。
+
+## 抖音 ttwid（2026-12-01，本地改动未推 GitHub、未部署）
+
+- 改动：`api/parse.js`（+81/−33）新增 `registerTtwid()` / `getTtwid()`，`parseDouyinNotePage`
+  改为 `parseDouyinSharePage`；`README.md` 补了抖音 ttwid 说明。其它平台、样式、
+  返回字段、版本号一律未动。
+- 机制：注册一次（`POST ttwid.bytedance.com/ttwid/union/register/`，body 见 README），
+  成功取 `Set-Cookie` 里的 ttwid URL-decode 后用，内存缓存，不写文件、不持久化、
+  不需要 key；分享页没取到数据时重注册一次再试；注册失败走老报错。
+  必须抓干净地址 `iesdouyin.com/share/note/<id>/` 或 `/share/video/<id>/`，
+  带移动 UA + `Cookie: ttwid=<值>`；桌面 UA 只返回 JSVM 反爬壳，
+  短链跳转落地的带跟踪参数地址即使带 Cookie 也拿不到数据。
+- 本地实测通过（`node --check` 通过；直接调真实 handler）：
+  图文 `https://v.douyin.com/P8U6fPHgRn8/` 成功（noteType=image、1 张图、作者呆呆颠）；
+  视频 `https://v.douyin.com/HuT9132ZQGI/` 成功（noteType=video、作者陈天睡大觉、
+  无水印播放地址正常）。
