@@ -21,6 +21,10 @@ const ALLOWED_SUFFIXES = [
   'pstatp.com',
   'snssdk.com',
   'iesdouyin.com',
+  // 快手：视频 kwimgs.com / kwaicdn.com，封面/头像/音频 yximgs.com（2026-12-01 沙箱实测）
+  'kwimgs.com',
+  'kwaicdn.com',
+  'yximgs.com',
 ];
 
 const MOBILE_UA =
@@ -144,9 +148,11 @@ module.exports = async function handler(req, res) {
     try {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), 60000);
-      const referer = /douyin|bytecdn|pstatp|snssdk|iesdouyin|douyinvod|zjcdn/.test(url)
-        ? 'https://www.douyin.com/'
-        : 'https://www.xiaohongshu.com/';
+      const referer = /kuaishou|kwimgs|kwaicdn|yximgs/.test(url)
+        ? 'https://www.kuaishou.com/'
+        : /douyin|bytecdn|pstatp|snssdk|iesdouyin|douyinvod|zjcdn/.test(url)
+          ? 'https://www.douyin.com/'
+          : 'https://www.xiaohongshu.com/';
       const r = await fetch(url, {
         signal: ctrl.signal,
         headers: { 'User-Agent': MOBILE_UA, Referer: referer },

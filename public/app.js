@@ -88,6 +88,20 @@ function imageFilename(img) {
   return `super-${String(img.index + 1).padStart(2, '0')}${ext}`;
 }
 
+function platformName(p) {
+  return p === 'douyin' ? '抖音' : p === 'kuaishou' ? '快手' : p === 'bilibili' ? '哔哩哔哩' : p === 'weibo' ? '微博' : '小红书';
+}
+
+function fmtDuration(sec) {
+  const s = Number(sec) || 0;
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  const mm = String(m).padStart(2, '0');
+  const ss = String(r).padStart(2, '0');
+  return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+}
+
 function render(data) {
   current = data;
   resultEl.hidden = false;
@@ -103,9 +117,13 @@ function render(data) {
     author.appendChild(img);
   }
   const name = document.createElement('span');
-  name.textContent = (data.author && data.author.name ? data.author.name : '未知作者') +
-    (data.platform === 'douyin' ? ' · 抖音' : ' · 小红书');
+  name.textContent = (data.author && data.author.name ? data.author.name : '未知作者');
   author.appendChild(name);
+  // 平台标识：微信绿小标签（文字即可，不画 logo）
+  const platformTag = document.createElement('span');
+  platformTag.className = 'platform-tag';
+  platformTag.textContent = platformName(data.platform);
+  author.appendChild(platformTag);
 
   $('title').textContent = data.title || '（无标题）';
   $('body').textContent = data.body || '';
@@ -159,12 +177,27 @@ function render(data) {
   }
 
   const vb = $('videoBlock');
-  if (data.video && data.video.url) {
-    vb.hidden = false;
+  const hasVideo = !!(data.video && data.video.url);
+  // 有视频直链，或有视频提示（直链有效期 / 只有 DASH 分轨）时都显示视频区。
+  const showVideoBlock = hasVideo || !!data.videoNote;
+  vb.hidden = !showVideoBlock;
+  if (showVideoBlock) {
     const player = $('videoPlayer');
-    player.src = data.video.url;
-    player.poster = data.video.coverUrl || data.coverUrl || '';
-    $('dlVideoBtn').onclick = () => saveOne(fileUrl({ url: data.video.url }, 'video.mp4'), 'video.mp4');
+    player.style.display = hasVideo ? '' : 'none';
+    if (hasVideo) {
+      player.src = data.video.url;
+      player.poster = data.video.coverUrl || data.coverUrl || '';
+    } else {
+      player.removeAttribute('src');
+      player.load();
+    }
+    const dlBtn = $('dlVideoBtn');
+    dlBtn.style.display = hasVideo ? '' : 'none';
+    if (hasVideo) {
+      const partNo = data.part && data.part.page > 1 ? `-p${data.part.page}` : '';
+      const vName = `video${partNo}.mp4`;
+      dlBtn.onclick = () => saveOne(fileUrl({ url: data.video.url }, vName), vName);
+    }
     const audioBtn = $('dlAudioBtn');
     const audioNote = $('audioNote');
     if (data.audioUrl) {
@@ -176,13 +209,46 @@ function render(data) {
       audioNote.hidden = !data.audioNote;
       audioNote.textContent = data.audioNote || '';
     }
-  } else {
-    vb.hidden = true;
+    // B 站分 P 选择器：换分 P 就按 ?p=N 重新解析。
+    const partsRow = $('partsRow');
+    const partSelect = $('partSelect');
+    if (data.platform === 'bilibili' && data.parts && data.parts.length > 1) {
+      partsRow.hidden = false;
+      partSelect.innerHTML = '';
+      data.parts.forEach((p) => {
+        const opt = document.createElement('option');
+        opt.value = String(p.page);
+        opt.textContent = `P${p.page} · ${p.part || `第 ${p.page}P`}（${fmtDuration(p.duration)}）`;
+        if (data.part && p.page === data.part.page) opt.selected = true;
+        partSelect.appendChild(opt);
+      });
+      partSelect.onchange = () => {
+        inputEl.value = `https://www.bilibili.com/video/${data.noteId}?p=${partSelect.value}`;
+        doParse();
+      };
+    } else {
+      partsRow.hidden = true;
+    }
+    // 清晰度 / 时长 / 分 P 数
+    const videoMeta = $('videoMeta');
+    const metaBits = [];
+    if (hasVideo && data.video.qualityLabel) metaBits.push(data.video.qualityLabel);
+    if (data.duration) metaBits.push(`时长 ${fmtDuration(data.duration)}`);
+    if (data.parts && data.parts.length > 1) metaBits.push(`共 ${data.parts.length} 个分 P`);
+    videoMeta.hidden = !metaBits.length;
+    videoMeta.textContent = metaBits.join(' · ');
+    // 直链有效期 / DASH 提示
+    const videoNoteEl = $('videoNote');
+    videoNoteEl.hidden = !data.videoNote;
+    videoNoteEl.textContent = data.videoNote || '';
   }
 
   $('imgCount').textContent = data.images && data.images.length
     ? `图片 ${data.images.length} 张（原图 ${(data.images.filter((i) => i.quality === 'original').length)} · 预览图 ${(data.images.filter((i) => i.quality !== 'original').length)}）`
     : '图片 0 张';
+  const imageNoteEl = $('imageNote');
+  imageNoteEl.hidden = !data.imageNote;
+  imageNoteEl.textContent = data.imageNote || '';
   const grid = $('grid');
   grid.innerHTML = '';
   (data.images || []).forEach((img) => {
@@ -316,7 +382,7 @@ async function doParse() {
   if (!value) {
     parseMsg.hidden = false;
     parseMsg.className = 'msg';
-    parseMsg.textContent = '请先粘贴小红书或抖音的链接。';
+    parseMsg.textContent = '请先粘贴小红书、抖音、快手、哔哩哔哩或微博的链接。';
     return;
   }
   parseBtn.disabled = true;
@@ -337,7 +403,15 @@ async function doParse() {
       return;
     }
     render(data);
-    parseMsg.textContent = `解析成功：${data.images ? data.images.length : 0} 张图${data.video ? ' + 视频' : ''}，原图 ${data.images ? data.images.filter((i) => i.quality === 'original').length : 0} 张`;
+    let okText;
+    if (data.platform === 'bilibili') {
+      okText = `解析成功：视频${data.video && data.video.qualityLabel ? ' · ' + data.video.qualityLabel : ''}${data.parts && data.parts.length > 1 ? `，共 ${data.parts.length} 个分 P` : ''}`;
+    } else {
+      const imgTotal = data.images ? data.images.length : 0;
+      const origTotal = data.images ? data.images.filter((i) => i.quality === 'original').length : 0;
+      okText = `解析成功：${imgTotal} 张图${data.video ? ' + 视频' : ''}，原图 ${origTotal} 张`;
+    }
+    parseMsg.textContent = okText;
     saveHistory(data);
   } catch (e) {
     parseMsg.className = 'msg';
@@ -400,7 +474,7 @@ function renderHistory() {
     const t = document.createElement('span');
     t.textContent = h.title;
     const s = document.createElement('small');
-    s.textContent = `${h.platform === 'douyin' ? '抖音' : '小红书'} · ${h.author} · ${new Date(h.time).toLocaleString()}`;
+    s.textContent = `${platformName(h.platform)} · ${h.author} · ${new Date(h.time).toLocaleString()}`;
     left.appendChild(t);
     left.appendChild(s);
     const del = document.createElement('button');
@@ -415,6 +489,13 @@ function renderHistory() {
     item.appendChild(left);
     item.appendChild(del);
     item.addEventListener('click', () => {
+      // B 站直链带签名、有效期短：历史记录不直接用缓存结果，重新解析拿新直链。
+      if (h.data && h.data.platform === 'bilibili' && h.data.sourceUrl) {
+        inputEl.value = h.data.sourceUrl;
+        doParse();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
       render(h.data);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });

@@ -3,19 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Super 下载 · 小红书 / 抖音解析</title>
-<meta name="description" content="粘贴小红书或抖音链接，解析标题、作者、文案、高清原图与视频，一键下载到本地。">
+<title>Super 下载 · 小红书 / 抖音 / 快手 / 哔哩哔哩 / 微博解析</title>
+<meta name="description" content="粘贴小红书、抖音、快手、哔哩哔哩或微博链接，解析标题、作者、文案、高清原图与视频，一键下载到本地。">
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
 <main class="page">
   <header>
     <h1>Super 下载</h1>
-    <p class="sub">粘贴小红书 / 抖音链接，解析原图与视频，下载到本地。</p>
+    <p class="sub">粘贴小红书 / 抖音 / 快手 / 哔哩哔哩 / 微博链接，解析原图与视频，下载到本地。</p>
   </header>
 
   <section class="parse-box">
-    <textarea id="input" rows="3" placeholder="粘贴小红书 / 抖音链接，或 App 里复制的整段分享文案"></textarea>
+    <textarea id="input" rows="3" placeholder="粘贴小红书 / 抖音 / 快手 / 哔哩哔哩 / 微博链接，或 App 里复制的整段分享文案"></textarea>
     <div class="row">
       <button id="pasteBtn" class="btn ghost" type="button">粘贴</button>
       <button id="parseBtn" class="btn primary" type="button">解析</button>
@@ -32,18 +32,25 @@
     <div class="actions" id="topActions"></div>
 
     <div id="videoBlock" class="video-block" hidden>
+      <div id="partsRow" class="parts-row" hidden>
+        <label for="partSelect">分 P</label>
+        <select id="partSelect"></select>
+      </div>
       <video id="videoPlayer" controls playsinline preload="metadata" referrerpolicy="no-referrer"></video>
       <div class="row">
         <button id="dlVideoBtn" class="btn primary" type="button">下载视频</button>
         <button id="dlAudioBtn" class="btn ghost" type="button" hidden>下载音频</button>
       </div>
       <p id="audioNote" class="hint" hidden></p>
+      <p id="videoMeta" class="hint" hidden></p>
+      <p id="videoNote" class="hint" hidden></p>
     </div>
 
     <div class="grid-head">
       <span id="imgCount"></span>
       <span class="legend"><i class="badge original">原图</i> 高清原图 · <i class="badge preview">预览图</i> 1080 预览</span>
     </div>
+    <p id="imageNote" class="hint" hidden></p>
     <div id="grid" class="grid"></div>
   </section>
 
@@ -54,7 +61,7 @@
     <div id="historyList" class="history-list" hidden></div>
   </section>
 
-  <footer>解析失败时请换个网络或过一会儿再试；小红书 / 抖音会对服务器 IP 做限制。</footer>
+  <footer>解析失败时请换个网络或过一会儿再试；小红书 / 抖音 / 快手 / 哔哩哔哩 / 微博会对服务器 IP 做限制。</footer>
 </main>
 
 <div id="toast" class="toast" role="status" hidden>
