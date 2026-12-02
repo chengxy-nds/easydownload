@@ -1652,9 +1652,15 @@ function safeJsonParse(text) {
   }
 }
 
-/** 调 B 站 JSON 接口：只发 User-Agent；view 调用多发 Cookie: buvid3=<值>（playurl 不发）。微信可能改写请求头，以真机为准。 */
-async function getBilibiliJson(url, timeoutMs, buvid3) {
+/** 调 B 站 JSON 接口：只发 User-Agent；view 调用多发 Cookie: buvid3=<值>（playurl 不发）。
+ * playurl 必须带 Referer: https://www.bilibili.com/video/<BV>——B 站取流接口查 Referer：
+ * 不带 Referer 放行，带了非 B 站的 Referer 就回 403（2026-12-02 沙箱实测：Referer 为
+ * localhost / example.com / devtools:// 都是 403，bilibili.com 根地址是 200）。
+ * 模拟器里 Chrome 会自动给请求贴上自己的 Referer（且不让代码改），所以模拟器测不了
+ * 取流这一步；真机上微信不贴网页 Referer，以真机实测为准。微信可能改写请求头，以真机为准。 */
+async function getBilibiliJson(url, timeoutMs, buvid3, referer) {
   const headers = { 'User-Agent': BILIBILI_UA };
+  if (referer) headers.Referer = referer;
   // 注意：微信可能改写 / 忽略 Cookie 请求头，以真机实际发出的为准。
   if (buvid3) headers.Cookie = 'buvid3=' + buvid3;
   let r;
@@ -1939,7 +1945,10 @@ async function parseBilibili(inputUrl) {
           cid +
           '&qn=' +
           qn +
-          '&platform=html5&high_quality=1'
+          '&platform=html5&high_quality=1',
+        undefined,
+        undefined,
+        'https://www.bilibili.com/video/' + bvid
       );
       if (r.json && r.json.code === -400 && attempt === 0) {
         await sleep(600);

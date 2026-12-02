@@ -536,6 +536,7 @@ let buvid3SpiCalls = 0;
 let buvid3SpiShouldFail = false;
 const biliViewRequests = [];
 let biliViewCalls = {};
+const biliPlayurlRequests = [];
 
 // ttwid 单测用的 mock 状态：注册次数、注册失败开关、分享页请求记录（url + Cookie 头）。
 const mockStorage = {};
@@ -764,8 +765,12 @@ global.wx = {
       }
       return;
     }
-    // 哔哩哔哩：取流——P2 的 cid 返回 1080P，其余返回 720P。
+    // 哔哩哔哩：取流——记录每次请求的 Referer（取流接口查 Referer，错了回 403）；P2 的 cid 返回 1080P，其余返回 720P。
     if (url.indexOf('api.bilibili.com/x/player/playurl') !== -1) {
+      biliPlayurlRequests.push({
+        url,
+        referer: (opts.header && (opts.header.Referer || opts.header.referer)) || '',
+      });
       if (url.indexOf('cid=299329375') !== -1) {
         done({ statusCode: 200, data: BILI_PLAYURL_80, header: {} });
       } else {
@@ -1728,6 +1733,7 @@ async function main() {
   buvid3SpiCalls = 0;
   biliViewRequests.length = 0;
   biliViewCalls = {};
+  biliPlayurlRequests.length = 0;
   const buvid3FaultFlow = await parse.parseNote('https://www.bilibili.com/video/BV1dhyrzME9J');
   check(
     '全流程：buvid3 故障链接经 view 带 Cookie 解析成功、标题与 UP 主正确',
@@ -1749,6 +1755,11 @@ async function main() {
     '全流程：buvid3 故障链接 view 请求带了 Cookie: buvid3=、只注册一次',
     biliViewRequests.length === 1 && biliViewRequests[0].cookie === 'buvid3=' + BUVID3_A && buvid3SpiCalls === 1,
     JSON.stringify({ biliViewRequests, buvid3SpiCalls })
+  );
+  check(
+    '全流程：B 站取流请求带了 Referer: 视频页地址（取流接口查 Referer，错了回 403）',
+    biliPlayurlRequests.length === 1 && biliPlayurlRequests[0].referer === 'https://www.bilibili.com/video/BV1dhyrzME9J',
+    JSON.stringify(biliPlayurlRequests)
   );
   const buvid3FaultFlow2 = await parse.parseNote('https://www.bilibili.com/video/BV1dhyrzME9J');
   check(
