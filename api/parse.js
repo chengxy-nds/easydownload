@@ -322,7 +322,7 @@ async function parseXiaohongshu(inputUrl) {
     resolved.match(/noteId=([0-9a-zA-Z]+)/);
   const noteId = idMatch ? idMatch[1] : null;
   if (!noteId) {
-    return { ok: false, errorCode: 'bad_link', error: '没从链接里找到笔记 ID，请粘贴完整的小红书分享链接。' };
+    return { ok: false, errorCode: 'bad_link', error: '没找到笔记 ID，请粘贴完整的小红书分享链接。' };
   }
   const token = u.searchParams.get('xsec_token') || '';
   const source = u.searchParams.get('xsec_source') || '';
@@ -371,7 +371,7 @@ async function parseXiaohongshu(inputUrl) {
     }
     const note = pickNoteFromState(state, noteId);
     if (!note) {
-      return { ok: false, errorCode: 'note_unavailable', error: '页面打开了，但里面没有这篇笔记的数据，可能是笔记已删除、私密或链接已过期。' };
+      return { ok: false, errorCode: 'note_unavailable', error: '没读到这篇笔记，可能是已删除、私密或链接已过期。' };
     }
 
     const user = note.user || {};
@@ -420,13 +420,13 @@ async function parseXiaohongshu(inputUrl) {
       images,
       video,
       audioUrl: null,
-      audioNote: video ? '视频本身带声音，独立音频需从视频中提取，本工具暂不提供在线提取，请直接下载视频。' : null,
+      audioNote: video ? '音频在视频里，请直接下载视频。' : null,
     };
   }
   return {
     ok: false,
     errorCode: 'note_unavailable',
-    error: `小红书这次没能打开这篇笔记（最后状态：${lastStatus || lastCode || '网络异常'}）。可能原因：笔记已删除 / 私密 / 链接过期，或服务器 IP 被小红书临时拦截。换个网络或过一会儿再试一次。`,
+    error: `小红书没打开这篇笔记（${lastStatus || lastCode || '网络异常'}）：可能已删除、私密、链接过期或被拦截。换个网络或稍后再试。`,
   };
 }
 
@@ -626,7 +626,7 @@ async function parseDouyin(inputUrl) {
   const idMatch = resolved.match(/\/(?:video|note)\/(\d+)/);
   const awemeId = idMatch ? idMatch[1] : null;
   if (!awemeId) {
-    return { ok: false, errorCode: 'bad_link', error: '没从链接里找到作品 ID，请粘贴完整的抖音分享链接。' };
+    return { ok: false, errorCode: 'bad_link', error: '没找到作品 ID，请粘贴完整的抖音分享链接。' };
   }
 
   const kind = /\/note\//.test(resolved) ? 'note' : 'video';
@@ -690,7 +690,7 @@ async function parseDouyin(inputUrl) {
   return {
     ok: false,
     errorCode: 'note_unavailable',
-    error: '抖音这次没能读到这条作品的数据，可能是链接已失效，或抖音拦截了服务器访问。换个网络或过一会儿再试一次。',
+    error: '抖音没读到这条作品，链接可能失效或被拦截，换个网络或稍后再试。',
   };
 }
 
@@ -711,7 +711,7 @@ function finishDouyin(n, awemeId, resolved) {
     images: isImage ? n.images : [],
     video: !isImage && n.videoUrl ? { url: n.videoUrl, coverUrl: n.coverUrl } : null,
     audioUrl: n.audioUrl,
-    audioNote: n.audioUrl ? null : '这条作品没有提供独立的背景音乐地址，音乐在视频文件里。',
+    audioNote: n.audioUrl ? null : '音乐在视频文件里。',
   };
 }
 
@@ -852,7 +852,7 @@ function extractKuaishouData(html) {
           index: i, url, width: null, height: null,
           liveVideoUrl: null, quality: 'preview', originalUrl: null,
         })),
-        imageNote: '图集图片为通用抓取，未确认到官方图集字段，可能不全；如缺图请在快手 App 内查看原作品。',
+        imageNote: '图集可能不全，缺图请在快手 App 查看原作品。',
       };
     }
     if (caption || authorName) {
@@ -881,7 +881,7 @@ function finishKuaishou(n, noteId, resolved) {
     images: isImage ? n.images : [],
     video: !isImage && n.videoUrl ? { url: n.videoUrl, coverUrl: n.coverUrl } : null,
     audioUrl: n.audioUrl,
-    audioNote: n.audioUrl ? null : '这条作品没有提供独立的背景音乐地址，音乐在视频文件里。',
+    audioNote: n.audioUrl ? null : '音乐在视频文件里。',
     imageNote: n.imageNote || null,
   };
 }
@@ -890,7 +890,7 @@ async function parseKuaishou(inputUrl) {
   const resolved = await resolveUrl(inputUrl);
   const id = extractKuaishouIdFromUrl(resolved) || extractKuaishouIdFromUrl(inputUrl);
   if (!id) {
-    return { ok: false, errorCode: 'bad_link', error: '没从链接里找到快手作品 ID，请粘贴 App 里复制的完整快手分享链接（短链或作品页地址）。' };
+    return { ok: false, errorCode: 'bad_link', error: '没找到快手作品 ID，请粘贴 App 里复制的完整分享链接。' };
   }
   // 先请求移动分享页 m.gifshow.com/fw/photo/<id>；失败再试跳转后的原始分享页。
   const attempts = ['https://m.gifshow.com/fw/photo/' + id];
@@ -908,18 +908,18 @@ async function parseKuaishou(inputUrl) {
     if (!html) continue;
     const data = extractKuaishouData(html);
     if (data.blocked) {
-      return { ok: false, errorCode: 'blocked', error: '快手这次只返回了反爬验证页，页面里没有作品数据。可能原因：作品仅登录可见 / 触发验证码 / 地区限制，或服务器 IP 被快手临时拦截。换个网络或过一会儿再试一次。' };
+      return { ok: false, errorCode: 'blocked', error: '快手只返回了反爬验证页：作品仅登录可见，或被拦截。换个网络或稍后再试。' };
     }
     if (data.found) return finishKuaishou(data, id, resolved);
     if (data.noMediaReason === 'images_unsupported') sawAlbum = true;
   }
   if (sawAlbum) {
-    return { ok: false, errorCode: 'images_unsupported', error: '该作品图片暂不支持：页面里没有找到这条图集作品的图片地址，视频作品请确认链接无误后重试。' };
+    return { ok: false, errorCode: 'images_unsupported', error: '该作品图片暂不支持，请确认链接无误后重试。' };
   }
   return {
     ok: false,
     errorCode: 'note_unavailable',
-    error: '快手这次没能读到这条作品的数据，可能是链接已失效，或快手拦截了服务器访问。换个网络或过一会儿再试一次。如果这是一条图集作品，该作品图片暂不支持。',
+    error: '快手没读到这条作品，链接可能失效或被拦截，换个网络或稍后再试。',
   };
 }
 
@@ -1021,7 +1021,7 @@ function buildBilibiliBase(v, sourceUrl, pageNo) {
     video: null,
     audioUrl: null,
     audioNote: null,
-    videoNote: '视频直链带签名、有效期较短（约 25 分钟后可能失效），请解析后尽快下载，不要久存。',
+    videoNote: '直链约 25 分钟后失效，请尽快下载。',
     qualityNote: null,
     duration: v.duration || 0,
     parts: pages,
@@ -1036,7 +1036,7 @@ function parseBilibiliViewData(viewJson, bvid, sourceUrl, pageNo) {
     return {
       ok: false,
       errorCode: 'bili_blocked',
-      error: 'B 站这次没有返回有效的视频信息（可能是请求被拦截），请换个网络或过一会儿再试。',
+      error: 'B 站没返回有效的视频信息（可能被拦截），换个网络或稍后再试。',
     };
   }
   if (viewJson.code !== 0 || !viewJson.data) {
@@ -1062,7 +1062,7 @@ function parseBilibiliViewData(viewJson, bvid, sourceUrl, pageNo) {
       return {
         ok: false,
         errorCode: 'bili_blocked',
-        error: 'B 站拦截了这次请求（-412），请换个网络或过一会儿再试。',
+        error: 'B 站拦截了这次请求（-412），换个网络或稍后再试。',
       };
     }
     return {
@@ -1081,7 +1081,7 @@ function parseBilibiliPageData(state, bvid, sourceUrl, pageNo) {
     return {
       ok: false,
       errorCode: 'note_unavailable',
-      error: 'B 站页面打开了，但里面没有这条视频的数据，可能是视频已删除或链接已过期。',
+      error: '没读到这条视频，可能是已删除或链接已过期。',
     };
   }
   return buildBilibiliBase(vd, sourceUrl, pageNo);
@@ -1154,14 +1154,14 @@ function parseBilibiliPlayurlData(playJson) {
   return {
     ok: false,
     errorCode: 'note_unavailable',
-    error: 'B 站没有给出这条视频可直接下载的地址（可能是 1080P+ / 大会员内容，需要登录后才能拿到）。',
+    error: '没有可直接下载的地址（1080P+ / 大会员内容需登录）。',
   };
 }
 
 function finishBilibili(base, stream) {
   const qualityNote =
     stream.quality && stream.quality < 80
-      ? `该视频匿名访问最高 ${stream.qualityLabel}（已按 1080P 请求，实际返回 ${stream.qualityLabel}）；1080P+ / 大会员内容需要登录 Cookie，匿名拿不到。`
+      ? `匿名最高 ${stream.qualityLabel}；1080P+ / 大会员内容需登录。`
       : null;
   return Object.assign({}, base, {
     video: stream.videoUrl
@@ -1170,12 +1170,12 @@ function finishBilibili(base, stream) {
     audioUrl: stream.dashAudioUrl || null,
     audioNote: stream.dashAudioUrl
       ? null
-      : '音频已包含在视频文件里（单文件 MP4 音画已合一），无需单独下载。',
+      : '音频已在视频里，无需单独下载。',
     qualityNote,
     dashAvailable: !!stream.dashAvailable,
     videoNote:
       stream.dashAvailable && !stream.videoUrl
-        ? '这条视频只给了 DASH 分轨地址（音画分离），需要 ffmpeg 合并后才能播放，本工具暂不支持合并，请在 B 站 App 内观看。'
+        ? '仅 DASH 分轨（音画分离），暂不支持合并，请在 B 站 App 观看。'
         : base.videoNote,
   });
 }
@@ -1257,7 +1257,7 @@ async function parseBilibili(inputUrl) {
       return {
         ok: false,
         errorCode: 'bad_link',
-        error: '没从链接里找到 BV 号，请粘贴完整的 B 站视频分享链接（bilibili.com/video/BV… 或 b23.tv 短链）。',
+        error: '没找到 BV 号，请粘贴完整的 B 站视频分享链接。',
       };
     }
   }
@@ -1326,7 +1326,7 @@ async function parseBilibili(inputUrl) {
       ok: false,
       errorCode: 'bili_blocked',
       error:
-        'B 站这次没能返回这条视频的信息（view 接口被拦截且视频页也没读到）。可能原因：B 站拦截了服务器访问，或视频已删除。换个网络（手机网络成功率更高）或过一会儿再试一次。',
+        'B 站没返回这条视频的信息（可能被拦截或已删除），换个网络或稍后再试。',
     };
   }
   if (!base.ok) return base;
@@ -1622,7 +1622,7 @@ function parseWeiboShowData(showJson) {
     return {
       ok: false,
       errorCode: 'note_unavailable',
-      error: '微博页面打开了，但里面没有这条帖子的数据，可能是帖子已删除或链接已过期。',
+      error: '没读到这条帖子，可能是已删除或链接已过期。',
     };
   }
   return { ok: true, mblog: parseWeiboMblog(mblog, 0) };
@@ -1753,11 +1753,11 @@ function finishWeibo(n, noteId, resolved, opts) {
       : null,
     audioUrl: null,
     audioNote: hasVideo
-      ? '视频本身带声音，独立音频需从视频中提取，本工具暂不提供在线提取，请直接下载视频。'
+      ? '音频在视频里，请直接下载视频。'
       : null,
     videoNote:
       mainIsLow && opts.hdFailed
-        ? '本次只拿到 ≤720P 视频，微博高清线路未接通；高清请在微博 App 内查看。'
+        ? '只拿到 ≤720P，高清请在微博 App 查看。'
         : null,
     imageNote: null,
   };
@@ -1926,7 +1926,7 @@ async function parseWeiboById(found, resolvedUrl) {
     return {
       ok: false,
       errorCode: 'bad_link',
-      error: '微博链接里的帖子 ID 看不懂，请粘贴微博 App 里复制的完整分享链接。',
+      error: '没读懂微博帖子 ID，请粘贴 App 里复制的完整分享链接。',
     };
   }
   // 先跑访客会话再取数；302（访客过期）/ 418 时刷新访客、退避重试，最多 4 次。
@@ -1962,14 +1962,14 @@ async function parseWeiboById(found, resolvedUrl) {
         ok: false,
         errorCode: 'weibo_visitor',
         error:
-          '微博访客鉴权没通过（无 Cookie 时接口会 302 到鉴权页）：访客会话没拿到可用的 SUB/SUBP，请换个网络或过一会儿再试一次。',
+          '微博访客鉴权没通过，请换个网络或稍后再试。',
       };
     }
     return {
       ok: false,
       errorCode: 'weibo_blocked',
       error:
-        '微博这次没能返回这条帖子的数据（可能是 418 反爬或网络问题），请换个网络或过一会儿再试一次。',
+        '微博没返回这条帖子的数据（可能 418 反爬或网络问题），换个网络或稍后再试。',
     };
   }
   const parsed = parseWeiboShowData(showJson);
@@ -2024,7 +2024,7 @@ async function parseWeiboFid(inputUrl, fid) {
     return {
       ok: false,
       errorCode: 'note_unavailable',
-      error: '这个微博视频链接（fid）没读到内容，请在微博 App 里打开该视频、复制帖子链接再粘贴。',
+      error: '这个微博视频链接没读到内容，请在微博 App 打开视频、复制帖子链接再粘贴。',
     };
   }
   const f2 = extractWeiboIdFromHtml(html);
@@ -2050,7 +2050,7 @@ async function parseWeiboFid(inputUrl, fid) {
   return {
     ok: false,
     errorCode: 'note_unavailable',
-    error: '这个微博视频链接（fid）里没找到可下载的视频地址，请在微博 App 里打开该视频、复制帖子链接再粘贴。',
+    error: '这个微博视频链接里没找到可下载的视频，请在微博 App 打开视频、复制帖子链接再粘贴。',
   };
 }
 
@@ -2060,7 +2060,7 @@ async function parseWeibo(inputUrl) {
     return {
       ok: false,
       errorCode: 'bad_link',
-      error: '没从链接里找到微博帖子 ID，请粘贴微博 App 里复制的完整分享链接。',
+      error: '没找到微博帖子 ID，请粘贴 App 里复制的完整分享链接。',
     };
   }
   if (found.kind === 'redirect') {
@@ -2105,7 +2105,7 @@ module.exports = async function handler(req, res) {
     }
   }
   const input = String((body && body.input) || '').trim();
-  if (!input) return res.status(400).json({ ok: false, errorCode: 'bad_input', error: '请先粘贴小红书、抖音、快手、哔哩哔哩或微博的链接。' });
+  if (!input) return res.status(400).json({ ok: false, errorCode: 'bad_input', error: '请先粘贴链接。' });
 
   const urls = extractUrls(input);
   const url = urls[0] || input;
@@ -2118,7 +2118,7 @@ module.exports = async function handler(req, res) {
     return res.status(400).json({
       ok: false,
       errorCode: 'bad_link',
-      error: '没认出这是小红书、抖音、快手、哔哩哔哩或微博的链接，请粘贴 App 里复制的完整分享链接。',
+      error: '没认出这个链接，请粘贴 App 里复制的完整分享链接。',
     });
   }
   try {

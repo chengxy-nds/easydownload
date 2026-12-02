@@ -2,12 +2,66 @@
 /* Super 下载前端：解析 → 展示 → 直接下载（真正的下载链接，不用分享面板）。 */
 
 const $ = (id) => document.getElementById(id);
-const inputEl = $('input'), parseBtn = $('parseBtn'), pasteBtn = $('pasteBtn');
-const parseMsg = $('parseMsg'), resultEl = $('result');
+const inputEl = $('input'), parseBtn = $('parseBtn'), pasteBtn = $('pasteBtn'), clearBtn = $('clearBtn');
+const parseMsg = $('parseMsg');
 const toastEl = $('toast'), toastText = $('toastText'), toastBar = $('toastBar'), toastFill = $('toastFill');
 
 let current = null; // 当前解析结果
 let toastTimer = null;
+
+/* ---------- 三页路由（#/ 首页、#/result 结果页、#/history 历史页） ---------- */
+const views = { home: $('view-home'), result: $('view-result'), history: $('view-history') };
+const tabs = { home: $('tab-home'), history: $('tab-history') };
+function currentRoute() {
+  const h = location.hash || '#/';
+  if (h === '#/history' || h.indexOf('#/history') === 0) return 'history';
+  if (h === '#/result' || h.indexOf('#/result') === 0) return 'result';
+  return 'home';
+}
+function showView(name) {
+  Object.keys(views).forEach((k) => { views[k].hidden = k !== name; });
+  tabs.home.classList.toggle('active', name === 'home' || name === 'result');
+  tabs.history.classList.toggle('active', name === 'history');
+  window.scrollTo({ top: 0 });
+}
+function go(name) {
+  const hash = name === 'home' ? '#/' : '#/' + name;
+  if (location.hash !== hash) location.hash = hash;
+  showView(name); // hash 没变时 hashchange 不触发，也要切过去
+}
+
+/* 当前结果放 sessionStorage：刷新结果页不丢结果。B 站直链带签名、有效期短，
+ * 恢复时重新解析拿新直链，其他平台直接用缓存结果。 */
+const CURRENT_KEY = 'super-download-current-result';
+function saveCurrent(data) {
+  try { sessionStorage.setItem(CURRENT_KEY, JSON.stringify(Object.assign({}, data, { savedAt: Date.now() }))); } catch {}
+}
+function restoreResult() {
+  let raw = null;
+  try { raw = sessionStorage.getItem(CURRENT_KEY); } catch {}
+  if (!raw) return false;
+  let data = null;
+  try { data = JSON.parse(raw); } catch { return false; }
+  if (!data || !data.noteId) return false;
+  if (data.platform === 'bilibili' && data.sourceUrl) {
+    inputEl.value = data.sourceUrl;
+    doParse(); // 成功后 doParse 自己切到结果页
+    return 'reparsing';
+  }
+  render(data);
+  return true;
+}
+function route() {
+  const name = currentRoute();
+  if (name === 'result' && !current) {
+    const restored = restoreResult();
+    if (restored === 'reparsing') return; // 重新解析中，等它成功后切页
+    if (!restored) { go('home'); return; }
+  }
+  if (name === 'history') renderHistory();
+  showView(name);
+}
+window.addEventListener('hashchange', route);
 
 function fmtSize(n) {
   if (!n && n !== 0) return '';
@@ -70,7 +124,7 @@ async function saveOne(url, filename) {
   showToast(`正在准备 ${filename}…`);
   try {
     const size = await downloadBlob(url, filename);
-    showToast(`已开始下载 ${filename}（${fmtSize(size)}），请到“文件”App → 下载项查看`, { ms: 3500 });
+    showToast(`已开始下载 ${filename}（${fmtSize(size)}）`, { ms: 3500 });
     return { ok: true, size };
   } catch (e) {
     showToast(`下载失败：${filename}，${e.message}`, { ms: 5000 });
@@ -104,8 +158,26 @@ function fmtDuration(sec) {
 
 function render(data) {
   current = data;
-  resultEl.hidden = false;
+  saveCurrent(data);
   parseMsg.hidden = true;
+
+  // 结果页顶部：状态标签 + 平台 + 大号关键数字
+  $('resultPlatform').textContent = platformName(data.platform);
+  const imgTotal = data.images ? data.images.length : 0;
+  const origTotal = data.images ? data.images.filter((i) => i.quality === 'original').length : 0;
+  const hasVideo = !!(data.video && data.video.url);
+  const stat = $('resultStat');
+  if (imgTotal > 0) {
+    stat.hidden = false;
+    $('statNum').textContent = String(imgTotal);
+    $('statLabel').textContent = `张图片 · 原图 ${origTotal} 张${hasVideo ? ' · 含视频' : ''}`;
+  } else if (hasVideo) {
+    stat.hidden = false;
+    $('statNum').textContent = '1';
+    $('statLabel').textContent = `个视频${data.video.qualityLabel ? ' · ' + data.video.qualityLabel : ''}`;
+  } else {
+    stat.hidden = true;
+  }
 
   const author = $('author');
   author.innerHTML = '';
@@ -146,19 +218,25 @@ function render(data) {
     actions.appendChild(b);
     return b;
   };
-  if (data.coverUrl) {
-    mkBtn('下载封面', 'ghost', () => saveOne(fileUrl({ url: data.coverUrl }, 'cover' + extOf(data.coverUrl, '.jpg')), 'cover' + extOf(data.coverUrl, '.jpg')));
+  // 动作行统一小尺寸：全部下载 / 打包 ZIP 和其它按钮一样大，全部下载仍保留绿色；
+  // 手机上只留最常用的：打包 ZIP 和下载文案 .txt 隐藏（网页端保留）。
+  if (data.images && data.images.length) {
+    mkBtn('全部下载', 'primary small', downloadAll);
+    mkBtn('打包 ZIP', 'primary small hide-mobile', downloadZip);
   }
-  mkBtn('复制文案', 'ghost', async () => {
+  if (data.coverUrl) {
+    mkBtn('下载封面', 'ghost small', () => saveOne(fileUrl({ url: data.coverUrl }, 'cover' + extOf(data.coverUrl, '.jpg')), 'cover' + extOf(data.coverUrl, '.jpg')));
+  }
+  mkBtn('复制文案', 'ghost small', async () => {
     const text = [data.title, data.body, (data.tags || []).map((t) => '#' + t).join(' ')].filter(Boolean).join('\n');
     try {
       await navigator.clipboard.writeText(text);
       showToast('文案已复制', { ms: 2000 });
     } catch {
-      showToast('复制失败，请手动长按文案复制', { ms: 3000 });
+      showToast('复制失败，长按文案复制', { ms: 3000 });
     }
   });
-  mkBtn('下载文案 .txt', 'ghost', async () => {
+  mkBtn('下载文案 .txt', 'ghost small hide-mobile', async () => {
     const text = [data.title, data.body, (data.tags || []).map((t) => '#' + t).join(' ')].filter(Boolean).join('\n');
     const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
     const objUrl = URL.createObjectURL(blob);
@@ -169,16 +247,12 @@ function render(data) {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(objUrl), 5000);
-    showToast(`已开始下载 文案.txt（${fmtSize(blob.size)}），请到“文件”App → 下载项查看`, { ms: 3500 });
+    showToast(`已开始下载 文案.txt（${fmtSize(blob.size)}）`, { ms: 3500 });
   });
-  if (data.images && data.images.length) {
-    mkBtn('全部下载', 'primary', downloadAll);
-    mkBtn('打包 ZIP', 'primary', downloadZip);
-  }
 
   const vb = $('videoBlock');
-  const hasVideo = !!(data.video && data.video.url);
   // 有视频直链，或有视频提示（直链有效期 / 只有 DASH 分轨）时都显示视频区。
+  // hasVideo 已在 render 顶部（结果页大号数字）声明过，这里复用。
   const showVideoBlock = hasVideo || !!data.videoNote;
   vb.hidden = !showVideoBlock;
   if (showVideoBlock) {
@@ -233,8 +307,8 @@ function render(data) {
     const videoMeta = $('videoMeta');
     const metaBits = [];
     if (hasVideo && data.video.qualityLabel) metaBits.push(data.video.qualityLabel);
-    if (data.duration) metaBits.push(`时长 ${fmtDuration(data.duration)}`);
-    if (data.parts && data.parts.length > 1) metaBits.push(`共 ${data.parts.length} 个分 P`);
+    if (data.duration) metaBits.push(fmtDuration(data.duration));
+    if (data.parts && data.parts.length > 1) metaBits.push(`${data.parts.length} 个分 P`);
     videoMeta.hidden = !metaBits.length;
     videoMeta.textContent = metaBits.join(' · ');
     // 直链有效期 / DASH 提示
@@ -257,13 +331,15 @@ function render(data) {
     const pic = document.createElement('img');
     pic.loading = 'lazy';
     pic.referrerPolicy = 'no-referrer';
-    pic.src = img.originalUrl || img.url;
     pic.alt = `第 ${img.index + 1} 张`;
+    // 先挂 error 兜底再设 src：直连失败快的时候，事件可能在监听挂上之前就触发，
+    // 那样就永远走不到 /api/file 兜底，图会一直空白。
     pic.addEventListener('error', () => {
       if (pic.src !== `/api/file?url=${encodeURIComponent(img.url)}&mode=inline`) {
         pic.src = `/api/file?url=${encodeURIComponent(img.url)}&mode=inline`;
       }
     });
+    pic.src = img.originalUrl || img.url;
     card.appendChild(pic);
 
     const meta = document.createElement('div');
@@ -306,6 +382,8 @@ function render(data) {
     }
     grid.appendChild(card);
   });
+  // 只有一张图时通栏展示（.grid.single），多图时双列网格。
+  grid.classList.toggle('single', (data.images || []).length === 1);
 }
 
 /** 全部下载：弹 toast，逐个顺序下载，下完关闭 toast。 */
@@ -328,8 +406,8 @@ async function downloadAll() {
     if (i < imgs.length - 1) await new Promise((r) => setTimeout(r, 600));
   }
   const msg = failCount === 0
-    ? `下载完成：${okCount} 张全部已开始下载，请到“文件”App → 下载项查看`
-    : `下载完成：成功 ${okCount} 张，失败 ${failCount} 张，失败的请点单张“保存”重试`;
+    ? `已开始下载 ${okCount} 张`
+    : `成功 ${okCount} 张，失败 ${failCount} 张，点单张“保存”重试`;
   showToast(msg, { progress: false, ms: 4000 });
 }
 
@@ -345,7 +423,7 @@ async function downloadZip() {
       files.push({ url: img.liveVideoUrl, filename: `${prefix}${String(img.index + 1).padStart(2, '0')}.mp4` });
     }
   });
-  showToast(`正在打包 ${files.length} 个文件…`);
+  showToast(`正在打包…`);
   try {
     const res = await fetch('/api/zip', {
       method: 'POST',
@@ -369,7 +447,7 @@ async function downloadZip() {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(objUrl), 5000);
-    showToast(`已开始下载 super-download.zip（${fmtSize(blob.size)}），请到“文件”App → 下载项查看`, { ms: 3500 });
+    showToast(`已开始下载 super-download.zip（${fmtSize(blob.size)}）`, { ms: 3500 });
   } catch (e) {
     showToast(`打包下载失败：${e.message}`, { ms: 5000 });
   }
@@ -382,14 +460,14 @@ async function doParse() {
   if (!value) {
     parseMsg.hidden = false;
     parseMsg.className = 'msg';
-    parseMsg.textContent = '请先粘贴小红书、抖音、快手、哔哩哔哩或微博的链接。';
+    parseMsg.textContent = '请先粘贴链接。';
     return;
   }
   parseBtn.disabled = true;
   parseBtn.textContent = '解析中…';
   parseMsg.hidden = false;
   parseMsg.className = 'msg ok';
-  parseMsg.textContent = '正在解析，请稍等…';
+  parseMsg.textContent = '正在解析…';
   try {
     const res = await fetch('/api/parse', {
       method: 'POST',
@@ -403,16 +481,8 @@ async function doParse() {
       return;
     }
     render(data);
-    let okText;
-    if (data.platform === 'bilibili') {
-      okText = `解析成功：视频${data.video && data.video.qualityLabel ? ' · ' + data.video.qualityLabel : ''}${data.parts && data.parts.length > 1 ? `，共 ${data.parts.length} 个分 P` : ''}`;
-    } else {
-      const imgTotal = data.images ? data.images.length : 0;
-      const origTotal = data.images ? data.images.filter((i) => i.quality === 'original').length : 0;
-      okText = `解析成功：${imgTotal} 张图${data.video ? ' + 视频' : ''}，原图 ${origTotal} 张`;
-    }
-    parseMsg.textContent = okText;
     saveHistory(data);
+    go('result'); // 解析成功自动跳到结果页
   } catch (e) {
     parseMsg.className = 'msg';
     parseMsg.textContent = '网络出了点问题，请检查网络后重试一次。';
@@ -423,6 +493,18 @@ async function doParse() {
 }
 
 parseBtn.addEventListener('click', doParse);
+clearBtn.addEventListener('click', () => {
+  inputEl.value = '';
+  parseMsg.hidden = true;
+  inputEl.focus();
+  showToast('已清空', { ms: 1500 });
+});
+$('backBtn').addEventListener('click', () => {
+  inputEl.value = '';
+  parseMsg.hidden = true;
+  go('home');
+  inputEl.focus();
+});
 pasteBtn.addEventListener('click', async () => {
   try {
     const text = await navigator.clipboard.readText();
@@ -433,11 +515,11 @@ pasteBtn.addEventListener('click', async () => {
       showToast('剪贴板是空的', { ms: 2000 });
     }
   } catch {
-    showToast('浏览器不允许直接读取剪贴板，请手动粘贴', { ms: 3000 });
+    showToast('浏览器不允许读取剪贴板，请手动粘贴', { ms: 3000 });
   }
 });
 
-// ---------- 历史（默认收起） ----------
+// ---------- 历史（独立一页，点一条直接打开它的结果页） ----------
 
 const HISTORY_KEY = 'super-download-history';
 function loadHistory() {
@@ -464,7 +546,10 @@ function saveHistory(data) {
 }
 function renderHistory() {
   const list = loadHistory();
-  $('historyLabel').textContent = `解析历史 · ${list.length} 条`;
+  $('historyEmpty').hidden = list.length > 0;
+  const badge = $('historyBadge');
+  badge.hidden = list.length === 0;
+  badge.textContent = list.length > 99 ? '99+' : String(list.length);
   const box = $('historyList');
   box.innerHTML = '';
   list.forEach((h) => {
@@ -493,20 +578,18 @@ function renderHistory() {
       if (h.data && h.data.platform === 'bilibili' && h.data.sourceUrl) {
         inputEl.value = h.data.sourceUrl;
         doParse();
-        window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
       }
       render(h.data);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      go('result');
     });
     box.appendChild(item);
   });
 }
-$('historyToggle').addEventListener('click', () => {
-  const list = $('historyList');
-  const open = list.hidden;
-  list.hidden = !open;
-  $('historyToggle').classList.toggle('open', open);
-  $('historyToggle').setAttribute('aria-expanded', String(open));
+$('clearHistoryBtn').addEventListener('click', () => {
+  try { localStorage.removeItem(HISTORY_KEY); } catch {}
+  renderHistory();
+  showToast('历史已清空', { ms: 2000 });
 });
 renderHistory();
+route();

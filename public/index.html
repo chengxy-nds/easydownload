@@ -3,66 +3,115 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Super 下载 · 小红书 / 抖音 / 快手 / 哔哩哔哩 / 微博解析</title>
-<meta name="description" content="粘贴小红书、抖音、快手、哔哩哔哩或微博链接，解析标题、作者、文案、高清原图与视频，一键下载到本地。">
+<title>Super 下载 · 小红书 / 抖音 / 快手 / 哔哩哔哩 / 微博</title>
+<meta name="description" content="粘贴链接，解析原图与视频，下载到本地。">
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
 <main class="page">
   <header>
     <h1>Super 下载</h1>
-    <p class="sub">粘贴小红书 / 抖音 / 快手 / 哔哩哔哩 / 微博链接，解析原图与视频，下载到本地。</p>
+    <p class="sub">粘贴链接，解析原图与视频，下载到本地。</p>
   </header>
 
-  <section class="parse-box">
-    <textarea id="input" rows="3" placeholder="粘贴小红书 / 抖音 / 快手 / 哔哩哔哩 / 微博链接，或 App 里复制的整段分享文案"></textarea>
-    <div class="row">
-      <button id="pasteBtn" class="btn ghost" type="button">粘贴</button>
-      <button id="parseBtn" class="btn primary" type="button">解析</button>
-    </div>
-    <p id="parseMsg" class="msg" hidden></p>
-  </section>
-
-  <section id="result" hidden>
-    <div class="author" id="author"></div>
-    <h2 id="title"></h2>
-    <p id="body" class="body-text"></p>
-    <div id="tags" class="tags"></div>
-
-    <div class="actions" id="topActions"></div>
-
-    <div id="videoBlock" class="video-block" hidden>
-      <div id="partsRow" class="parts-row" hidden>
-        <label for="partSelect">分 P</label>
-        <select id="partSelect"></select>
+  <!-- 首页：只有解析入口 -->
+  <section id="view-home" class="view">
+    <section class="parse-box parse-card">
+      <textarea id="input" rows="3" placeholder="粘贴链接，或 App 里复制的整段分享文案"></textarea>
+      <button id="parseBtn" class="btn primary parse-main" type="button">解析</button>
+      <div class="parse-sub">
+        <p id="parseMsg" class="msg" hidden></p>
+        <div class="parse-sub-btns">
+          <button id="clearBtn" class="btn ghost small" type="button">清空</button>
+          <button id="pasteBtn" class="btn ghost small" type="button">粘贴</button>
+        </div>
       </div>
-      <video id="videoPlayer" controls playsinline preload="metadata" referrerpolicy="no-referrer"></video>
-      <div class="row">
-        <button id="dlVideoBtn" class="btn primary" type="button">下载视频</button>
-        <button id="dlAudioBtn" class="btn ghost" type="button" hidden>下载音频</button>
+    </section>
+
+    <div class="ad-slot" aria-label="广告位占位">
+      <span class="ad-label">广告</span>
+      <p>广告位（占位）</p>
+    </div>
+
+    <footer>解析失败，换个网络或稍后再试。</footer>
+  </section>
+
+  <!-- 结果页 -->
+  <section id="view-result" class="view" hidden>
+    <div class="result-top">
+      <button id="backBtn" class="btn ghost small back-btn" type="button">← 重新解析</button>
+    </div>
+    <section id="result" class="result">
+      <div class="result-status">
+        <span class="status-pill ok">解析成功</span>
+        <span id="resultPlatform" class="platform-tag"></span>
       </div>
-      <p id="audioNote" class="hint" hidden></p>
-      <p id="videoMeta" class="hint" hidden></p>
-      <p id="videoNote" class="hint" hidden></p>
-    </div>
+      <div class="result-stat" id="resultStat">
+        <span class="stat-num" id="statNum"></span>
+        <span class="stat-label" id="statLabel"></span>
+      </div>
 
-    <div class="grid-head">
-      <span id="imgCount"></span>
-      <span class="legend"><i class="badge original">原图</i> 高清原图 · <i class="badge preview">预览图</i> 1080 预览</span>
-    </div>
-    <p id="imageNote" class="hint" hidden></p>
-    <div id="grid" class="grid"></div>
+      <div class="author" id="author"></div>
+      <h2 id="title"></h2>
+
+      <div class="actions" id="topActions"></div>
+
+      <div id="videoBlock" class="video-block" hidden>
+        <div id="partsRow" class="parts-row" hidden>
+          <label for="partSelect">分 P</label>
+          <select id="partSelect"></select>
+        </div>
+        <video id="videoPlayer" controls playsinline preload="metadata" referrerpolicy="no-referrer"></video>
+        <div class="row video-actions">
+          <button id="dlVideoBtn" class="btn primary" type="button">下载视频</button>
+          <button id="dlAudioBtn" class="btn ghost small" type="button" hidden>下载音频</button>
+        </div>
+        <p id="audioNote" class="hint" hidden></p>
+        <p id="videoMeta" class="hint" hidden></p>
+        <p id="videoNote" class="hint" hidden></p>
+      </div>
+
+      <div class="grid-head">
+        <span id="imgCount"></span>
+        <span class="legend"><i class="badge original">原图</i> 高清原图 · <i class="badge preview">预览图</i> 1080 预览</span>
+      </div>
+      <p id="imageNote" class="hint" hidden></p>
+      <div id="grid" class="grid"></div>
+
+      <div class="ad-slot" aria-label="广告位占位">
+        <span class="ad-label">广告</span>
+        <p>广告位（占位）</p>
+      </div>
+
+      <div class="copy-block">
+        <p id="body" class="body-text"></p>
+        <div id="tags" class="tags"></div>
+      </div>
+    </section>
   </section>
 
-  <section class="history">
-    <button id="historyToggle" class="history-toggle" type="button" aria-expanded="false">
-      <span id="historyLabel">解析历史 · 0 条</span><span class="chev">›</span>
-    </button>
-    <div id="historyList" class="history-list" hidden></div>
+  <!-- 历史页 -->
+  <section id="view-history" class="view" hidden>
+    <div class="history-head">
+      <h2 class="page-title">解析历史</h2>
+      <button id="clearHistoryBtn" class="btn ghost small" type="button">清空历史</button>
+    </div>
+    <p id="historyEmpty" class="hint">还没有解析记录。</p>
+    <div id="historyList" class="history-list"></div>
   </section>
-
-  <footer>解析失败时请换个网络或过一会儿再试；小红书 / 抖音 / 快手 / 哔哩哔哩 / 微博会对服务器 IP 做限制。</footer>
 </main>
+
+<nav class="tabbar" aria-label="底部导航">
+  <a href="#/" class="tab" id="tab-home">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/></svg>
+    <span>解析</span>
+  </a>
+  <a href="#/history" class="tab" id="tab-history">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><polyline points="12 7.5 12 12 15.5 13.5"/></svg>
+    <span>历史</span>
+    <i class="tab-badge" id="historyBadge" hidden></i>
+  </a>
+</nav>
 
 <div id="toast" class="toast" role="status" hidden>
   <div id="toastText" class="toast-text"></div>
