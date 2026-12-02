@@ -84,4 +84,4 @@ async function parseWithFallback(input) {
   return { result: direct, via: 'none', directError: direct.error };
 }
 
-module.exports = Object.assign({}, core, { VERCEL_PARSE_URL, parseWithFallback, parseViaVercel });
+module.exports = Object.assign({ createParseCore }, core, { VERCEL_PARSE_URL, parseWithFallback, parseViaVercel });

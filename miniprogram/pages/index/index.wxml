@@ -7,12 +7,10 @@
   <view class="parse-card">
     <textarea class="input" value="{{input}}" bindinput="onInput" placeholder="粘贴链接，或 App 里复制的整段分享文案" auto-height maxlength="-1" />
     <button class="btn primary parse-main" bindtap="onParse" disabled="{{parsing}}">{{parsing ? '解析中…' : '解析'}}</button>
-    <view class="parse-sub">
-      <view class="msg {{parseMsgOk ? 'ok' : ''}}" wx:if="{{parseMsg}}">{{parseMsg}}</view>
-      <view class="parse-sub-btns">
-        <button class="btn ghost small" bindtap="onClear">清空</button>
-        <button class="btn ghost small" bindtap="onPaste">粘贴</button>
-      </view>
+    <view class="msg {{parseMsgOk ? 'ok' : ''}}" wx:if="{{parseMsg}}">{{parseMsg}}</view>
+    <view class="parse-sub-btns">
+      <button class="btn ghost small" bindtap="onClear">清空</button>
+      <button class="btn ghost small" bindtap="onPaste">粘贴</button>
     </view>
   </view>
 

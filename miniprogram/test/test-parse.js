@@ -275,9 +275,11 @@ const BILI_VIEW_FAULT = {
     pages: [{ cid: 44063850757, page: 1, part: '多 动 症 4.0（宋老虎番外篇）', duration: 184 }],
   },
 };
-// b23.tv/EetHvFl 跳转后的页面：只含 BV 号、没有 __INITIAL_STATE__（view 失败时页面兜底也拿不到数据）。
-const BILI_PAGE_HTML_FAULT =
-  '<html><head></head><body><a href="https://www.bilibili.com/video/BV1dhyrzME9J">x</a></body></html>';
+// b23.tv/EetHvFl 短链请求的真实返回（2026-12-02 沙箱实测）：视频页回 412，页里没有 BV 号。
+// 手机直连拿不到 finalUrl，所以短链解不出 BV（见 bili_shortlink_unresolved 用例）；
+// 网页端靠 finalUrl 能解（见下面的 webCore 用例）。
+const BILI_SHORT_412_HTML =
+  '<!DOCTYPE html>\n<html lang="zh-cn">\n<head>\n<meta http-equiv="Content-Type" content="text/html; charset=utf-8">\n<title>412</title>\n</head>\n<body><h1>412 Precondition Failed</h1></body></html>';
 // 网络失败重试用例：view 第 1 次请求失败、第 2 次成功。
 const BILI_VIEW_NETFAIL = {
   code: 0,
@@ -710,9 +712,10 @@ global.wx = {
       done({ statusCode: 200, data: BILI_PAGE_HTML_2P, header: {} });
       return;
     }
-    // 哔哩哔哩：故障链接 b23.tv/EetHvFl 跳转后的页面——只含 BV 号，没有 __INITIAL_STATE__。
+    // 哔哩哔哩：故障链接 b23.tv/EetHvFl 短链的真实返回——视频页 412，页里没有 BV 号
+    // （手机直连拿不到 finalUrl，所以短链解不出 BV，见 bili_shortlink_unresolved 用例）。
     if (url.indexOf('b23.tv/EetHvFl') !== -1) {
-      done({ statusCode: 200, data: BILI_PAGE_HTML_FAULT, header: {} });
+      done({ statusCode: 412, data: BILI_SHORT_412_HTML, header: {} });
       return;
     }
     // buvid3 注册（spi）：每次调用返回不同的 b_3（第 1 次 A…、第 2 次 B…），供重试用例区分。
@@ -1720,12 +1723,12 @@ async function main() {
   buvid3SpiShouldFail = false;
   check('buvid3 注册失败时返回 null', buvid3RegFail === null && buvid3SpiCalls === 1, JSON.stringify(buvid3RegFail));
 
-  // 全流程：故障链接 b23.tv/EetHvFl → 注册 buvid3 → view 带 Cookie → 解析成功。
+  // 全流程：故障视频 BV1dhyrzME9J（长链，跳过短链解析）→ 注册 buvid3 → view 带 Cookie → 解析成功。
   parse.clearBilibiliBuvid3Cache();
   buvid3SpiCalls = 0;
   biliViewRequests.length = 0;
   biliViewCalls = {};
-  const buvid3FaultFlow = await parse.parseNote('https://b23.tv/EetHvFl');
+  const buvid3FaultFlow = await parse.parseNote('https://www.bilibili.com/video/BV1dhyrzME9J');
   check(
     '全流程：buvid3 故障链接经 view 带 Cookie 解析成功、标题与 UP 主正确',
     !!buvid3FaultFlow && buvid3FaultFlow.ok === true && buvid3FaultFlow.platform === 'bilibili' &&
@@ -1747,7 +1750,7 @@ async function main() {
     biliViewRequests.length === 1 && biliViewRequests[0].cookie === 'buvid3=' + BUVID3_A && buvid3SpiCalls === 1,
     JSON.stringify({ biliViewRequests, buvid3SpiCalls })
   );
-  const buvid3FaultFlow2 = await parse.parseNote('https://b23.tv/EetHvFl');
+  const buvid3FaultFlow2 = await parse.parseNote('https://www.bilibili.com/video/BV1dhyrzME9J');
   check(
     '全流程：buvid3 缓存复用，第二次解析不再注册',
     !!buvid3FaultFlow2 && buvid3FaultFlow2.ok === true && buvid3SpiCalls === 1,
@@ -1780,7 +1783,7 @@ async function main() {
   biliViewRequests.length = 0;
   biliViewCalls = {};
   buvid3SpiShouldFail = true;
-  const buvid3SpiFailFlow = await parse.parseNote('https://b23.tv/EetHvFl');
+  const buvid3SpiFailFlow = await parse.parseNote('https://www.bilibili.com/video/BV1dhyrzME9J');
   buvid3SpiShouldFail = false;
   check(
     '全流程：buvid3 spi 失败时故障链接走老报错 errorCode=bili_blocked、不编内容',
@@ -1793,6 +1796,58 @@ async function main() {
     JSON.stringify({ buvid3SpiCalls, biliViewRequests })
   );
   parse.clearBilibiliBuvid3Cache();
+
+  // 全流程：b23.tv 短链在手机直连上解不出 BV 号（mock 不给 finalUrl、短链页回 412 且无 BV），
+  // 返回 bili_shortlink_unresolved，不编 BV、不调 view。
+  parse.clearBilibiliBuvid3Cache();
+  buvid3SpiCalls = 0;
+  biliViewRequests.length = 0;
+  const biliShortUnresolved = await parse.parseNote('https://b23.tv/EetHvFl');
+  check(
+    '全流程：B 站 b23.tv 短链手机直连解不出 BV 号、errorCode=bili_shortlink_unresolved',
+    !!biliShortUnresolved && biliShortUnresolved.ok === false && biliShortUnresolved.errorCode === 'bili_shortlink_unresolved',
+    JSON.stringify(biliShortUnresolved)
+  );
+  check(
+    '全流程：B 站短链解不出 BV 时不调 view、不注册 buvid3',
+    biliViewRequests.length === 0 && buvid3SpiCalls === 0,
+    JSON.stringify({ biliViewRequests, buvid3SpiCalls })
+  );
+
+  // 全流程：同一条短链在网页端（请求层给 finalUrl）能解出 BV、走 view 解析成功。
+  parse.clearBilibiliBuvid3Cache();
+  buvid3SpiCalls = 0;
+  const webCore = parse.createParseCore({
+    request: (opts) =>
+      new Promise((resolve, reject) => {
+        global.wx.request({
+          ...opts,
+          success: (res) => {
+            if (String(opts.url || '').indexOf('b23.tv/') !== -1) {
+              res.finalUrl = 'https://www.bilibili.com/video/BV1dhyrzME9J';
+            }
+            resolve(res);
+          },
+          fail: (err) => reject(new Error((err && err.errMsg) || '网络请求失败')),
+        });
+      }),
+    storage: {
+      get: (k) => mockStorage[k],
+      set: (k, v) => {
+        mockStorage[k] = v;
+      },
+      remove: (k) => {
+        delete mockStorage[k];
+      },
+    },
+    platform: 'web',
+  });
+  const biliShortWeb = await webCore.parseNote('https://b23.tv/EetHvFl');
+  check(
+    '全流程：B 站 b23.tv 短链网页端（finalUrl）解出 BV、走 view 解析成功',
+    !!biliShortWeb && biliShortWeb.ok === true && biliShortWeb.noteId === 'BV1dhyrzME9J' && biliShortWeb.title === '多 动 症 4.0（宋老虎番外篇）',
+    JSON.stringify(biliShortWeb && (biliShortWeb.error || biliShortWeb))
+  );
 
   // 全流程：view 网络失败重试一次后成功。
   parse.clearBilibiliBuvid3Cache();

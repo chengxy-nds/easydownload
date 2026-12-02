@@ -1370,7 +1370,11 @@ async function parseKuaishou(inputUrl) {
 
 // ---------- 哔哩哔哩 ----------
 // 哔哩哔哩（同一份逻辑，网页端与小程序端共用）：
-// - 分享短链 https://b23.tv/xxxxx 跟随跳转得 BV 号页面；长链
+// - 分享短链 https://b23.tv/xxxxx：网页端（fetch）跟随跳转能从 finalUrl 取 BV 号；
+//   小程序直连上短链解不出来——wx.request 跟随跳转但不暴露最终地址，且跳转后的视频页
+//   （带 buvid3 也一样）在机房 IP 上回 412、页里没有 BV 号（2026-12-02 沙箱实测，
+//   桌面/手机 UA 都是 412）；短链只能靠服务端兜底（Vercel 的 fetch 能拿 finalUrl），
+//   或让用户复制带 BV 号的长链。短链解不出 BV 时返回 bili_shortlink_unresolved，不编内容。
 //   https://www.bilibili.com/video/BVxxxxxxxx，分 P 带 ?p=2。BV 号就是作品 id。
 // - 元信息优先调 view 接口（带 buvid3 游客 Cookie；-400 有限次重试；
 //   空数据 / -412 重注册一次再试，网络失败重试一次，仍失败走页面兜底）。
@@ -1852,6 +1856,17 @@ async function parseBilibili(inputUrl) {
           ok: false,
           errorCode: 'bad_link',
           error: '暂只支持 BV 号链接，av 号请在 B 站 App 里复制 BV 链接再粘贴。',
+        };
+      }
+      // b23.tv 短链：手机直连解不出 BV 号——wx.request 跟随跳转但不暴露最终地址，
+      // 且跳转后的视频页（带 buvid3 也一样）在机房 IP 上回 412、页里没有 BV 号
+      // （2026-12-02 沙箱实测，桌面/手机 UA 都是 412）。短链只能靠服务端
+      // （fetch 能拿 finalUrl）或让用户复制带 BV 号的长链；这里如实报错，不编 BV。
+      if (/b23\.tv\//i.test(inputUrl)) {
+        return {
+          ok: false,
+          errorCode: 'bili_shortlink_unresolved',
+          error: '短链没读到 BV 号，请复制带 BV 号的完整链接再粘贴。',
         };
       }
       return {

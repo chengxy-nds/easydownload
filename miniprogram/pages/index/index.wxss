@@ -8,12 +8,10 @@
 .parse-card { background: #fff; border: 1px solid #e5e5e5; border-radius: 24rpx; padding: 28rpx; margin-top: 28rpx; box-sizing: border-box; }
 .input { width: 100%; border: 1px solid #e5e5e5; border-radius: 24rpx; padding: 24rpx 28rpx; font-size: 32rpx; background: #fff; min-height: 150rpx; box-sizing: border-box; }
 .parse-main { width: 100%; margin-top: 24rpx; height: 100rpx; line-height: 100rpx; font-size: 34rpx; font-weight: 600; border-radius: 24rpx; }
-.parse-sub { display: flex; align-items: center; gap: 20rpx; margin-top: 20rpx; }
-.parse-sub .msg { flex: 1; margin: 0; }
-.parse-sub-btns { display: flex; gap: 16rpx; margin-left: auto; }
-
-.msg { font-size: 28rpx; color: #b3261e; }
+/* 提示语独占一行（之前和按钮同在一行 flex 里会被挤到只剩一字宽）；按钮另起一行、右对齐 */
+.msg { display: block; width: 100%; box-sizing: border-box; margin-top: 20rpx; font-size: 28rpx; color: #b3261e; }
 .msg.ok { color: #07C160; }
+.parse-sub-btns { display: flex; gap: 16rpx; justify-content: flex-end; margin-top: 20rpx; }
 .footer { margin-top: 48rpx; font-size: 24rpx; color: #888; white-space: pre-wrap; line-height: 1.8; }
 
 /* 自定义 tabBar 是 fixed 定位、会盖住页面底部，提示条要抬到 tabBar 上方 */
