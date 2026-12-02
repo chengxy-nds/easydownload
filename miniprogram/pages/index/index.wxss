@@ -1,0 +1,20 @@
+/* Super 下载 · 小程序版首页样式（微信风格：微信绿 #07C160 为主色，背景 #EDEDED，内容白卡圆角，与独立站同一套设计语言；字体按手机端收小） */
+.page { padding: 32rpx 24rpx 160rpx; background: #EDEDED; min-height: 100vh; box-sizing: border-box; }
+.header { margin-bottom: 8rpx; }
+.title { display: block; font-size: 40rpx; font-weight: 700; letter-spacing: 1rpx; }
+.sub { display: block; margin-top: 8rpx; color: #888; font-size: 24rpx; }
+
+/* 入口卡片：输入框 + 通栏大解析按钮 + 右下角清空/粘贴 */
+.parse-card { background: #fff; border: 1px solid #e5e5e5; border-radius: 24rpx; padding: 28rpx; margin-top: 28rpx; box-sizing: border-box; }
+.input { width: 100%; border: 1px solid #e5e5e5; border-radius: 24rpx; padding: 24rpx 28rpx; font-size: 32rpx; background: #fff; min-height: 150rpx; box-sizing: border-box; }
+.parse-main { width: 100%; margin-top: 24rpx; height: 100rpx; line-height: 100rpx; font-size: 34rpx; font-weight: 600; border-radius: 24rpx; }
+.parse-sub { display: flex; align-items: center; gap: 20rpx; margin-top: 20rpx; }
+.parse-sub .msg { flex: 1; margin: 0; }
+.parse-sub-btns { display: flex; gap: 16rpx; margin-left: auto; }
+
+.msg { font-size: 28rpx; color: #b3261e; }
+.msg.ok { color: #07C160; }
+.footer { margin-top: 48rpx; font-size: 24rpx; color: #888; white-space: pre-wrap; line-height: 1.8; }
+
+/* 自定义 tabBar 是 fixed 定位、会盖住页面底部，提示条要抬到 tabBar 上方 */
+.toast { bottom: 180rpx; }

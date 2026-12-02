@@ -1,0 +1,27 @@
+<view class="page">
+  <view class="header">
+    <text class="title">Super 下载</text>
+    <text class="sub">粘贴链接，解析原图与视频，下载到本地。</text>
+  </view>
+
+  <view class="parse-card">
+    <textarea class="input" value="{{input}}" bindinput="onInput" placeholder="粘贴链接，或 App 里复制的整段分享文案" auto-height maxlength="-1" />
+    <button class="btn primary parse-main" bindtap="onParse" disabled="{{parsing}}">{{parsing ? '解析中…' : '解析'}}</button>
+    <view class="parse-sub">
+      <view class="msg {{parseMsgOk ? 'ok' : ''}}" wx:if="{{parseMsg}}">{{parseMsg}}</view>
+      <view class="parse-sub-btns">
+        <button class="btn ghost small" bindtap="onClear">清空</button>
+        <button class="btn ghost small" bindtap="onPaste">粘贴</button>
+      </view>
+    </view>
+  </view>
+
+  <view class="footer">仅供个人保存使用，请尊重原创，不要商用和批量搬运。&#10;解析失败，换个网络或稍后再试。</view>
+
+  <view class="toast" wx:if="{{toast.show}}">
+    <text>{{toast.text}}</text>
+    <view class="toast-bar" wx:if="{{toast.progress >= 0}}">
+      <view class="toast-fill" style="width: {{toast.progress}}%"></view>
+    </view>
+  </view>
+</view>

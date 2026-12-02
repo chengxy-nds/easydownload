@@ -1,0 +1,88 @@
+<view class="page">
+  <view class="result-top">
+    <button class="btn ghost small" bindtap="onBack">← 重新解析</button>
+  </view>
+
+  <view class="result" wx:if="{{result}}">
+    <view class="result-status">
+      <text class="status-pill">解析成功</text>
+      <text class="platform-tag">{{platformText}}</text>
+    </view>
+    <view class="result-stat">
+      <text class="stat-num">{{statNum}}</text>
+      <text class="stat-label">{{statLabel}}</text>
+    </view>
+    <view class="via" wx:if="{{viaNote}}">{{viaNote}}</view>
+
+    <view class="author">
+      <image class="avatar" wx:if="{{result.author.avatar}}" src="{{result.author.avatar}}" />
+      <text>{{result.author.name || '未知作者'}}</text>
+      <text class="platform-tag">{{platformText}}</text>
+    </view>
+    <text class="h2">{{result.title || '（无标题）'}}</text>
+
+    <view class="actions">
+      <button class="btn primary small" wx:if="{{result.images.length}}" bindtap="onDownloadAll">全部下载</button>
+      <button class="btn ghost small" wx:if="{{result.coverUrl}}" bindtap="onSaveCover">下载封面</button>
+      <button class="btn ghost small" bindtap="onCopyText">复制文案</button>
+    </view>
+
+    <view class="video-block" wx:if="{{result.video || result.videoNote}}">
+      <view class="parts-row" wx:if="{{result.parts && result.parts.length > 1}}">
+        <text class="parts-label">分 P</text>
+        <picker class="parts-picker" mode="selector" range="{{partNames}}" value="{{selectedPartIndex}}" bindchange="onPickPart">
+          <view class="parts-pick">{{partNames[selectedPartIndex]}}</view>
+        </picker>
+      </view>
+      <video class="player" wx:if="{{result.video}}" src="{{result.video.url}}" poster="{{result.video.coverUrl || result.coverUrl}}" controls show-center-play-btn="{{true}}" />
+      <view class="row">
+        <button class="btn primary" wx:if="{{result.video}}" bindtap="onSaveVideo">下载视频</button>
+        <button class="btn ghost" wx:if="{{result.audioUrl}}" bindtap="onSaveAudio">下载音频</button>
+      </view>
+      <view class="hint" wx:if="{{!result.audioUrl && result.audioNote}}">{{result.audioNote}}</view>
+      <view class="hint" wx:if="{{videoMetaText}}">{{videoMetaText}}</view>
+      <view class="hint" wx:if="{{result.videoNote}}">{{result.videoNote}}</view>
+    </view>
+
+    <view class="grid-head">
+      <text>{{imgCountText}}</text>
+      <text class="legend"><text class="badge original">原图</text> 高清原图 · <text class="badge preview">预览图</text> 1080 预览</text>
+    </view>
+    <view class="hint" wx:if="{{result.imageNote}}">{{result.imageNote}}</view>
+    <view class="hint">全部下载只保存图片，动图 / Live 请点单张。</view>
+    <view class="grid {{result.images.length === 1 ? 'single' : ''}}">
+      <block wx:for="{{result.images}}" wx:key="index">
+        <view class="card">
+          <image class="card-img" src="{{item.originalUrl || item.url}}" mode="{{result.images.length === 1 ? 'widthFix' : 'aspectFill'}}" bindtap="onPreviewImage" data-index="{{index}}" />
+          <view class="card-meta">
+            <text class="badge {{item.quality === 'original' ? 'original' : 'preview'}}">{{item.quality === 'original' ? '原图' : '预览图'}}</text>
+            <text class="size">{{index + 1}} / {{result.images.length}}{{item.width && item.height ? ' · ' + item.width + '×' + item.height : ''}}{{item.liveVideoUrl ? (result.platform === 'douyin' ? ' · 动图' : ' · LIVE') : ''}}</text>
+          </view>
+          <button class="save" bindtap="onSaveImage" data-index="{{index}}">保存</button>
+          <button class="save live" wx:if="{{item.liveVideoUrl}}" bindtap="onSaveLive" data-index="{{index}}">{{result.platform === 'douyin' ? '下载动图视频' : '保存 Live 视频'}}</button>
+        </view>
+      </block>
+    </view>
+
+    <view class="copy-block">
+      <text class="body-text">{{result.body || ''}}</text>
+      <view class="tags">
+        <block wx:for="{{result.tags}}" wx:key="*this">
+          <text class="tag">#{{item}}</text>
+        </block>
+      </view>
+    </view>
+  </view>
+
+  <view class="empty" wx:if="{{!result}}">
+    <text class="empty-text">没有可显示的结果，去解析一条吧。</text>
+    <button class="btn primary empty-btn" bindtap="onBack">去解析</button>
+  </view>
+
+  <view class="toast" wx:if="{{toast.show}}">
+    <text>{{toast.text}}</text>
+    <view class="toast-bar" wx:if="{{toast.progress >= 0}}">
+      <view class="toast-fill" style="width: {{toast.progress}}%"></view>
+    </view>
+  </view>
+</view>

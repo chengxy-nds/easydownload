@@ -1,0 +1,22 @@
+<!-- 自定义 tabBar：两个 tab，图标纯 CSS 画；历史 tab 带条数角标 -->
+<view class="tabbar">
+  <block wx:for="{{list}}" wx:key="pagePath">
+    <view class="tab {{index === selected ? 'active' : ''}}" data-index="{{index}}" bindtap="switchTab">
+      <view class="icon icon-{{item.icon}}">
+        <!-- 放大镜：圆圈 + 斜柄 -->
+        <block wx:if="{{item.icon === 'search'}}">
+          <view class="lens"></view>
+          <view class="handle"></view>
+        </block>
+        <!-- 时钟：圆圈 + 两根指针 -->
+        <block wx:if="{{item.icon === 'clock'}}">
+          <view class="face"></view>
+          <view class="hand hour"></view>
+          <view class="hand minute"></view>
+        </block>
+      </view>
+      <text class="label">{{item.text}}</text>
+      <view class="badge" wx:if="{{item.icon === 'clock' && historyCount > 0}}">{{historyCount}}</view>
+    </view>
+  </block>
+</view>

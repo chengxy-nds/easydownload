@@ -2,6 +2,37 @@
 
 小红书 + 抖音 + 快手笔记 + 哔哩哔哩视频 + 微博帖子解析工具。粘贴链接或 App 分享文案，解析标题、作者、文案、图片、视频，一键下载到本地。
 
+## 仓库结构（轻合并，2026-12-02）
+
+一个仓库，两端共用一份解析核心：
+
+```
+super-download/
+├── core/parse-core.js             解析核心（唯一事实来源）：小红书 / 抖音 / 快手 / B 站 / 微博解析、
+│                                  ttwid 注册、buvid3 注册、高清原图探测、报错文案
+├── api/parse.js                   网页端入口（薄适配层：fetch → core，Vercel Serverless Function）
+├── api/core/parse-core.js         core 的副本（Vercel 只部署根目录内容，由同步脚本生成，不要直接改）
+├── api/file.js、api/zip.js         下载代理 / 打包 ZIP
+├── public/                        网页前端（App 式两页：解析 / 结果 / 历史）
+├── miniprogram/                   小程序端（整个小程序，见 miniprogram/README.md）
+│   ├── utils/parse.js             小程序入口（薄适配层：wx.request → core）
+│   └── utils/core/parse-core.js   core 的副本（小程序只打包导入的文件夹，由同步脚本生成，不要直接改）
+├── scripts/sync-core.js           同步脚本
+└── vercel.json、package.json       网页部署配置
+```
+
+改解析逻辑只改 `core/parse-core.js`，然后跑同步再推：
+
+```bash
+node scripts/sync-core.js           # 同步到 api/core/ 和 miniprogram/utils/core/
+node scripts/sync-core.js --check   # 只检查是否同步
+node miniprogram/test/test-parse.js  # 小程序单测（277 项）
+```
+
+- **Vercel 不用改任何设置**：网页文件都在根目录原位置（`api/`、`public/`、`vercel.json`），推上去后在 Dashboard 点重新部署即可，线上站不会断。
+- **小程序导入**：微信开发者工具里导入 `super-download/miniprogram` 这个文件夹（不要再导入旧的 `super-download-miniprogram`）。
+- 仓库只放文本文件（推送工具推不了二进制文件）。
+
 ## 功能
 
 - **解析**：小红书读页面 `__INITIAL_STATE__` 的 `noteDetailMap`，取 `imageList` 原图与 `video.media.stream` 视频地址；抖音先注册 `ttwid`（见下），跟随短链拿到 `aweme_id` 和类型（note/video），再抓干净分享页 `https://www.iesdouyin.com/share/note/<id>/` 或 `/share/video/<id>/`（移动 UA + `Cookie: ttwid=<值>`），读 `_ROUTER_DATA` 里 `videoInfoRes.item_list` 的作者、文案、图片 `url_list` 与视频 `play_addr`，`playwm` 转 `play` 得到无水印原地址；取不到数据时重注册一个 ttwid 再试一次，仍失败才走视频页内嵌数据 / 详情接口兜底；快手跟随短链到移动分享页 `m.gifshow.com/fw/photo/<id>`，读内嵌 JSON 的 `mainMvUrls`（无水印 mp4）、`caption`（文案）、`userName`（作者）、`coverUrls`（封面）、`audioUrls`（背景音乐 m4a）；哔哩哔哩用 BV 号调 `api.bilibili.com/x/web-interface/view` 取标题、UP 主、简介、封面、分 P（cid），被拦时改读视频页 `__INITIAL_STATE__.videoData` 兜底，再用 `x/player/playurl?platform=html5&high_quality=1` 取单文件 MP4（音画已合一），分 P 列表可切换（默认第 1 个）；微博先跑访客会话 `POST visitor.passport.weibo.cn/visitor/genvisitor2` 取 `SUB`/`SUBP`，再调 `m.weibo.cn/statuses/show?id=<mid>`（`weibo.com/<uid>/<bid>` 的 bid 是 base62 短码，按规则转 mid；`t.cn` / `mapp` 短链先跟随跳转归一），取 `raw_text`（无则 `text` 去标签）、作者、九宫格 `pics[].large.url`（`pic_num>9` 重调取全量）、长文补调 `statuses/extend`、视频按 `mp4_720p_mp4 → stream_url_hd → mp4_hd_mp4 → stream_url → mp4_ld_mp4` 取 ≤720p、转发帖递归；有视频时再跑 `weibo.com` 访客流程 + `ajax/statuses/show` 的 `playback_list`（`video/mp4`，按宽高码率倒序第一条）取高清，只在更清晰时替换；遇 418 退避重试，访客过期重跑 `genvisitor2`，不用写死 Cookie。

@@ -1,0 +1,87 @@
+/**
+ * Super 下载 · 小程序版解析入口（miniprogram/utils/parse.js）：薄适配层。
+ * 解析逻辑在 core/parse-core.js（唯一事实来源，见 core 头部的注入约定）；
+ * 本文件只做三件事：
+ * 1) 把 wx.request 包成 core 要的 wx 形 request（注意：注册 ttwid / buvid3 时
+ *    服务器返回的 cookie 在 res.cookies 里，res.header 里未必有 Set-Cookie，
+ *    wx.request 原样返回即可，core 里两处都会读）；
+ * 2) 把 wx.get/set/removeStorageSync 包成 storage（ttwid / buvid3 缓存约 180 天）；
+ * 3) parseWithFallback / parseViaVercel（小程序专属：先手机直连，失败再调 Vercel 兜底）。
+ * 改解析逻辑请改 core/parse-core.js，然后跑 node scripts/sync-core.js 同步。
+ * 注意：wx.request 的 Cookie / User-Agent 可能被微信改写或忽略，直连结果以真机实测为准。
+ */
+const { createParseCore } = require('./core/parse-core');
+
+const VERCEL_PARSE_URL = 'https://super-download-three.vercel.app/api/parse';
+
+function getWx() {
+  if (typeof wx !== 'undefined') return wx;
+  if (typeof globalThis !== 'undefined' && globalThis.wx) return globalThis.wx;
+  return null;
+}
+
+/** wx.request 的 Promise 封装（core 注入的 request）。 */
+function wxRequestShim(opts) {
+  return new Promise((resolve, reject) => {
+    const w = getWx();
+    if (!w || typeof w.request !== 'function') {
+      reject(new Error('当前环境不支持网络请求'));
+      return;
+    }
+    w.request({
+      url: opts.url,
+      method: opts.method || 'GET',
+      data: opts.data,
+      header: opts.header || {},
+      dataType: opts.dataType,
+      responseType: opts.responseType,
+      timeout: opts.timeout || 15000,
+      success: (res) => resolve(res),
+      fail: (err) => reject(new Error((err && err.errMsg) || '网络请求失败')),
+    });
+  });
+}
+
+/** wx 存储的 storage 适配（core 的读写自带 try/catch，读不到走内存兜底）。 */
+const wxStorage = {
+  get: (k) => {
+    const w = getWx();
+    return w && typeof w.getStorageSync === 'function' ? w.getStorageSync(k) : null;
+  },
+  set: (k, v) => {
+    const w = getWx();
+    if (w && typeof w.setStorageSync === 'function') w.setStorageSync(k, v);
+  },
+  remove: (k) => {
+    const w = getWx();
+    if (w && typeof w.removeStorageSync === 'function') w.removeStorageSync(k);
+  },
+};
+
+const core = createParseCore({ request: wxRequestShim, storage: wxStorage, platform: 'miniprogram' });
+
+/** 服务器兜底：调 Vercel 的 /api/parse（同一份解析逻辑，跑在服务器上）。 */
+async function parseViaVercel(input) {
+  const res = await core.postJson(VERCEL_PARSE_URL, { input }, 60000);
+  if (res && res.data && typeof res.data === 'object') return res.data;
+  return { ok: false, errorCode: 'fallback_error', error: '服务器解析没有返回有效结果。' };
+}
+
+/**
+ * 完整解析：先手机直连，直连失败再调 Vercel 兜底。
+ * 返回 { result, via }，via 是 'direct'（手机直连）/ 'vercel'（服务器兜底）/ 'none'（都失败）。
+ */
+async function parseWithFallback(input) {
+  const direct = await core.parseNote(input);
+  if (direct.ok) return { result: direct, via: 'direct' };
+  let fb = null;
+  try {
+    fb = await parseViaVercel(input);
+  } catch (e) {
+    fb = null;
+  }
+  if (fb && fb.ok) return { result: fb, via: 'vercel', directError: direct.error };
+  return { result: direct, via: 'none', directError: direct.error };
+}
+
+module.exports = Object.assign({}, core, { VERCEL_PARSE_URL, parseWithFallback, parseViaVercel });

@@ -1,0 +1,43 @@
+/* Super 下载 · 小程序版结果页样式（和网页版结果页同一套：状态标签 + 橙色大号数字 → 作者/标题 → 小尺寸下载动作 → 视频/图片 → 文案沉底；字体按手机端收小，文案不是重点，最小最淡） */
+.page { padding: 32rpx 24rpx 64rpx; background: #EDEDED; min-height: 100vh; box-sizing: border-box; }
+.result-top { margin-bottom: 24rpx; }
+.result { background: #fff; border: 1px solid #e5e5e5; border-radius: 24rpx; padding: 32rpx; box-sizing: border-box; }
+.result-status { display: flex; align-items: center; gap: 16rpx; margin-bottom: 4rpx; }
+.status-pill { font-size: 24rpx; font-weight: 600; color: #07C160; background: #e8f7ee; border-radius: 40rpx; padding: 6rpx 20rpx; white-space: nowrap; }
+.result-stat { display: flex; align-items: baseline; gap: 16rpx; margin: 12rpx 0 24rpx; }
+.stat-num { font-size: 68rpx; font-weight: 700; line-height: 1; color: #f59e0b; }
+.stat-label { font-size: 24rpx; color: #888; }
+.via { font-size: 24rpx; color: #888; margin-bottom: 16rpx; }
+.author { display: flex; align-items: center; margin: 0 0 12rpx; color: #555; font-size: 26rpx; }
+.avatar { width: 72rpx; height: 72rpx; border-radius: 50%; background: #eee; margin-right: 20rpx; }
+.platform-tag { font-size: 24rpx; color: #07C160; background: #e8f7ee; border-radius: 8rpx; padding: 4rpx 12rpx; margin-left: 16rpx; white-space: nowrap; }
+.h2 { display: block; font-size: 32rpx; font-weight: 600; line-height: 1.4; margin-bottom: 24rpx; }
+.actions { display: flex; flex-wrap: wrap; gap: 16rpx; margin-bottom: 32rpx; }
+.video-block { margin-bottom: 8rpx; }
+.parts-row { display: flex; align-items: center; margin-bottom: 20rpx; font-size: 26rpx; color: #555; }
+.parts-label { margin-right: 16rpx; flex: none; }
+.parts-picker { flex: 1; }
+.parts-pick { background: #fff; border: 1px solid #e5e5e5; border-radius: 16rpx; padding: 16rpx 20rpx; font-size: 26rpx; color: #1a1a1a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.player { width: 100%; border-radius: 24rpx; background: #000; max-height: 70vh; }
+.hint { font-size: 24rpx; color: #888; margin: 8rpx 0 0; }
+.grid-head { display: flex; justify-content: space-between; align-items: baseline; margin: 32rpx 0 20rpx; font-size: 26rpx; border-top: 1px solid #f0f0f0; padding-top: 28rpx; }
+.legend { color: #888; font-size: 24rpx; }
+.badge { font-size: 22rpx; border-radius: 8rpx; padding: 2rpx 10rpx; color: #fff; }
+.badge.original { background: #07C160; }
+.badge.preview { background: #999; }
+.grid { display: flex; flex-wrap: wrap; justify-content: space-between; margin-top: 20rpx; }
+.card { width: 48%; background: #fff; border: 1px solid #e5e5e5; border-radius: 24rpx; overflow: hidden; margin-bottom: 20rpx; box-sizing: border-box; }
+.card-img { width: 100%; height: 440rpx; display: block; background: #eee; }
+.grid.single .card { width: 100%; }
+.grid.single .card-img { height: auto; }
+.card-meta { padding: 16rpx; font-size: 22rpx; color: #666; display: flex; justify-content: space-between; align-items: center; }
+.size { white-space: nowrap; }
+.save { width: 100%; border: none; border-top: 1px solid #eee; border-radius: 0; background: #fff; padding: 0; height: 72rpx; line-height: 72rpx; font-size: 26rpx; color: #07C160; font-weight: 600; }
+.save.live { color: #c2185b; }
+.copy-block { border-top: 1px solid #f0f0f0; margin-top: 36rpx; padding-top: 28rpx; }
+.body-text { display: block; white-space: pre-wrap; word-break: break-all; font-size: 26rpx; color: #666; margin-bottom: 20rpx; }
+.tags { display: flex; flex-wrap: wrap; }
+.tag { background: #F7F7F7; border-radius: 40rpx; padding: 6rpx 20rpx; font-size: 22rpx; color: #555; margin: 0 12rpx 12rpx 0; }
+.empty { text-align: center; padding: 120rpx 0; }
+.empty-text { display: block; font-size: 28rpx; color: #888; margin-bottom: 32rpx; }
+.empty-btn { display: inline-block; width: 300rpx; flex: none; }

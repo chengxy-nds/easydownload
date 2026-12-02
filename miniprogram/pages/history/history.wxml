@@ -1,0 +1,18 @@
+<view class="page">
+  <view class="history-head">
+    <text class="page-title">解析历史</text>
+    <button class="btn ghost small" bindtap="onClearHistory">清空历史</button>
+  </view>
+  <text class="hint" wx:if="{{!history.length}}">还没有解析记录。</text>
+  <view class="history-list" wx:if="{{history.length}}">
+    <block wx:for="{{history}}" wx:key="noteId">
+      <view class="history-item" bindtap="onOpenHistory" data-index="{{index}}">
+        <view class="history-main">
+          <text>{{item.title}}</text>
+          <text class="history-small">{{item.platformText}} · {{item.author}} · {{item.timeText}}</text>
+        </view>
+        <button class="history-del" catchtap="onDeleteHistory" data-index="{{index}}">删除</button>
+      </view>
+    </block>
+  </view>
+</view>

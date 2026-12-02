@@ -1,0 +1,18 @@
+page {
+  background: #fafafa;
+  color: #1a1a1a;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+}
+
+/* 全站共用：按钮（首页、结果页、历史页都用同一套） */
+.row { display: flex; gap: 20rpx; margin-top: 24rpx; }
+.btn { flex: 1; border: none; border-radius: 20rpx; padding: 0; height: 88rpx; line-height: 88rpx; font-size: 30rpx; }
+.btn.primary { background: #07C160; color: #fff; }
+.btn.ghost { background: #F7F7F7; color: #1a1a1a; border: 1px solid #e5e5e5; }
+.btn.small { flex: none; padding: 0 28rpx; font-size: 26rpx; height: 74rpx; line-height: 74rpx; border-radius: 16rpx; }
+.btn[disabled] { opacity: .5; }
+
+/* 全站共用：提示条 */
+.toast { position: fixed; left: 50%; bottom: 56rpx; transform: translateX(-50%); width: 86%; background: rgba(20, 20, 20, .94); color: #fff; border-radius: 24rpx; padding: 26rpx 32rpx; font-size: 28rpx; z-index: 50; box-shadow: 0 8rpx 30rpx rgba(0, 0, 0, .25); box-sizing: border-box; }
+.toast-bar { height: 8rpx; background: rgba(255, 255, 255, .25); border-radius: 4rpx; margin-top: 18rpx; overflow: hidden; }
+.toast-fill { display: block; height: 100%; width: 0; background: #07C160; }
