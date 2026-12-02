@@ -12,7 +12,10 @@
 .avatar { width: 72rpx; height: 72rpx; border-radius: 50%; background: #eee; margin-right: 20rpx; }
 .platform-tag { font-size: 24rpx; color: #07C160; background: #e8f7ee; border-radius: 8rpx; padding: 4rpx 12rpx; margin-left: 16rpx; white-space: nowrap; }
 .h2 { display: block; font-size: 32rpx; font-weight: 600; line-height: 1.4; margin-bottom: 24rpx; }
-.actions { display: flex; flex-wrap: wrap; gap: 16rpx; margin-bottom: 32rpx; }
+/* 动作行：三个按钮放同一行，全部下载占满剩余宽度，另外两个按内容收窄（之前 wrap 会叠成三行满宽大按钮） */
+.actions { display: flex; flex-wrap: nowrap; gap: 16rpx; margin-bottom: 32rpx; }
+.actions .btn.primary { flex: 1; }
+.actions .btn.ghost { flex: none; }
 .video-block { margin-bottom: 8rpx; }
 .parts-row { display: flex; align-items: center; margin-bottom: 20rpx; font-size: 26rpx; color: #555; }
 .parts-label { margin-right: 16rpx; flex: none; }
@@ -20,8 +23,7 @@
 .parts-pick { background: #fff; border: 1px solid #e5e5e5; border-radius: 16rpx; padding: 16rpx 20rpx; font-size: 26rpx; color: #1a1a1a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .player { width: 100%; border-radius: 24rpx; background: #000; max-height: 70vh; }
 .hint { font-size: 24rpx; color: #888; margin: 8rpx 0 0; }
-.grid-head { display: flex; justify-content: space-between; align-items: baseline; margin: 32rpx 0 20rpx; font-size: 26rpx; border-top: 1px solid #f0f0f0; padding-top: 28rpx; }
-.legend { color: #888; font-size: 24rpx; }
+.grid-head { margin: 32rpx 0 20rpx; font-size: 26rpx; border-top: 1px solid #f0f0f0; padding-top: 28rpx; }
 .badge { font-size: 22rpx; border-radius: 8rpx; padding: 2rpx 10rpx; color: #fff; }
 .badge.original { background: #07C160; }
 .badge.preview { background: #999; }

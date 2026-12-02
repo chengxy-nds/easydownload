@@ -170,7 +170,8 @@ function render(data) {
   if (imgTotal > 0) {
     stat.hidden = false;
     $('statNum').textContent = String(imgTotal);
-    $('statLabel').textContent = `张图片 · 原图 ${origTotal} 张${hasVideo ? ' · 含视频' : ''}`;
+    // 原图计数只对小红书有意义（只有它做高清原图探测）；其他平台不显示“原图 0 张”。
+    $('statLabel').textContent = `张图片${data.platform === 'xiaohongshu' ? ` · 原图 ${origTotal} 张` : ''}${hasVideo ? ' · 含视频' : ''}`;
   } else if (hasVideo) {
     stat.hidden = false;
     $('statNum').textContent = '1';
@@ -318,8 +319,12 @@ function render(data) {
   }
 
   $('imgCount').textContent = data.images && data.images.length
-    ? `图片 ${data.images.length} 张（原图 ${(data.images.filter((i) => i.quality === 'original').length)} · 预览图 ${(data.images.filter((i) => i.quality !== 'original').length)}）`
+    ? data.platform === 'xiaohongshu'
+      ? `图片 ${data.images.length} 张（原图 ${(data.images.filter((i) => i.quality === 'original').length)} · 预览图 ${(data.images.filter((i) => i.quality !== 'original').length)}）`
+      : `图片 ${data.images.length} 张`
     : '图片 0 张';
+  // 原图/预览图图例只对小红书有意义；其他平台的图片就是平台原尺寸。
+  $('imgLegend').hidden = data.platform !== 'xiaohongshu';
   const imageNoteEl = $('imageNote');
   imageNoteEl.hidden = !data.imageNote;
   imageNoteEl.textContent = data.imageNote || '';
@@ -344,16 +349,19 @@ function render(data) {
 
     const meta = document.createElement('div');
     meta.className = 'meta';
-    const badge = document.createElement('i');
-    badge.className = 'badge ' + (img.quality === 'original' ? 'original' : 'preview');
-    badge.textContent = img.quality === 'original' ? '原图' : '预览图';
+    // 原图/预览图徽标只对小红书有意义；其他平台的图片就是平台原尺寸，不贴徽标。
+    if (data.platform === 'xiaohongshu') {
+      const badge = document.createElement('i');
+      badge.className = 'badge ' + (img.quality === 'original' ? 'original' : 'preview');
+      badge.textContent = img.quality === 'original' ? '原图' : '预览图';
+      meta.appendChild(badge);
+    }
     const size = document.createElement('span');
     size.className = 'size';
     const liveLabel = data.platform === 'douyin' ? '动图' : 'LIVE';
     size.textContent = `${img.index + 1} / ${data.images.length}` +
       (img.width && img.height ? ` · ${img.width}×${img.height}` : '') +
       (img.liveVideoUrl ? ` · ${liveLabel}` : '');
-    meta.appendChild(badge);
     meta.appendChild(size);
     card.appendChild(meta);
 

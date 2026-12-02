@@ -9,7 +9,7 @@ page {
 .btn { flex: 1; border: none; border-radius: 20rpx; padding: 0; height: 88rpx; line-height: 88rpx; font-size: 30rpx; }
 .btn.primary { background: #07C160; color: #fff; }
 .btn.ghost { background: #F7F7F7; color: #1a1a1a; border: 1px solid #e5e5e5; }
-.btn.small { flex: none; padding: 0 28rpx; font-size: 26rpx; height: 74rpx; line-height: 74rpx; border-radius: 16rpx; }
+.btn.small { flex: none; width: auto; padding: 0 28rpx; font-size: 26rpx; height: 74rpx; line-height: 74rpx; border-radius: 16rpx; }
 .btn[disabled] { opacity: .5; }
 
 /* 全站共用：提示条 */

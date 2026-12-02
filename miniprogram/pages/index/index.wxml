@@ -14,7 +14,7 @@
     </view>
   </view>
 
-  <view class="footer">仅供个人保存使用，请尊重原创，不要商用和批量搬运。&#10;解析失败，换个网络或稍后再试。</view>
+  <view class="footer"><text class="footer-line">仅供个人保存使用，请尊重原创，不要商用和批量搬运。</text><text class="footer-line">解析失败，换个网络或稍后再试。</text></view>
 
   <view class="toast" wx:if="{{toast.show}}">
     <text>{{toast.text}}</text>

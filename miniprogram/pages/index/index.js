@@ -61,7 +61,8 @@ const IndexPage = Object.assign({}, toast, {
       this.setData({ parseMsg: '请先粘贴链接。', parseMsgOk: false });
       return;
     }
-    this.setData({ parsing: true, parseMsg: '正在解析…', parseMsgOk: true });
+    // 解析中只看按钮上的“解析中…”（它已禁用），不再另起一行写“正在解析…”（多余，还会顶开布局）。
+    this.setData({ parsing: true, parseMsg: '', parseMsgOk: true });
     try {
       const out = await parse.parseWithFallback(value);
       if (!out.result.ok) {

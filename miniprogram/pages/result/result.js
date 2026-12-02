@@ -34,14 +34,17 @@ function fmtDuration(sec) {
   return h > 0 ? h + ':' + mm + ':' + ss : mm + ':' + ss;
 }
 
-/** 结果页大号数字：有图显示张数，无图显示 1 个视频（和网页版同一规则）。 */
+/** 结果页大号数字：有图显示张数，无图显示 1 个视频（和网页版同一规则）。
+ * 原图计数只对小红书有意义（只有它做高清原图探测）；其他平台的图片就是平台原尺寸，
+ * 不显示“原图 0 张”（看着像解析失败）。 */
 function statOf(data) {
   const imgs = (data && data.images) || [];
   const orig = imgs.filter((i) => i.quality === 'original').length;
   if (imgs.length) {
+    const origPart = data.platform === 'xiaohongshu' ? ' · 原图 ' + orig + ' 张' : '';
     return {
       num: String(imgs.length),
-      label: '张图片 · 原图 ' + orig + ' 张' + (data.video ? ' · 含视频' : ''),
+      label: '张图片' + origPart + (data.video ? ' · 含视频' : ''),
     };
   }
   return {
@@ -75,6 +78,8 @@ const ResultPage = Object.assign({}, toast, {
     statNum: '',
     statLabel: '',
     imgCountText: '',
+    showQuality: false,
+    hasLive: false,
     partNames: [],
     selectedPartIndex: 0,
     videoMetaText: '',
@@ -104,8 +109,13 @@ const ResultPage = Object.assign({}, toast, {
       statNum: stat.num,
       statLabel: stat.label,
       imgCountText: imgs.length
-        ? '图片 ' + imgs.length + ' 张（原图 ' + originalCount + ' · 预览图 ' + (imgs.length - originalCount) + '）'
+        ? data.platform === 'xiaohongshu'
+          ? '图片 ' + imgs.length + ' 张（原图 ' + originalCount + ' · 预览图 ' + (imgs.length - originalCount) + '）'
+          : '图片 ' + imgs.length + ' 张'
         : '图片 0 张',
+      // 原图/预览图徽标只对小红书有意义；其他平台的图片就是平台原尺寸，不贴徽标。
+      showQuality: data.platform === 'xiaohongshu',
+      hasLive: imgs.some((i) => i.liveVideoUrl),
       partNames: partNamesOf(data),
       selectedPartIndex: data.part ? data.part.page - 1 : 0,
       videoMetaText: videoMetaTextOf(data),

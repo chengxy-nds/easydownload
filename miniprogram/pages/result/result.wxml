@@ -17,7 +17,6 @@
     <view class="author">
       <image class="avatar" wx:if="{{result.author.avatar}}" src="{{result.author.avatar}}" />
       <text>{{result.author.name || '未知作者'}}</text>
-      <text class="platform-tag">{{platformText}}</text>
     </view>
     <text class="h2">{{result.title || '（无标题）'}}</text>
 
@@ -46,16 +45,15 @@
 
     <view class="grid-head">
       <text>{{imgCountText}}</text>
-      <text class="legend"><text class="badge original">原图</text> 高清原图 · <text class="badge preview">预览图</text> 1080 预览</text>
     </view>
     <view class="hint" wx:if="{{result.imageNote}}">{{result.imageNote}}</view>
-    <view class="hint">全部下载只保存图片，动图 / Live 请点单张。</view>
+    <view class="hint" wx:if="{{hasLive}}">全部下载只保存图片，动图 / Live 请点单张。</view>
     <view class="grid {{result.images.length === 1 ? 'single' : ''}}">
       <block wx:for="{{result.images}}" wx:key="index">
         <view class="card">
           <image class="card-img" src="{{item.originalUrl || item.url}}" mode="{{result.images.length === 1 ? 'widthFix' : 'aspectFill'}}" bindtap="onPreviewImage" data-index="{{index}}" />
           <view class="card-meta">
-            <text class="badge {{item.quality === 'original' ? 'original' : 'preview'}}">{{item.quality === 'original' ? '原图' : '预览图'}}</text>
+            <text class="badge {{item.quality === 'original' ? 'original' : 'preview'}}" wx:if="{{showQuality}}">{{item.quality === 'original' ? '原图' : '预览图'}}</text>
             <text class="size">{{index + 1}} / {{result.images.length}}{{item.width && item.height ? ' · ' + item.width + '×' + item.height : ''}}{{item.liveVideoUrl ? (result.platform === 'douyin' ? ' · 动图' : ' · LIVE') : ''}}</text>
           </view>
           <button class="save" bindtap="onSaveImage" data-index="{{index}}">保存</button>

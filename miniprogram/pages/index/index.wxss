@@ -12,7 +12,8 @@
 .msg { display: block; width: 100%; box-sizing: border-box; margin-top: 20rpx; font-size: 28rpx; color: #b3261e; }
 .msg.ok { color: #07C160; }
 .parse-sub-btns { display: flex; gap: 16rpx; justify-content: flex-end; margin-top: 20rpx; }
-.footer { margin-top: 48rpx; font-size: 24rpx; color: #888; white-space: pre-wrap; line-height: 1.8; }
+.footer { margin-top: 48rpx; font-size: 24rpx; color: #888; line-height: 1.8; }
+.footer-line { display: block; }
 
 /* 自定义 tabBar 是 fixed 定位、会盖住页面底部，提示条要抬到 tabBar 上方 */
 .toast { bottom: 180rpx; }
