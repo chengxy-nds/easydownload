@@ -927,14 +927,15 @@ async function parseKuaishou(inputUrl) {
 // 接法（2026-12-01 沙箱实测）：
 // - 分享短链 https://b23.tv/xxxxx 跟随跳转得 BV 号页面；长链
 //   https://www.bilibili.com/video/BVxxxxxxxx，分 P 带 ?p=2。BV 号就是作品 id。
-// - 元信息优先调 view 接口（仅 User-Agent，不加 Referer / Cookie，HTTP/1.1；
-//   -400 有限次重试；-412 不重试，直接走页面兜底）。
-//   GET https://api.bilibili.com/x/web-interface/view?bvid=<BV>
+// - 元信息优先调 view 接口：GET https://api.bilibili.com/x/web-interface/view?bvid=<BV>，
+//   必须带 buvid3 游客凭证 Cookie（见 registerBuvid3）：无 Cookie 时机房 IP 3/3 返回
+//   HTTP 412（HTML 报错页），带 buvid3 后返回 HTTP 200、{"code":0} 含完整元数据。
+//   buvid3 获取（无需登录、无需签名）：GET https://api.bilibili.com/x/frontend/finger/spi，
+//   取 data.b_3 的值。只放内存缓存，不写文件、不持久化。
+//   空数据 / -412 时重注册一次再试；网络失败重试一次；仍失败走页面兜底，
+//   兜底也失败才报 bili_blocked，不编内容。
 // - 页面兜底：GET https://www.bilibili.com/video/<BV>，读
 //   __INITIAL_STATE__.videoData（标题、简介、UP 主、封面、分 P cid）。
-//   沙箱实测：view 接口在机房 IP 上 3/3 返回 -412（request was banned），
-//   而视频页 4/4 返回 200 且 videoData 完整——两条路互补，
-//   在 Vercel（同样机房 IP）上哪条通、哪条被拦以实测为准，不要只押一条。
 // - 取流：GET https://api.bilibili.com/x/player/playurl?bvid=<BV>&cid=<CID>
 //   &qn=80&platform=html5&high_quality=1（不带 fnval=16），返回单文件
 //   progressive MP4（data.durl，音画已合一），无需 ffmpeg 合并。
@@ -1179,12 +1180,41 @@ function finishBilibili(base, stream) {
   });
 }
 
-/** 调 B 站 JSON 接口：只发 User-Agent（不加 Referer / Cookie）；非 JSON（如 412 错误页）返回 json: null。 */
-async function fetchBilibiliJson(url, timeoutMs) {
+const BILI_SPI_URL = 'https://api.bilibili.com/x/frontend/finger/spi';
+/** buvid3 只放内存，不写文件、不持久化。 */
+let cachedBuvid3 = null;
+
+/** 注册一个 buvid3：GET finger/spi，取 data.b_3；失败返回 null（调用方按无 Cookie 走）。 */
+async function registerBuvid3() {
+  try {
+    const res = await fetchWithTimeout(
+      BILI_SPI_URL,
+      { headers: { 'User-Agent': BILIBILI_UA } },
+      10000
+    );
+    if (!res.ok) return null;
+    const json = await res.json().catch(() => null);
+    const b3 = json && json.code === 0 && json.data && json.data.b_3;
+    return typeof b3 === 'string' && b3 ? b3 : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 取 buvid3：有内存缓存直接用；forceRefresh=true 时重新注册一次（view 被拦 / 空数据时用）。 */
+async function getBuvid3(forceRefresh = false) {
+  if (!forceRefresh && cachedBuvid3) return cachedBuvid3;
+  const b = await registerBuvid3();
+  if (b) cachedBuvid3 = b;
+  return b;
+}
+
+/** 调 B 站 JSON 接口：只发 User-Agent（不加 Referer）；extraHeaders 用于 view 的 buvid3 Cookie。非 JSON（如 412 错误页）返回 json: null。 */
+async function fetchBilibiliJson(url, timeoutMs, extraHeaders) {
   try {
     const res = await fetchWithTimeout(
       url,
-      { headers: { 'User-Agent': BILIBILI_UA } },
+      { headers: Object.assign({ 'User-Agent': BILIBILI_UA }, extraHeaders || {}) },
       timeoutMs || FETCH_TIMEOUT_MS
     );
     const text = await res.text();
@@ -1196,6 +1226,17 @@ async function fetchBilibiliJson(url, timeoutMs) {
   } catch (e) {
     return { status: 0, json: null, error: (e && e.message) || 'network' };
   }
+}
+
+/** view 接口调用：带 Cookie: buvid3=<值>；forceRefresh=true 时先重注册一次。 */
+async function fetchBilibiliView(bvid, forceRefresh = false) {
+  const buvid3 = await getBuvid3(forceRefresh);
+  const headers = buvid3 ? { Cookie: `buvid3=${buvid3}` } : {};
+  return fetchBilibiliJson(
+    `https://api.bilibili.com/x/web-interface/view?bvid=${bvid}`,
+    FETCH_TIMEOUT_MS,
+    headers
+  );
 }
 
 async function parseBilibili(inputUrl) {
@@ -1224,17 +1265,26 @@ async function parseBilibili(inputUrl) {
     String(inputUrl).match(/[?&]p=(\d+)/) || String(resolved).match(/[?&]p=(\d+)/);
   const pageNo = pMatch ? parseInt(pMatch[1], 10) : 1;
 
-  // 1) 元信息：先调 view 接口（-400 有限次重试；-412 直接走页面兜底）。
+  // 1) 元信息：先调 view 接口（带 buvid3 Cookie）。
+  //    空数据 / -412（HTTP 412 或 code -412）：重注册一次再试，仍失败走页面兜底；
+  //    -400：短暂等待后重试；网络失败（status 0 / 无 JSON）：重试一次。
   let base = null;
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const r = await fetchBilibiliJson(
-      `https://api.bilibili.com/x/web-interface/view?bvid=${bvid}`
-    );
+  let refreshed = false; // buvid3 已重注册过一次
+  let netRetried = false; // 网络失败已重试过一次
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const r = await fetchBilibiliView(bvid, refreshed);
     if (r.json && r.json.code === 0) {
       base = parseBilibiliViewData(r.json, bvid, resolved, pageNo);
       break;
     }
-    if (r.status === 412 || (r.json && r.json.code === -412)) break;
+    if (r.status === 412 || (r.json && r.json.code === -412)) {
+      if (!refreshed) {
+        refreshed = true;
+        await sleep(600);
+        continue;
+      }
+      break;
+    }
     if (r.json && r.json.code === -400) {
       await sleep(600);
       continue;
@@ -1243,10 +1293,12 @@ async function parseBilibili(inputUrl) {
       base = parseBilibiliViewData(r.json, bvid, resolved, pageNo);
       break;
     }
-    if (attempt < 2) {
+    if (!netRetried) {
+      netRetried = true;
       await sleep(600);
       continue;
     }
+    break;
   }
 
   // 2) view 接口被拦 / 失败：读视频页 __INITIAL_STATE__.videoData 兜底。
