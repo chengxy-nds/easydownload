@@ -36,12 +36,12 @@ function go(name) {
 
 const CURRENT_KEY = 'super-download-current-result';
 function saveCurrent(data) {
-  try { sessionStorage.setItem(CURRENT_KEY, JSON.stringify(Object.assign({}, data, { savedAt: Date.now() }))); } catch {}
+  try { sessionStorage.setItem(CURRENT_KEY, JSON.stringify(Object.assign({}, data, { savedAt: Date.now() }))); } catch { }
 }
 
 function restoreResult() {
   let raw = null;
-  try { raw = sessionStorage.getItem(CURRENT_KEY); } catch {}
+  try { raw = sessionStorage.getItem(CURRENT_KEY); } catch { }
   if (!raw) return false;
   let data = null;
   try { data = JSON.parse(raw); } catch { return false; }
@@ -152,61 +152,7 @@ function fileUrl(url, filename, mode) {
     (mode ? `&mode=${encodeURIComponent(mode)}` : '');
 }
 
-<<<<<<< Updated upstream
-/**
- * 系统分享页存文件：返回 true 表示已打开分享页（用户在里面选了去向）；false 表示不支持或分享失败，走 a[download] 兜底。
- * 用户关掉分享页算已处理，不再弹下载；其他错（比如点下载后取文件太久、手势过期）回 false 走兜底。
- * 只在触屏设备上用：桌面上 a[download] 直接进下载文件夹，不用分享页。
- */
-function supportsFileShare() {
-  try {
-    if (typeof navigator === 'undefined' || !navigator.share || !navigator.canShare) return false;
-    const isTouch = 'ontouchstart' in window || (typeof navigator.maxTouchPoints === 'number' && navigator.maxTouchPoints > 0);
-    if (!isTouch) return false;
-    return navigator.canShare({ files: [new File([], 'test.mp4', { type: 'video/mp4' })] });
-  } catch {
-    return false;
-  }
-}
-
-async function tryShareFile(blob, filename) {
-  try {
-    if (!supportsFileShare()) return false;
-    const file = new File([blob], filename, { type: blob.type || '' });
-    if (!navigator.canShare({ files: [file] })) return false;
-    await navigator.share({ files: [file] });
-    return true;
-  } catch (e) {
-    // AbortError = 用户关了分享页，不再弹下载；其他错回 false 走兜底。
-    if (e && e.name === 'AbortError') return true;
-    return false;
-  }
-}
-
-/**
- * 真正下载一个文件：先经 /api/file 取回文件（能拿到真实大小、失败能拿到原因），
- * 单个文件保存时优先走系统分享页（iOS 上选“存储视频/图像”直接进相册，不用再去“文件”里找），
- * 不支持或分享失败时再用 Blob + a[download] 触发浏览器下载。批量下载不走分享页
- * （每张都弹一次分享页没法用），只走 a[download]。返回 { size, via }，via 是 share 或 download。
- */
-async function downloadBlob(url, filename, opts) {
-  const res = await fetch(url);
-  if (!res.ok) {
-    let reason = `服务器返回 ${res.status}`;
-    try {
-      const j = await res.json();
-      if (j && j.error) reason = j.error;
-    } catch { /* 文本错误时保留状态码 */ }
-    throw new Error(reason);
-  }
-  const blob = await res.blob();
-  if (!blob || blob.size === 0) throw new Error('文件是空的，下载失败');
-  if (!opts || opts.share !== false) {
-    if (await tryShareFile(blob, filename)) return { size: blob.size, via: 'share' };
-  }
-=======
 function triggerBlobDownload(blob, filename) {
->>>>>>> Stashed changes
   const objUrl = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = objUrl;
@@ -215,9 +161,6 @@ function triggerBlobDownload(blob, filename) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(objUrl), 5000);
-<<<<<<< Updated upstream
-  return { size: blob.size, via: 'download' };
-=======
 }
 
 async function fetchAsBlob(url) {
@@ -227,7 +170,7 @@ async function fetchAsBlob(url) {
     try {
       const j = await res.json();
       if (j && j.error) reason = j.error;
-    } catch {}
+    } catch { }
     throw new Error(reason);
   }
   const blob = await res.blob();
@@ -239,15 +182,14 @@ async function downloadBlob(url, filename) {
   const blob = await fetchAsBlob(url);
   triggerBlobDownload(blob, filename);
   return blob.size;
->>>>>>> Stashed changes
 }
 
 async function saveOne(url, filename) {
   showToast(`正在准备 ${filename}…`);
   try {
-    const r = await downloadBlob(url, filename);
-    showToast(r.via === 'share' ? '已分享' : `已开始下载 ${filename}（${fmtSize(r.size)}）`, { ms: 3500 });
-    return { ok: true, size: r.size };
+    const size = await downloadBlob(url, filename);
+    showToast(`已开始下载 ${filename}（${fmtSize(size)}）`, { ms: 3500 });
+    return { ok: true, size };
   } catch (e) {
     showToast(`下载失败：${filename}，${e.message}`, { ms: 5000 });
     return { ok: false, error: e.message };
@@ -318,17 +260,12 @@ function buildZipBlob(entries) {
   return new Blob([...localParts, ...centralParts, end], { type: 'application/zip' });
 }
 
-<<<<<<< Updated upstream
-function platformName(p) {
-  return p === 'douyin' ? '抖音' : p === 'kuaishou' ? '快手' : p === 'bilibili' ? '哔哩哔哩' : p === 'weibo' ? '微博' : p === 'x' ? 'X' : '小红书';
-=======
 function copyTextOf(data) {
   if (!data) return '';
   const titleStr = String(data.title || '').trim();
   const bodyStr = String(data.body || '').trim();
   const includeTitle = !!titleStr && (!bodyStr || (bodyStr !== titleStr && bodyStr.indexOf(titleStr) !== 0));
   return [includeTitle ? titleStr : '', bodyStr, (data.tags || []).map((t) => '#' + t).join(' ')].filter(Boolean).join('\n');
->>>>>>> Stashed changes
 }
 
 function copyCurrentText() {
@@ -384,25 +321,10 @@ function render(data) {
     player.dataset.proxied = '';
     player.onerror = null;
     if (hasVideo) {
-<<<<<<< Updated upstream
-      // 视频直连失败（比如 X 的 video.twimg.com 在国内打不开）时，走 /api/file 服务器中转再试一次。
-      // 先挂 error 兜底再设 src（和图片一样的顺序），只重试一次。
-      const proxySrc = `/api/file?url=${encodeURIComponent(data.video.url)}&mode=inline`;
-      const proxyPoster =
-        data.video.coverUrl || data.coverUrl
-          ? `/api/file?url=${encodeURIComponent(data.video.coverUrl || data.coverUrl)}&mode=inline`
-          : '';
-      player.onerror = () => {
-        if (player.src.indexOf('/api/file?url=') === -1) {
-          player.src = proxySrc;
-          if (proxyPoster) player.poster = proxyPoster;
-        }
-=======
       player.onerror = () => {
         if (player.dataset.proxied) return;
         player.dataset.proxied = '1';
         player.src = fileUrl(data.video.url, '', 'inline');
->>>>>>> Stashed changes
       };
       player.src = data.video.url;
       player.poster = data.video.coverUrl || data.coverUrl || '';
@@ -418,12 +340,7 @@ function render(data) {
       const vName = `video${partNo}.mp4`;
       dlBtn.onclick = () => saveOne(fileUrl(data.video.url, vName), vName);
     }
-<<<<<<< Updated upstream
-    // 手机上能走系统分享页时，提示点“存储视频”直接进相册。
-    $('videoShareHint').hidden = !(hasVideo && supportsFileShare());
-=======
 
->>>>>>> Stashed changes
     const audioBtn = $('dlAudioBtn');
     const audioNote = $('audioNote');
     if (data.audioUrl) {
@@ -660,11 +577,7 @@ async function downloadAll() {
     setToastProgress(i, imgs.length, `正在下载第 ${i + 1} 张 / 共 ${imgs.length} 张`);
     const src = img.originalUrl || img.url;
     try {
-<<<<<<< Updated upstream
-      await downloadBlob(fileUrl({ url: src }, imageFilename(img)), imageFilename(img), { share: false });
-=======
       await downloadBlob(fileUrl(src, imageFilename(img)), imageFilename(img));
->>>>>>> Stashed changes
       okCount++;
     } catch {
       failCount++;
@@ -824,7 +737,7 @@ function saveHistory(data) {
     time: Date.now(),
     data,
   });
-  try { localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, 30))); } catch {}
+  try { localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, 30))); } catch { }
   renderHistory();
   renderHomeWidgets();
 }
@@ -923,7 +836,7 @@ function renderHistory() {
       e.stopPropagation();
       const targetKey = historyKeyOf(h);
       const next = loadHistory().filter((x) => historyKeyOf(x) !== targetKey);
-      try { localStorage.setItem(HISTORY_KEY, JSON.stringify(next)); } catch {}
+      try { localStorage.setItem(HISTORY_KEY, JSON.stringify(next)); } catch { }
       renderHistory();
       renderHomeWidgets();
     });
@@ -947,7 +860,7 @@ document.querySelectorAll('#historyFilterTrack .seg-btn').forEach((btn) => {
 });
 
 $('clearHistoryBtn').addEventListener('click', () => {
-  try { localStorage.removeItem(HISTORY_KEY); } catch {}
+  try { localStorage.removeItem(HISTORY_KEY); } catch { }
   historyFilter = 'all';
   document.querySelectorAll('#historyFilterTrack .seg-btn').forEach((b) => {
     b.classList.toggle('active', b.dataset.filter === 'all');

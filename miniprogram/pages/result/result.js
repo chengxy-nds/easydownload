@@ -49,37 +49,6 @@ function partNamesOf(data) {
   );
 }
 
-/** X 的图片 / 视频在国内打不开（x.com、video.twimg.com、pbs.twimg.com 被墙），
- * 手机直连看不到、也下不下来；改走 Vercel 服务器中转（/api/file），手机只跟 Vercel 打交道，不用开 VPN。
- * 注意：wx.downloadFile 走中转地址时，vercel.app 也要在 downloadFile 白名单里（见 README §2）。
- * mode=inline：小程序里下载和预览都不看 Content-Disposition，inline 和 download 都能用。 */
-const VERCEL_FILE_PROXY = 'https://super-download-three.vercel.app/api/file';
-function proxiedMediaUrl(url) {
-  return VERCEL_FILE_PROXY + '?url=' + encodeURIComponent(url) + '&mode=inline';
-}
-
-/** X 平台的结果在页面上显示 / 下载时，把媒体地址换成服务器中转地址；其他平台不动。
- * 只换显示用的副本，store / 历史里还是原始解析结果。 */
-function displayDataOf(data) {
-  if (!data || data.platform !== 'x') return data;
-  const d = Object.assign({}, data);
-  if (d.video && d.video.url) {
-    d.video = Object.assign({}, d.video, { url: proxiedMediaUrl(d.video.url) });
-    if (d.video.coverUrl) d.video.coverUrl = proxiedMediaUrl(d.video.coverUrl);
-  }
-  if (d.coverUrl) d.coverUrl = proxiedMediaUrl(d.coverUrl);
-  if (d.author && d.author.avatar) d.author = Object.assign({}, d.author, { avatar: proxiedMediaUrl(d.author.avatar) });
-  if (Array.isArray(d.images)) {
-    d.images = d.images.map((img) => {
-      const o = Object.assign({}, img);
-      if (o.url) o.url = proxiedMediaUrl(o.url);
-      if (o.originalUrl) o.originalUrl = proxiedMediaUrl(o.originalUrl);
-      return o;
-    });
-  }
-  return d;
-}
-
 const ResultPage = Object.assign({}, toast, {
   data: {
     result: null,
@@ -127,20 +96,6 @@ const ResultPage = Object.assign({}, toast, {
     const origPct = isXhsImgs ? Math.round((originalCount / imgs.length) * 100) : 0;
 
     this.setData({
-<<<<<<< Updated upstream
-      // X 的媒体地址换成服务器中转（displayDataOf），显示和下载都走中转，不用开 VPN。
-      result: displayDataOf(data),
-      platformText: history.platformName(data.platform),
-      statNum: stat.num,
-      statLabel: stat.label,
-      imgCountText: imgs.length
-        ? data.platform === 'xiaohongshu'
-          ? '图片 ' + imgs.length + ' 张（原图 ' + originalCount + ' · 预览图 ' + (imgs.length - originalCount) + '）'
-          : '图片 ' + imgs.length + ' 张'
-        : '图片 0 张',
-      // 原图/预览图徽标只对小红书有意义；其他平台的图片就是平台原尺寸，不贴徽标。
-      showQuality: data.platform === 'xiaohongshu',
-=======
       result: data,
       platformText: pm.name,
       platformDot: pm.dot,
@@ -152,7 +107,6 @@ const ResultPage = Object.assign({}, toast, {
       showTitle,
       hasCopyText,
       showInfoCard: hasAuthor || hasCopyText,
->>>>>>> Stashed changes
       hasLive: imgs.some((i) => i.liveVideoUrl),
       partNames: partNamesOf(data),
       selectedPartIndex: data.part ? data.part.page - 1 : 0,
@@ -170,7 +124,7 @@ const ResultPage = Object.assign({}, toast, {
         history.saveHistory(data);
         this.renderResult(data, out.via);
       }
-    } catch (e) {}
+    } catch (e) { }
   },
 
   async onPickPart(e) {
@@ -264,7 +218,7 @@ const ResultPage = Object.assign({}, toast, {
           });
           return;
         }
-      } catch (e) {}
+      } catch (e) { }
       if (typeof wx.getFileInfo === 'function') {
         wx.getFileInfo({
           filePath,

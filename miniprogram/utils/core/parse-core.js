@@ -789,38 +789,11 @@ function findNoteItem(data, awemeId) {
 function parseDouyinNoteData(data, awemeId, resolved) {
   const first = findNoteItem(data, awemeId);
   if (!first) return null;
-<<<<<<< Updated upstream
-  const images = (Array.isArray(first.images) ? first.images : [])
-    .map((im, i) => douyinImageEntry(im, i))
-    .filter(Boolean);
-  // 图文路径只负责有图的帖子：视频帖（有 video.play_addr 但没图）在这里拿不到视频地址，
-  // 返回 null 让调用方走视频路径（RENDER_DATA / videoInfoRes / 带 ttwid 的干净分享页），
-  // 否则会把“只有文案、没有视频”的半截结果当成成功，短路掉后面的路
-  // （2026-12-03 火山版视频实测：落地页 _ROUTER_DATA 里有文案没视频地址，结果 video:null）。
-  if (!images.length && first.video && first.video.play_addr) return null;
-  if (!images.length && !first.desc) return null;
-  const author = first.author || {};
-  const music = first.music || {};
-  const musicList = (music.play_url && music.play_url.url_list) || [];
-  const n = {
-    videoUrl: null,
-    videoUrls: [],
-    images,
-    coverUrl: images[0] ? images[0].url : null,
-    audioUrl: musicList[0] ? decodeEntities(musicList[0]) : null,
-    authorName: author.nickname || '',
-    authorAvatar:
-      author.avatar_thumb && author.avatar_thumb.url_list
-        ? decodeEntities(author.avatar_thumb.url_list[0] || '')
-        : '',
-    authorId: author.uid || author.short_id || '',
-    desc: first.desc || '',
-    createTime: first.create_time || null,
-  };
-=======
   const n = awemeFromDetail(first);
-  if (!n || (!n.images.length && !n.videoUrl && !n.desc)) return null;
->>>>>>> Stashed changes
+  if (!n) return null;
+  // 视频帖若在 _ROUTER_DATA 里未取到有效直链，返回 null 交由后续视频路径（RENDER_DATA / videoInfoRes / ttwid）处理
+  if (!n.images.length && !n.videoUrl && first.video && first.video.play_addr) return null;
+  if (!n.images.length && !n.videoUrl && !n.desc) return null;
   return finishDouyin(n, awemeId, resolved);
 }
 
@@ -2739,231 +2712,6 @@ async function parseWeibo(inputUrl) {
   return parseWeiboById(found, inputUrl);
 }
 
-<<<<<<< Updated upstream
-// ---------- X（Twitter） ----------
-// X 推文页是服务端直出的数据：推文数据嵌在页面 HTML 的 RSC 数据里（转义后的 JSON），
-// 不用登录也不用 guest token（2026-12-03 沙箱实测：x.com/i/status/<id> 200，含 video_info）。
-// 视频是 video.twimg.com 上的直链 MP4，无水印，直链不带签名、不会过期；图片是 pbs.twimg.com。
-// 注意：cdn.syndication.twimg.com 从机房 IP 请求会回 429，不走那条路。
-
-/** 从分享链接里取推文编号（x.com / twitter.com 的 /status/<id>）。 */
-function extractXStatusId(url) {
-  const m = String(url || '').match(/\/status\/(\d{6,25})/);
-  return m ? m[1] : null;
-}
-
-/** 从一串 JSON 转义过的字符串体里解码（full_text 等字段用这个，防 \n / \uXXXX / \" 残留）。 */
-function decodeXJsonString(body) {
-  if (typeof body !== 'string') return '';
-  try {
-    return JSON.parse('"' + body + '"');
-  } catch (e) {
-    return unescapeEmbeddedText(body);
-  }
-}
-
-/** X 视频变体里挑码率最高的 MP4（无水印直链）；只要 HLS 时返回 null。 */
-function pickXBestMp4(variants) {
-  const list = (Array.isArray(variants) ? variants : []).filter(
-    (v) => v && v.content_type === 'video/mp4' && typeof v.url === 'string' && v.url
-  );
-  if (!list.length) return null;
-  list.sort((a, b) => (Number(b.bitrate) || 0) - (Number(a.bitrate) || 0));
-  return list[0];
-}
-
-/** 离主推文最近的作者：screen_name 所在的 user 对象（往前找，找不到取全页第一个）。 */
-function extractXAuthor(text, fullTextIndex) {
-  const out = { name: '', avatar: '', id: '' };
-  let sm = null;
-  const before = text.slice(0, fullTextIndex);
-  const re = /"screen_name":"([^"]+)"/g;
-  let mm;
-  while ((mm = re.exec(before)) !== null) sm = mm;
-  if (!sm) {
-    const fm = text.match(/"screen_name":"([^"]+)"/);
-    if (fm) sm = fm;
-  }
-  if (!sm) return out;
-  // 同一个 user 对象里的 name（screen_name 往前 1500 字内最后一个 "name"）。
-  const nameBefore = text.slice(Math.max(0, sm.index - 1500), sm.index);
-  const nameRe = /"name":"((?:[^"\\]|\\.)*)"/g;
-  let nm = null;
-  let nm2;
-  while ((nm2 = nameRe.exec(nameBefore)) !== null) nm = nm2;
-  if (nm) out.name = decodeXJsonString(nm[1]);
-  // 同一个 user 对象里的 rest_id（screen_name 往后 2000 字内第一个）。
-  const idm = text.slice(sm.index, sm.index + 2000).match(/"rest_id":"(\d+)"/);
-  if (idm) out.id = idm[1];
-  // 头像：页面里第一张 pbs.twimg.com 头像图，_normal 换成 _400x400。
-  const av = text.match(/https:\/\/pbs\.twimg\.com\/profile_images\/[^"\\\s]+/);
-  if (av) out.avatar = av[0].replace('_normal', '_400x400');
-  return out;
-}
-
-/** 从 keyIdx 处的 "[..." 开始括号配对取出 JSON 数组并解析；失败返回 null。 */
-function extractJsonArrayAt(from, keyIdx) {
-  const arrStart = from.indexOf('[', keyIdx);
-  if (arrStart === -1) return null;
-  let depth = 0;
-  let end = -1;
-  for (let i = arrStart; i < from.length; i++) {
-    const ch = from[i];
-    if (ch === '[') depth++;
-    else if (ch === ']') {
-      depth--;
-      if (depth === 0) {
-        end = i;
-        break;
-      }
-    }
-  }
-  if (end === -1) return null;
-  const arr = safeJsonParse(from.slice(arrStart, end + 1));
-  return Array.isArray(arr) ? arr : null;
-}
-
-/** 主推文 full_text 之后、推文 rest_id 之前第一个含 media_url_https 的媒体数组。
- * 注意：entities.media 是截断过的（只有 expanded_url，没有直链和 video_info），不能用；
- * 完整媒体对象在 media_entities2 里（2026-12-03 实测）。先找 media_entities2，再扫 "media":[。 */
-function extractXTweetMedia(text, fullTextIndex, statusId) {
-  const restIdx = text.indexOf('"rest_id":"' + statusId + '"', fullTextIndex);
-  const windowEnd = restIdx !== -1 ? restIdx : fullTextIndex + 12000;
-  const from = text.slice(fullTextIndex, windowEnd);
-  const keys = ['"media_entities2":[', '"media":['];
-  for (let k = 0; k < keys.length; k++) {
-    let searchFrom = 0;
-    while (true) {
-      const keyIdx = from.indexOf(keys[k], searchFrom);
-      if (keyIdx === -1) break;
-      const arr = extractJsonArrayAt(from, keyIdx);
-      if (arr && arr.length && arr.some((o) => o && typeof o === 'object' && o.media_url_https)) return arr;
-      searchFrom = keyIdx + keys[k].length;
-    }
-  }
-  return [];
-}
-
-/** 纯函数：从 X 推文页 HTML 里抽推文（正文 / 作者 / 媒体）。拿不到推文数据返回 null。 */
-function parseXTweetData(html, statusId) {
-  if (!html || typeof html !== 'string') return null;
-  const text = unescapeEmbeddedText(html);
-  // 1) 正文：主推文的 display_text_range + full_text（range 之外的 t.co 媒体链接不显示）。
-  const fullRe = /"display_text_range":\[(\d+),(\d+)\],"full_text":"((?:[^"\\]|\\.)*)"/g;
-  const fullMatches = [];
-  let m;
-  while ((m = fullRe.exec(text)) !== null) fullMatches.push(m);
-  if (!fullMatches.length) {
-    const plain = /"full_text":"((?:[^"\\]|\\.)*)"/.exec(text);
-    if (!plain) return null;
-    const entry = [plain[0], '0', String(decodeXJsonString(plain[1]).length), plain[1]];
-    entry.index = plain.index;
-    fullMatches.push(entry);
-  }
-  // 主推文：full_text 之后 8000 字内出现本条推文的 rest_id；没有就取第一条。
-  let chosen = fullMatches[0];
-  for (let i = 0; i < fullMatches.length; i++) {
-    const after = text.slice(fullMatches[i].index, fullMatches[i].index + 8000);
-    if (after.indexOf('"rest_id":"' + statusId + '"') !== -1) {
-      chosen = fullMatches[i];
-      break;
-    }
-  }
-  const start = Number(chosen[1]) || 0;
-  const end = Number(chosen[2]) || 0;
-  let body = decodeXJsonString(chosen[3]);
-  if (end > start && body.length >= end) body = body.slice(start, end);
-  body = body
-    .replace(/https?:\/\/t\.co\/[A-Za-z0-9]+/g, '')
-    .replace(/[ \t]+/g, ' ')
-    .trim();
-  // 2) 作者。
-  const author = extractXAuthor(text, chosen.index);
-  // 3) 媒体。
-  const media = extractXTweetMedia(text, chosen.index, statusId);
-  const images = [];
-  let video = null;
-  for (let i = 0; i < media.length; i++) {
-    const md = media[i];
-    if (!md || typeof md !== 'object') continue;
-    if (md.type === 'photo') {
-      const u = String(md.media_url_https || '');
-      if (!u) continue;
-      images.push({
-        index: images.length,
-        url: u,
-        width: md.original_info && md.original_info.width ? Number(md.original_info.width) : null,
-        height: md.original_info && md.original_info.height ? Number(md.original_info.height) : null,
-        liveVideoUrl: null,
-        quality: 'original',
-        originalUrl: u + ':orig',
-      });
-    } else if (md.type === 'video' || md.type === 'animated_gif') {
-      if (video) continue; // 只取第一个视频
-      const best = pickXBestMp4(md.video_info && md.video_info.variants);
-      if (!best) continue;
-      const poster = String(md.media_url_https || '');
-      const dur =
-        md.video_info && md.video_info.duration_millis ? Math.round(Number(md.video_info.duration_millis) / 1000) : 0;
-      const qm = String(best.url || '').match(/\/(\d+)x(\d+)\//);
-      video = {
-        url: best.url,
-        coverUrl: poster || null,
-        qualityLabel: qm ? qm[1] + '×' + qm[2] : 'MP4',
-        duration: dur,
-      };
-    }
-  }
-  return { body, authorName: author.name, authorAvatar: author.avatar, authorId: author.id, images, video };
-}
-
-function finishX(t, statusId, sourceUrl) {
-  const isImage = Array.isArray(t.images) && t.images.length > 0;
-  const video = t.video || null;
-  return {
-    ok: true,
-    platform: 'x',
-    noteType: video ? 'video' : 'image',
-    noteId: statusId || '',
-    sourceUrl: sourceUrl || '',
-    title: (t.body || '').slice(0, 60),
-    author: { name: t.authorName || '', avatar: t.authorAvatar || '', id: t.authorId || '' },
-    body: t.body || '',
-    tags: (t.body.match(/#[^\s#]+/g) || []).map((x) => x.slice(1)),
-    coverUrl: video ? video.coverUrl : isImage ? t.images[0].url : null,
-    images: isImage ? t.images : [],
-    video: video,
-    audioUrl: null,
-    audioNote: video ? '音频已在视频里，无需单独下载。' : null,
-    imageNote: null,
-    duration: video ? video.duration || 0 : 0,
-  };
-}
-
-async function parseX(inputUrl) {
-  const statusId = extractXStatusId(inputUrl);
-  if (!statusId) {
-    return { ok: false, errorCode: 'bad_link', error: '没找到推文编号，请粘贴完整的 X 分享链接。' };
-  }
-  const pageUrl = 'https://x.com/i/status/' + statusId;
-  let r;
-  try {
-    r = await getText(pageUrl, 'https://x.com/', FETCH_TIMEOUT_MS, { 'User-Agent': DESKTOP_UA });
-  } catch (e) {
-    return { ok: false, errorCode: 'x_unavailable', error: 'X 没返回页面，换个网络或稍后再试。' };
-  }
-  if (r.status === 429) {
-    return { ok: false, errorCode: 'x_rate_limited', error: 'X 限流了，稍后再试。' };
-  }
-  if (r.status !== 200 || !r.text) {
-    return { ok: false, errorCode: 'x_unavailable', error: '这条推文读不到，可能是已删除、设为私密或需要登录。' };
-  }
-  const data = parseXTweetData(r.text, statusId);
-  if (!data || (!data.body && !data.video && !(data.images && data.images.length))) {
-    return { ok: false, errorCode: 'x_unavailable', error: '这条推文读不到，可能是已删除、设为私密或需要登录。' };
-  }
-  return finishX(data, statusId, inputUrl);
-=======
 // ---------- 公共 HTML / 元标签提取 ----------
 
 function decodeHtmlEntities(s) {
@@ -3015,15 +2763,194 @@ function heightQualityLabel(h) {
   return n + 'P';
 }
 
-// ---------- X (Twitter) ----------
+// ---------- X（Twitter） ----------
+// 优先走 x.com/i/status/<id> 推文页直出 RSC 数据（无水印 MP4 直链 + 原图，机房 IP 不易 429）；
+// 推文页不可用时自动降级到 cdn.syndication.twimg.com 与 api.fxtwitter.com。
 
 function isTwitterUrl(url) {
   return hostMatches(url, PLATFORM_HOSTS.twitter);
 }
 
-function extractTweetIdFromUrl(url) {
-  const m = String(url || '').match(/\/status(?:es)?\/(\d{6,22})/);
+/** 从分享链接里取推文编号（x.com / twitter.com 的 /status/<id> 或 /statuses/<id>）。 */
+function extractXStatusId(url) {
+  const m = String(url || '').match(/\/status(?:es)?\/(\d{6,25})/);
   return m ? m[1] : null;
+}
+
+function decodeXJsonString(body) {
+  if (typeof body !== 'string') return '';
+  try {
+    return JSON.parse('"' + body + '"');
+  } catch (e) {
+    return unescapeEmbeddedText(body);
+  }
+}
+
+/** X 视频变体里挑码率最高的 MP4（无水印直链）；仅有 HLS 时返回 null。 */
+function pickXBestMp4(variants) {
+  const list = (Array.isArray(variants) ? variants : []).filter(
+    (v) => v && v.content_type === 'video/mp4' && typeof v.url === 'string' && v.url
+  );
+  if (!list.length) return null;
+  list.sort((a, b) => (Number(b.bitrate) || 0) - (Number(a.bitrate) || 0));
+  return list[0];
+}
+
+function extractXAuthor(text, fullTextIndex) {
+  const out = { name: '', avatar: '', id: '' };
+  let sm = null;
+  const before = text.slice(0, fullTextIndex);
+  const re = /"screen_name":"([^"]+)"/g;
+  let mm;
+  while ((mm = re.exec(before)) !== null) sm = mm;
+  if (!sm) {
+    const fm = text.match(/"screen_name":"([^"]+)"/);
+    if (fm) sm = fm;
+  }
+  if (!sm) return out;
+  const nameBefore = text.slice(Math.max(0, sm.index - 1500), sm.index);
+  const nameRe = /"name":"((?:[^"\\]|\\.)*)"/g;
+  let nm = null;
+  let nm2;
+  while ((nm2 = nameRe.exec(nameBefore)) !== null) nm = nm2;
+  if (nm) out.name = decodeXJsonString(nm[1]);
+  const idm = text.slice(sm.index, sm.index + 2000).match(/"rest_id":"(\d+)"/);
+  if (idm) out.id = idm[1];
+  const av = text.match(/https:\/\/pbs\.twimg\.com\/profile_images\/[^"\\\s]+/);
+  if (av) out.avatar = av[0].replace('_normal', '_400x400');
+  return out;
+}
+
+function extractJsonArrayAt(from, keyIdx) {
+  const arrStart = from.indexOf('[', keyIdx);
+  if (arrStart === -1) return null;
+  let depth = 0;
+  let end = -1;
+  for (let i = arrStart; i < from.length; i++) {
+    const ch = from[i];
+    if (ch === '[') depth++;
+    else if (ch === ']') {
+      depth--;
+      if (depth === 0) {
+        end = i;
+        break;
+      }
+    }
+  }
+  if (end === -1) return null;
+  const arr = safeJsonParse(from.slice(arrStart, end + 1));
+  return Array.isArray(arr) ? arr : null;
+}
+
+/** 优先提取完整媒体对象 media_entities2，再回退扫描 media 数组（跳过无直链的截断 entities.media）。 */
+function extractXTweetMedia(text, fullTextIndex, statusId) {
+  const restIdx = text.indexOf('"rest_id":"' + statusId + '"', fullTextIndex);
+  const windowEnd = restIdx !== -1 ? restIdx : fullTextIndex + 12000;
+  const from = text.slice(fullTextIndex, windowEnd);
+  const keys = ['"media_entities2":[', '"media":['];
+  for (let k = 0; k < keys.length; k++) {
+    let searchFrom = 0;
+    while (true) {
+      const keyIdx = from.indexOf(keys[k], searchFrom);
+      if (keyIdx === -1) break;
+      const arr = extractJsonArrayAt(from, keyIdx);
+      if (arr && arr.length && arr.some((o) => o && typeof o === 'object' && o.media_url_https)) return arr;
+      searchFrom = keyIdx + keys[k].length;
+    }
+  }
+  return [];
+}
+
+/** 纯函数：从 X 推文页 HTML 抽取正文 / 作者 / 媒体。拿不到推文数据返回 null。 */
+function parseXTweetData(html, statusId) {
+  if (!html || typeof html !== 'string') return null;
+  const text = unescapeEmbeddedText(html);
+  const fullRe = /"display_text_range":\[(\d+),(\d+)\],"full_text":"((?:[^"\\]|\\.)*)"/g;
+  const fullMatches = [];
+  let m;
+  while ((m = fullRe.exec(text)) !== null) fullMatches.push(m);
+  if (!fullMatches.length) {
+    const plain = /"full_text":"((?:[^"\\]|\\.)*)"/.exec(text);
+    if (!plain) return null;
+    const entry = [plain[0], '0', String(decodeXJsonString(plain[1]).length), plain[1]];
+    entry.index = plain.index;
+    fullMatches.push(entry);
+  }
+  let chosen = fullMatches[0];
+  for (let i = 0; i < fullMatches.length; i++) {
+    const after = text.slice(fullMatches[i].index, fullMatches[i].index + 8000);
+    if (after.indexOf('"rest_id":"' + statusId + '"') !== -1) {
+      chosen = fullMatches[i];
+      break;
+    }
+  }
+  const start = Number(chosen[1]) || 0;
+  const end = Number(chosen[2]) || 0;
+  let body = decodeXJsonString(chosen[3]);
+  if (end > start && body.length >= end) body = body.slice(start, end);
+  body = body
+    .replace(/https?:\/\/t\.co\/[A-Za-z0-9]+/g, '')
+    .replace(/[ \t]+/g, ' ')
+    .trim();
+  const author = extractXAuthor(text, chosen.index);
+  const media = extractXTweetMedia(text, chosen.index, statusId);
+  const images = [];
+  let video = null;
+  for (let i = 0; i < media.length; i++) {
+    const md = media[i];
+    if (!md || typeof md !== 'object') continue;
+    if (md.type === 'photo') {
+      const u = String(md.media_url_https || '');
+      if (!u) continue;
+      images.push({
+        index: images.length,
+        url: u,
+        width: md.original_info && md.original_info.width ? Number(md.original_info.width) : null,
+        height: md.original_info && md.original_info.height ? Number(md.original_info.height) : null,
+        liveVideoUrl: null,
+        quality: 'original',
+        originalUrl: u + ':orig',
+      });
+    } else if (md.type === 'video' || md.type === 'animated_gif') {
+      if (video) continue;
+      const best = pickXBestMp4(md.video_info && md.video_info.variants);
+      if (!best) continue;
+      const poster = String(md.media_url_https || '');
+      const dur =
+        md.video_info && md.video_info.duration_millis ? Math.round(Number(md.video_info.duration_millis) / 1000) : 0;
+      const qm = String(best.url || '').match(/\/(\d+)x(\d+)\//);
+      video = {
+        url: best.url,
+        coverUrl: poster || null,
+        qualityLabel: qm ? qm[1] + '×' + qm[2] : 'MP4',
+        duration: dur,
+      };
+    }
+  }
+  return { body, authorName: author.name, authorAvatar: author.avatar, authorId: author.id, images, video };
+}
+
+function finishX(t, statusId, sourceUrl) {
+  const isImage = Array.isArray(t.images) && t.images.length > 0;
+  const video = t.video || null;
+  return {
+    ok: true,
+    platform: 'x',
+    noteType: video ? 'video' : 'image',
+    noteId: statusId || '',
+    sourceUrl: sourceUrl || '',
+    title: (t.body || '').slice(0, 60),
+    author: { name: t.authorName || '', avatar: t.authorAvatar || '', id: t.authorId || '' },
+    body: t.body || '',
+    tags: (t.body.match(/#[^\s#]+/g) || []).map((x) => x.slice(1)),
+    coverUrl: video ? video.coverUrl : isImage ? t.images[0].url : null,
+    images: isImage ? t.images : [],
+    video: video,
+    audioUrl: null,
+    audioNote: video ? '音频已在视频里，无需单独下载。' : null,
+    imageNote: null,
+    duration: video ? video.duration || 0 : 0,
+  };
 }
 
 function twitterSyndicationToken(tweetId) {
@@ -3039,12 +2966,8 @@ function twitterOrigPhotoUrl(url) {
 }
 
 function twitterBestMp4Variant(variants) {
-  if (!Array.isArray(variants)) return null;
-  const mp4s = variants
-    .filter((v) => v && v.content_type === 'video/mp4' && typeof v.url === 'string' && v.url)
-    .sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
-  if (!mp4s.length) return null;
-  const best = mp4s[0];
+  const best = pickXBestMp4(variants);
+  if (!best) return null;
   const dim = best.url.match(/\/vid\/(?:avc1\/)?(\d+)x(\d+)\//);
   const height = dim ? Math.min(parseInt(dim[1], 10), parseInt(dim[2], 10)) : 0;
   return { url: decodeEntities(best.url), qualityLabel: heightQualityLabel(height) || 'HD', bitrate: best.bitrate || 0 };
@@ -3056,7 +2979,7 @@ function cleanTwitterBody(text, hasMedia) {
   return s.replace(/(?:\s*https:\/\/t\.co\/[A-Za-z0-9]+)+\s*$/, '').trim();
 }
 
-/** 纯函数：解析 X 官方嵌入接口 cdn.syndication.twimg.com/tweet-result 返回。 */
+/** 纯函数：解析 X 嵌入接口 cdn.syndication.twimg.com/tweet-result 返回。 */
 function parseTwitterSyndicationData(json, tweetId, sourceUrl) {
   if (!json || typeof json !== 'object' || json.__typename === 'TweetTombstone') return null;
   if (!json.text && !Array.isArray(json.mediaDetails) && !Array.isArray(json.photos)) return null;
@@ -3140,7 +3063,7 @@ function parseTwitterSyndicationData(json, tweetId, sourceUrl) {
 
   return {
     ok: true,
-    platform: 'twitter',
+    platform: 'x',
     noteType: video && !images.length ? 'video' : 'image',
     noteId: String(json.id_str || tweetId || ''),
     sourceUrl: sourceUrl || 'https://x.com/i/status/' + tweetId,
@@ -3157,7 +3080,7 @@ function parseTwitterSyndicationData(json, tweetId, sourceUrl) {
     video,
     duration,
     audioUrl: null,
-    audioNote: video ? '音频已在视频里，请直接下载视频。' : null,
+    audioNote: video ? '音频已在视频里，无需单独下载。' : null,
     videoNote: null,
     imageNote: null,
   };
@@ -3199,7 +3122,7 @@ function parseFxTwitterData(json, tweetId, sourceUrl) {
   const body = String(tw.text || '').trim();
   return {
     ok: true,
-    platform: 'twitter',
+    platform: 'x',
     noteType: video && !images.length ? 'video' : 'image',
     noteId: String(tw.id || tweetId || ''),
     sourceUrl: sourceUrl || tw.url || 'https://x.com/i/status/' + tweetId,
@@ -3216,52 +3139,66 @@ function parseFxTwitterData(json, tweetId, sourceUrl) {
     video,
     duration,
     audioUrl: null,
-    audioNote: video ? '音频已在视频里，请直接下载视频。' : null,
+    audioNote: video ? '音频已在视频里，无需单独下载。' : null,
     videoNote: null,
     imageNote: null,
   };
 }
 
-async function parseTwitter(inputUrl) {
-  let tweetId = extractTweetIdFromUrl(inputUrl);
+async function parseX(inputUrl) {
+  let statusId = extractXStatusId(inputUrl);
   let resolved = inputUrl;
-  if (!tweetId) {
-    // t.co 短链跟随跳转解析推文 ID
+  if (!statusId && extractHost(inputUrl) === 't.co') {
     try {
       const r = await getText(inputUrl, 'https://x.com/', FETCH_TIMEOUT_MS, { 'User-Agent': DESKTOP_UA });
       if (r.finalUrl) {
         resolved = r.finalUrl;
-        tweetId = extractTweetIdFromUrl(r.finalUrl);
+        statusId = extractXStatusId(r.finalUrl);
       }
-      if (!tweetId && r.text) {
-        const m = r.text.match(/https?:\/\/(?:x|twitter)\.com\/[^\s"'<>]+\/status(?:es)?\/(\d{6,22})/i);
+      if (!statusId && r.text) {
+        const m = r.text.match(/https?:\/\/(?:x|twitter)\.com\/[^\s"'<>]+\/status(?:es)?\/(\d{6,25})/i);
         if (m) {
           resolved = m[0];
-          tweetId = m[1];
+          statusId = m[1];
         }
       }
     } catch (e) {
       // 忽略，下面统一报 bad_link
     }
   }
-  if (!tweetId) {
-    return {
-      ok: false,
-      errorCode: 'bad_link',
-      error: '没找到 X (Twitter) 推文 ID，请粘贴包含 /status/ 的完整推文链接。',
-    };
+  if (!statusId) {
+    return { ok: false, errorCode: 'bad_link', error: '没找到推文编号，请粘贴完整的 X 分享链接。' };
+  }
+
+  let rateLimited = false;
+  try {
+    const r = await getText('https://x.com/i/status/' + statusId, 'https://x.com/', FETCH_TIMEOUT_MS, {
+      'User-Agent': DESKTOP_UA,
+    });
+    if (r.status === 429) {
+      rateLimited = true;
+    } else if (r.status === 200 && r.text) {
+      const data = parseXTweetData(r.text, statusId);
+      if (data && (data.body || data.video || (data.images && data.images.length))) {
+        return finishX(data, statusId, resolved);
+      }
+    }
+  } catch (e) {
+    // 降级到 syndication / fxtwitter
   }
 
   let syndicationResult = null;
   try {
-    const token = twitterSyndicationToken(tweetId);
+    const token = twitterSyndicationToken(statusId);
     const r = await getJson(
-      'https://cdn.syndication.twimg.com/tweet-result?id=' + tweetId + '&lang=zh-cn&token=' + token,
+      'https://cdn.syndication.twimg.com/tweet-result?id=' + statusId + '&lang=zh-cn&token=' + token,
       { 'User-Agent': DESKTOP_UA, Accept: 'application/json', Referer: 'https://platform.twitter.com/' },
       FETCH_TIMEOUT_MS
     );
-    if (r.status === 200 && r.data && typeof r.data === 'object') {
-      syndicationResult = parseTwitterSyndicationData(r.data, tweetId, resolved);
+    if (r.status === 429) {
+      rateLimited = true;
+    } else if (r.status === 200 && r.data && typeof r.data === 'object') {
+      syndicationResult = parseTwitterSyndicationData(r.data, statusId, resolved);
     }
   } catch (e) {
     // 转入公共兜底接口
@@ -3272,12 +3209,12 @@ async function parseTwitter(inputUrl) {
 
   try {
     const r2 = await getJson(
-      'https://api.fxtwitter.com/status/' + tweetId,
+      'https://api.fxtwitter.com/status/' + statusId,
       { 'User-Agent': DESKTOP_UA, Accept: 'application/json' },
       FETCH_TIMEOUT_MS
     );
     if (r2.status === 200 && r2.data && typeof r2.data === 'object') {
-      const fx = parseFxTwitterData(r2.data, tweetId, resolved);
+      const fx = parseFxTwitterData(r2.data, statusId, resolved);
       if (fx) return fx;
     }
   } catch (e) {
@@ -3285,11 +3222,10 @@ async function parseTwitter(inputUrl) {
   }
   if (syndicationResult) return syndicationResult;
 
-  return {
-    ok: false,
-    errorCode: 'note_unavailable',
-    error: '没读到这条 X (Twitter) 推文：可能是私密账号、敏感内容需登录、已删除或网络受限。',
-  };
+  if (rateLimited) {
+    return { ok: false, errorCode: 'x_rate_limited', error: 'X 限流了，稍后再试。' };
+  }
+  return { ok: false, errorCode: 'x_unavailable', error: '这条推文读不到，可能是已删除、设为私密或需要登录。' };
 }
 
 // ---------- Instagram ----------
@@ -3986,7 +3922,6 @@ async function parseTikTok(inputUrl) {
 
 function isWeixinChannelsUrl(url) {
   return hostMatches(url, PLATFORM_HOSTS.channels);
->>>>>>> Stashed changes
 }
 
 // ---------- 入口 ----------
@@ -3999,7 +3934,7 @@ function detectPlatform(url) {
   if (hostMatches(u, PLATFORM_HOSTS.bilibili)) return 'bilibili';
   if (hostMatches(u, PLATFORM_HOSTS.douyin)) return 'douyin';
   if (hostMatches(u, PLATFORM_HOSTS.xiaohongshu)) return 'xiaohongshu';
-  if (isTwitterUrl(u)) return 'twitter';
+  if (isTwitterUrl(u)) return 'x';
   if (isInstagramUrl(u)) return 'instagram';
   if (isRedditUrl(u)) return 'reddit';
   if (isTikTokUrl(u)) return 'tiktok';
@@ -4013,20 +3948,9 @@ async function parseNote(input) {
     return { ok: false, errorCode: 'bad_input', error: '请先粘贴链接。' };
   }
   const urls = extractUrls(text);
-<<<<<<< Updated upstream
-  const url = urls[0] || text;
-  const isKuaishou = isKuaishouUrl(url);
-  const isDouyin = /douyin\.com|iesdouyin|v\.douyin\.com/.test(url);
-  const isXhs = /xiaohongshu\.com|rednote\.com|xhslink\.cn|xhslink\.com/.test(url);
-  const isBilibili = /b23\.tv|bilibili\.com/.test(url);
-  const isWeibo = isWeiboUrl(url);
-  const isX = /x\.com|twitter\.com/.test(url);
-  if (!isDouyin && !isXhs && !isKuaishou && !isBilibili && !isWeibo && !isX) {
-=======
   const url = urls.find((u) => detectPlatform(u)) || urls[0] || text;
   const target = detectPlatform(url);
   if (!target) {
->>>>>>> Stashed changes
     return {
       ok: false,
       errorCode: 'bad_link',
@@ -4041,23 +3965,15 @@ async function parseNote(input) {
     };
   }
   try {
-<<<<<<< Updated upstream
-    if (isX) return await parseX(url);
-    if (isWeibo) return await parseWeibo(url);
-    if (isKuaishou) return await parseKuaishou(url);
-    if (isBilibili) return await parseBilibili(url);
-    return isDouyin ? await parseDouyin(url) : await parseXiaohongshu(url);
-=======
     if (target === 'weibo') return await parseWeibo(url);
     if (target === 'kuaishou') return await parseKuaishou(url);
     if (target === 'bilibili') return await parseBilibili(url);
     if (target === 'douyin') return await parseDouyin(url);
     if (target === 'xiaohongshu') return await parseXiaohongshu(url);
-    if (target === 'twitter') return await parseTwitter(url);
+    if (target === 'x') return await parseX(url);
     if (target === 'instagram') return await parseInstagram(url);
     if (target === 'reddit') return await parseReddit(url);
     return await parseTikTok(url);
->>>>>>> Stashed changes
   } catch (e) {
     return {
       ok: false,
@@ -4076,14 +3992,12 @@ async function parseNote(input) {
     parseKuaishou,
     parseBilibili,
     parseWeibo,
-<<<<<<< Updated upstream
     parseX,
     extractXStatusId,
     parseXTweetData,
     finishX,
     pickXBestMp4,
-=======
-    parseTwitter,
+    parseTwitter: parseX,
     parseInstagram,
     parseReddit,
     parseTikTok,
@@ -4092,7 +4006,7 @@ async function parseNote(input) {
     isRedditUrl,
     isTikTokUrl,
     isWeixinChannelsUrl,
-    extractTweetIdFromUrl,
+    extractTweetIdFromUrl: extractXStatusId,
     twitterSyndicationToken,
     twitterOrigPhotoUrl,
     parseTwitterSyndicationData,
@@ -4106,7 +4020,6 @@ async function parseNote(input) {
     extractTikTokIdFromUrl,
     parseTikTokItemStruct,
     parseTikTokHtml,
->>>>>>> Stashed changes
     weiboBidToMid,
     isWeiboUrl,
     extractWeiboIdFromUrl,
