@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Super 下载 · 9 大平台原图与视频解析</title>
+  <title>EasyDownload · 9 大平台原图与视频解析</title>
   <meta name="description" content="粘贴链接，解析高清原图与视频，一键下载到本地。">
   <link rel="stylesheet" href="/styles.css">
 </head>
@@ -21,7 +21,7 @@
             <path d="M5 19h14" />
           </svg>
         </span>
-        <span class="brand-name">Super 下载</span>
+        <span class="brand-name">EasyDownload</span>
       </div>
       <span class="brand-tagline">9 大平台原图与无水印视频解析</span>
     </div>
@@ -33,11 +33,12 @@
       <div class="search-hero">
         <div class="search-bar-row">
           <div class="search-box">
-            <span class="search-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <span id="inputPlatform" class="search-icon" aria-hidden="true">
+              <svg id="inputLinkIcon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
                 <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
               </svg>
+              <span id="inputPlatformBadge" class="picon picon-input" hidden></span>
             </span>
             <textarea id="input" rows="1" placeholder="粘贴分享链接或文案，按 Enter 解析…"></textarea>
             <div class="search-inline-tools">

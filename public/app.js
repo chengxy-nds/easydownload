@@ -149,6 +149,52 @@ function createPlatformIcon(platform, extraClass) {
   return el;
 }
 
+const PLATFORM_HOST_RULES = [
+  ['xiaohongshu', ['xiaohongshu.com', 'rednote.com', 'xhslink.cn', 'xhslink.com']],
+  ['douyin', ['douyin.com', 'iesdouyin.com']],
+  ['kuaishou', ['kuaishou.com', 'chenzhongtech.com', 'gifshow.com']],
+  ['bilibili', ['b23.tv', 'bilibili.com']],
+  ['x', ['x.com', 'twitter.com', 't.co']],
+  ['instagram', ['instagram.com', 'instagr.am']],
+  ['reddit', ['reddit.com', 'redd.it']],
+  ['tiktok', ['tiktok.com']],
+  ['weibo', ['weibo.com', 'weibo.cn', 't.cn']],
+];
+
+function detectPlatformInText(text) {
+  const urls = String(text || '').match(/(?:https?:\/\/|[a-z0-9-]+\.[a-z]{2,}\/)[^\s"'<>，。；！？、）】》]*/gi) || [];
+  for (let i = 0; i < urls.length; i++) {
+    const m = urls[i].match(/^(?:https?:\/\/)?([^\/?#\s:]+)/i);
+    if (!m) continue;
+    const host = m[1].toLowerCase();
+    for (let j = 0; j < PLATFORM_HOST_RULES.length; j++) {
+      const [plat, suffixes] = PLATFORM_HOST_RULES[j];
+      if (suffixes.some((s) => host === s || host.endsWith('.' + s))) return plat;
+    }
+  }
+  return null;
+}
+
+const inputPlatformWrapEl = $('inputPlatform');
+const inputLinkIconEl = $('inputLinkIcon');
+const inputPlatformBadgeEl = $('inputPlatformBadge');
+
+function updateInputPlatform() {
+  const plat = detectPlatformInText(inputEl.value);
+  if (!plat) {
+    inputLinkIconEl.hidden = false;
+    inputPlatformBadgeEl.hidden = true;
+    inputPlatformBadgeEl.className = 'picon picon-input';
+    inputPlatformWrapEl.removeAttribute('title');
+    return;
+  }
+  const pm = platformMeta(plat);
+  inputLinkIconEl.hidden = true;
+  inputPlatformBadgeEl.className = `picon picon-input ${pm.icon}`;
+  inputPlatformBadgeEl.hidden = false;
+  inputPlatformWrapEl.title = `已识别：${pm.name}`;
+}
+
 function fmtSize(n) {
   if (!n && n !== 0) return '';
   if (n < 1024) return n + ' B';
@@ -900,6 +946,7 @@ async function doParse(loadingText) {
 }
 
 parseBtn.addEventListener('click', doParse);
+inputEl.addEventListener('input', updateInputPlatform);
 inputEl.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !parseBtn.disabled) {
     e.preventDefault();
@@ -908,12 +955,14 @@ inputEl.addEventListener('keydown', (e) => {
 });
 clearBtn.addEventListener('click', () => {
   inputEl.value = '';
+  updateInputPlatform();
   clearCurrentResult();
   inputEl.focus();
   showToast('已清空', { ms: 1500 });
 });
 $('backBtn').addEventListener('click', () => {
   inputEl.value = '';
+  updateInputPlatform();
   go('home');
   inputEl.focus();
 });
@@ -925,6 +974,7 @@ pasteBtn.addEventListener('click', async () => {
     const text = await navigator.clipboard.readText();
     if (text) {
       inputEl.value = text;
+      updateInputPlatform();
       showToast('已粘贴', { ms: 1500 });
     } else {
       showToast('剪贴板是空的', { ms: 2000 });
@@ -1117,4 +1167,5 @@ $('clearHistoryBtn').addEventListener('click', () => {
 
 renderHomeWidgets();
 renderHistory();
+updateInputPlatform();
 route();
