@@ -1817,10 +1817,10 @@ body {
   }
 
   .search-actions .parse-main {
-    height: 44px;
-    padding: 0 22px;
+    height: 38px;
+    padding: 0 18px;
     border-radius: 999px;
-    font-size: 14.5px;
+    font-size: 14px;
   }
 
   .recent-card,
