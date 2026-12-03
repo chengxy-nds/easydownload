@@ -3,6 +3,7 @@
 
 const $ = (id) => document.getElementById(id);
 const inputEl = $('input'), parseBtn = $('parseBtn'), pasteBtn = $('pasteBtn'), clearBtn = $('clearBtn');
+const clearInlineBtn = $('clearInlineBtn');
 const toastEl = $('toast'), toastSpinnerEl = $('toastSpinner'), loadingMaskEl = $('loadingMask'), toastText = $('toastText'), toastBar = $('toastBar'), toastFill = $('toastFill');
 const lightboxEl = $('lightbox'), lightboxImg = $('lightboxImg'), lightboxCaption = $('lightboxCaption');
 const resultStackEl = $('result'), copySecEl = $('copySection'), copyQuickBtn = $('copyQuickBtn'), dlTxtBtn = $('dlTxtBtn');
@@ -12,6 +13,8 @@ const videoActionsEl = $('videoBlock').querySelector('.video-actions'), imageAct
 let current = null;
 let toastTimer = null;
 let historyFilter = 'all';
+// 上一次自动粘贴进输入框的剪贴板内容：同一条链接不再重复自动贴
+let lastAutoPasted = '';
 
 /* ---------- 响应式路由（桌面端双栏同屏，移动端三页切换） ---------- */
 const views = { home: $('view-home'), result: $('view-result'), history: $('view-history') };
@@ -21,6 +24,8 @@ const homeFooterEl = $('homeFooter');
 const platformStripEl = $('platformStrip');
 const desktopMQ = window.matchMedia('(min-width: 860px)');
 const isDesktop = () => desktopMQ.matches;
+const mobileMQ = window.matchMedia('(max-width: 560px)');
+const isMobileViewport = () => mobileMQ.matches;
 
 function currentRoute() {
   const h = location.hash || '#/';
@@ -1096,6 +1101,12 @@ clearBtn.addEventListener('click', () => {
   inputEl.focus();
   showToast('已清空', { ms: 1500 });
 });
+// 手机端框内 ×：只清输入框本身（不碰结果、不弹提示），点完继续留在输入框
+if (clearInlineBtn) clearInlineBtn.addEventListener('click', () => {
+  inputEl.value = '';
+  updateInputPlatform();
+  inputEl.focus();
+});
 $('backBtn').addEventListener('click', () => {
   inputEl.value = '';
   updateInputPlatform();
@@ -1109,6 +1120,7 @@ pasteBtn.addEventListener('click', async () => {
   try {
     const text = await navigator.clipboard.readText();
     if (text) {
+      lastAutoPasted = text;
       inputEl.value = text;
       updateInputPlatform();
       showToast('已粘贴', { ms: 1500 });
@@ -1117,6 +1129,25 @@ pasteBtn.addEventListener('click', async () => {
     }
   } catch {
     showToast('浏览器不允许读取剪贴板，请手动粘贴', { ms: 2600 });
+  }
+});
+
+/* 手机端：输入框获焦且为空时，自动粘贴剪贴板里的链接（少一次点粘贴的操作）。
+   只贴含链接的文本；同一条链接只自动贴一次，换了新链接才再贴；
+   拒绝授权或读不到时静默跳过，不打扰。 */
+inputEl.addEventListener('focus', async () => {
+  if (!isMobileViewport()) return;
+  if (inputEl.value.trim().length > 0) return;
+  if (!navigator.clipboard || !navigator.clipboard.readText) return;
+  try {
+    const text = await navigator.clipboard.readText();
+    if (text && text !== lastAutoPasted && /https?:\/\//i.test(text)) {
+      lastAutoPasted = text;
+      inputEl.value = text;
+      updateInputPlatform();
+    }
+  } catch {
+    // 静默跳过
   }
 });
 

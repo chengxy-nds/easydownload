@@ -400,6 +400,11 @@ body {
   color: var(--ink-3);
 }
 
+/* 输入框内右下角的清空 ×：默认不显示，手机端有内容时才由 has-content 点亮 */
+.input-clear {
+  display: none;
+}
+
 /* 操作按钮行：粘贴在左、立即解析居中、清空在右，三颗同高同圆角的胶囊按钮 */
 .search-actions {
   display: flex;
@@ -2182,6 +2187,7 @@ body {
   }
 
   .search-box {
+    position: relative;
     height: auto;
     min-height: 0;
     padding: 12px;
@@ -2199,6 +2205,41 @@ body {
     font-size: 16px;
     line-height: 1.55;
     overflow-y: auto;
+    /* 给右下角的 × 留出位置，文字不压到它下面 */
+    padding-right: 34px;
+  }
+
+  /* 手机端输入框内右下角的清空 ×：只有输入有内容时才出现 */
+  .search-box .input-clear {
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: rgba(15, 23, 42, 0.08);
+    color: #6B7280;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .search-box .input-clear:active {
+    background: rgba(15, 23, 42, 0.16);
+    transform: scale(0.92);
+  }
+
+  .search-bar-row.has-content .search-box .input-clear {
+    display: inline-flex;
+  }
+
+  /* 手机端不再要单独的清空按钮，框内 × 已接管 */
+  .search-actions #clearBtn {
+    display: none !important;
   }
 
   /* 手机端三颗按钮一行：粘贴 / 立即解析 / 清空，解析占得宽一点 */

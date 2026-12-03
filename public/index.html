@@ -76,6 +76,10 @@
               <span id="inputPlatformBadge" class="picon picon-input" hidden></span>
             </span>
             <textarea id="input" rows="1" autocomplete="off" spellcheck="false" placeholder="粘贴分享链接或文案，按 Enter 解析…"></textarea>
+            <!-- 手机端输入框内右下角的清空 ×，有内容才显示 -->
+            <button type="button" id="clearInlineBtn" class="input-clear" aria-label="清空输入">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+            </button>
           </div>
           <div class="search-actions">
             <button id="pasteBtn" class="action-btn action-secondary" type="button" title="粘贴剪贴板" aria-label="粘贴">
