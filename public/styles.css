@@ -1799,10 +1799,10 @@ body {
 
   #view-result {
     background: transparent;
-    border: none;
-    border-radius: 0;
+    border: 1px solid var(--card-border);
+    border-radius: var(--radius-card);
     box-shadow: none;
-    padding: 0;
+    padding: 16px 20px 20px;
   }
 
   .result-nav {
@@ -1883,10 +1883,10 @@ body {
 
   .history-panel {
     background: transparent;
-    border: none;
-    border-radius: 0;
+    border: 1px solid var(--card-border);
+    border-radius: var(--radius-card);
     box-shadow: none;
-    padding: 0;
+    padding: 16px 14px 12px;
     max-height: calc(100vh - 96px);
     display: flex;
     flex-direction: column;
