@@ -65,7 +65,7 @@ body {
 .site-header-inner {
   max-width: 680px;
   margin: 0 auto;
-  padding: 11px 16px;
+  padding: 9px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -84,15 +84,15 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
-  background: linear-gradient(135deg, #10B981 0%, #059669 100%);
-  color: #FFFFFF;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 2px 6px rgba(5, 150, 105, 0.22);
+  width: 32px;
+  height: 32px;
   flex: none;
-  /* StarBorder 隔离层：星光画布（z-index -1）画在绿底之上、白箭头之下 */
-  isolation: isolate;
+}
+
+.brand-mark img {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .brand-name {
@@ -704,21 +704,6 @@ body {
   display: block;
   width: 100%;
   height: 100%;
-  pointer-events: none;
-}
-
-/* StarBorder 特效（顶栏 logo，桌面+手机）：星光画布由 star-border.js 创建，
-   挂在 36px 的 .brand-mark 上（radius 8，与标志圆角一致）；.brand-mark 自带
-   isolation:isolate，画布（z-index -1）画在绿底之上、白箭头之下。画布向外扩
-   48px 承接光晕溢出，本身不接收指针事件。 */
-
-.star-border__light {
-  position: absolute;
-  top: -48px;
-  left: -48px;
-  z-index: -1;
-  width: calc(100% + 96px);
-  height: calc(100% + 96px);
   pointer-events: none;
 }
 
@@ -1756,7 +1741,7 @@ body {
 @media (min-width: 860px) {
   .site-header-inner {
     max-width: 1180px;
-    padding: 11px 24px;
+    padding: 9px 24px;
   }
 
   .page {
@@ -2175,7 +2160,7 @@ body {
 /* ---------- 手机端精调 ---------- */
 @media (max-width: 560px) {
   .site-header-inner {
-    padding: 10px 14px;
+    padding: 9px 14px;
   }
 
   .brand-tagline {
