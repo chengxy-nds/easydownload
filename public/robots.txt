@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://easydownload.xiaofucode.com/sitemap.xml

@@ -293,6 +293,38 @@ body {
   margin: 0 auto 20px;
 }
 
+/* 搜索框下方的支持平台小图标 + SEO 文案（不在吸顶条里，往下滚会自然滑走） */
+.platform-strip {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0 0;
+}
+
+.platform-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.picon.picon-hero {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+}
+
+.platform-caption {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #9AA3AF;
+  text-align: center;
+}
+
 .search-bar-row {
   display: flex;
   align-items: center;
