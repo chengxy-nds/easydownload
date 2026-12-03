@@ -345,6 +345,13 @@ async function downloadBlob(url, filename, opts) {
   return { size: blob.size, via: 'download' };
 }
 
+/* 已有 Blob 时的保存：先试系统分享（手机上唯一可靠的多文件出口），不行再走直接下载 */
+async function shareOrDownloadBlob(blob, filename) {
+  if (await tryShareFile(blob, filename)) return { size: blob.size, via: 'share' };
+  triggerBlobDownload(blob, filename);
+  return { size: blob.size, via: 'download' };
+}
+
 async function saveOne(url, filename) {
   showToast(`正在准备 ${filename}…`, { loading: true });
   try {
@@ -926,9 +933,52 @@ $('dlTxtBtn').addEventListener('click', () => {
 });
 
 /* ---------- 批量下载与本地 ZIP ---------- */
+/* 把当前结果的所有图片（含 Live/动图视频）拉下来打成一个 ZIP，返回 { blob, failed, total } */
+async function buildImagesZip() {
+  const imgs = (current && current.images) || [];
+  if (!imgs.length) return null;
+  const files = [];
+  imgs.forEach((img) => {
+    files.push({ url: img.originalUrl || img.url, filename: imageFilename(img) });
+    if (img.liveVideoUrl) {
+      const prefix = current.platform === 'douyin' ? 'super-motion-' : 'super-live-';
+      files.push({ url: img.liveVideoUrl, filename: `${prefix}${String(img.index + 1).padStart(2, '0')}.mp4` });
+    }
+  });
+  const entries = [];
+  let failed = 0;
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i];
+    setToastProgress(i, files.length, `正在打包第 ${i + 1} / ${files.length} 个文件…`);
+    try {
+      const blob = await fetchAsBlob(fileUrl(f.url, f.filename));
+      entries.push({ filename: f.filename, data: new Uint8Array(await blob.arrayBuffer()) });
+    } catch {
+      failed++;
+    }
+    setToastProgress(i + 1, files.length, `正在打包第 ${i + 1} / ${files.length} 个文件…`);
+  }
+  if (!entries.length) return { blob: null, failed, total: files.length };
+  return { blob: buildZipBlob(entries), failed, total: files.length };
+}
+
 async function downloadAll() {
   const imgs = (current && current.images) || [];
   if (!imgs.length) return;
+  // 手机端：iOS 会拦截程序化逐张下载（toast 在跑，实际一张都没落盘），
+  // 改成先打一个 ZIP 再一次分享出去，点一次“存储到'文件'”就全拿到了。
+  if (supportsFileShare()) {
+    const res = await buildImagesZip();
+    if (!res || !res.blob) {
+      showToast('所有文件都拉取失败，打包失败，请重试一次', { progress: false, ms: 5000 });
+      return;
+    }
+    const r = await shareOrDownloadBlob(res.blob, 'super-download.zip');
+    const note = res.failed ? `（跳过 ${res.failed} 个失败文件）` : '';
+    showToast(r.via === 'share' ? `已分享 super-download.zip（${fmtSize(r.size)}）${note}` : `已开始下载 super-download.zip（${fmtSize(r.size)}）${note}`, { progress: false, ms: 4000 });
+    return;
+  }
+  // 桌面端：逐张直接下载仍可用
   let okCount = 0;
   let failCount = 0;
   for (let i = 0; i < imgs.length; i++) {
@@ -951,37 +1001,14 @@ async function downloadAll() {
 }
 
 async function downloadZip() {
-  const imgs = (current && current.images) || [];
-  if (!imgs.length) return;
-  const files = [];
-  imgs.forEach((img) => {
-    files.push({ url: img.originalUrl || img.url, filename: imageFilename(img) });
-    if (img.liveVideoUrl) {
-      const prefix = current.platform === 'douyin' ? 'super-motion-' : 'super-live-';
-      files.push({ url: img.liveVideoUrl, filename: `${prefix}${String(img.index + 1).padStart(2, '0')}.mp4` });
-    }
-  });
-  const entries = [];
-  let failed = 0;
-  for (let i = 0; i < files.length; i++) {
-    const f = files[i];
-    setToastProgress(i, files.length, `正在打包第 ${i + 1} / ${files.length} 个文件…`);
-    try {
-      const blob = await fetchAsBlob(fileUrl(f.url, f.filename));
-      entries.push({ filename: f.filename, data: new Uint8Array(await blob.arrayBuffer()) });
-    } catch {
-      failed++;
-    }
-    setToastProgress(i + 1, files.length, `正在打包第 ${i + 1} / ${files.length} 个文件…`);
-  }
-  if (!entries.length) {
+  const res = await buildImagesZip();
+  if (!res || !res.blob) {
     showToast('所有文件都拉取失败，打包失败，请重试一次', { progress: false, ms: 5000 });
     return;
   }
-  const zipBlob = buildZipBlob(entries);
-  triggerBlobDownload(zipBlob, 'super-download.zip');
-  const note = failed ? `（跳过 ${failed} 个失败文件）` : '';
-  showToast(`已开始下载 super-download.zip（${fmtSize(zipBlob.size)}）${note}`, { progress: false, ms: 4000 });
+  const r = await shareOrDownloadBlob(res.blob, 'super-download.zip');
+  const note = res.failed ? `（跳过 ${res.failed} 个失败文件）` : '';
+  showToast(r.via === 'share' ? `已分享 super-download.zip（${fmtSize(r.size)}）${note}` : `已开始下载 super-download.zip（${fmtSize(r.size)}）${note}`, { progress: false, ms: 4000 });
 }
 
 function afterNextPaint() {
