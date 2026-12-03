@@ -65,7 +65,7 @@ button::after { border: none; }
   box-sizing: border-box;
 }
 
-/* 状态点与平台色点 */
+/* 状态点 */
 .status-dot {
   width: 14rpx;
   height: 14rpx;
@@ -76,21 +76,6 @@ button::after { border: none; }
   background: #07C160;
   box-shadow: 0 0 0 6rpx rgba(7, 193, 96, 0.18);
 }
-.pdot {
-  width: 12rpx;
-  height: 12rpx;
-  border-radius: 50%;
-  flex: none;
-}
-.pdot-xhs { background: #F43F5E; }
-.pdot-dy { background: #18181B; }
-.pdot-ks { background: #F97316; }
-.pdot-bili { background: #0EA5E9; }
-.pdot-wb { background: #F59E0B; }
-.pdot-x { background: #0F172A; }
-.pdot-ig { background: #D946EF; }
-.pdot-rd { background: #FF4500; }
-.pdot-tt { background: #06B6D4; }
 
 /* 9 大平台官方矢量圆角图标（首页与结果页共用） */
 .picon {

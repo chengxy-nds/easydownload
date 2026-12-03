@@ -6,15 +6,15 @@ const HISTORY_KEY = 'super-download-history';
 const HISTORY_MAX = 30;
 
 const PLATFORM_META = {
-  xiaohongshu: { name: '小红书', mono: '红', dot: 'pdot-xhs', monoClass: 'mono-xiaohongshu', icon: 'picon-1' },
-  douyin: { name: '抖音', mono: '抖', dot: 'pdot-dy', monoClass: 'mono-douyin', icon: 'picon-2' },
-  kuaishou: { name: '快手', mono: '快', dot: 'pdot-ks', monoClass: 'mono-kuaishou', icon: 'picon-3' },
-  bilibili: { name: '哔哩哔哩', mono: 'B', dot: 'pdot-bili', monoClass: 'mono-bilibili', icon: 'picon-4' },
-  weibo: { name: '微博', mono: '微', dot: 'pdot-wb', monoClass: 'mono-weibo', icon: 'picon-5' },
-  x: { name: 'X', mono: 'X', dot: 'pdot-x', monoClass: 'mono-x', icon: 'picon-6' },
-  instagram: { name: 'Instagram', mono: 'IG', dot: 'pdot-ig', monoClass: 'mono-instagram', icon: 'picon-7' },
-  reddit: { name: 'Reddit', mono: 'R', dot: 'pdot-rd', monoClass: 'mono-reddit', icon: 'picon-8' },
-  tiktok: { name: 'TikTok', mono: 'TT', dot: 'pdot-tt', monoClass: 'mono-tiktok', icon: 'picon-9' },
+  xiaohongshu: { name: '小红书', mono: '红', monoClass: 'mono-xiaohongshu', icon: 'picon-1' },
+  douyin: { name: '抖音', mono: '抖', monoClass: 'mono-douyin', icon: 'picon-2' },
+  kuaishou: { name: '快手', mono: '快', monoClass: 'mono-kuaishou', icon: 'picon-3' },
+  bilibili: { name: '哔哩哔哩', mono: 'B', monoClass: 'mono-bilibili', icon: 'picon-4' },
+  weibo: { name: '微博', mono: '微', monoClass: 'mono-weibo', icon: 'picon-5' },
+  x: { name: 'X', mono: 'X', monoClass: 'mono-x', icon: 'picon-6' },
+  instagram: { name: 'Instagram', mono: 'IG', monoClass: 'mono-instagram', icon: 'picon-7' },
+  reddit: { name: 'Reddit', mono: 'R', monoClass: 'mono-reddit', icon: 'picon-8' },
+  tiktok: { name: 'TikTok', mono: 'TT', monoClass: 'mono-tiktok', icon: 'picon-9' },
 };
 
 function platformMeta(p) {

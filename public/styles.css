@@ -283,48 +283,6 @@ body {
   border: 1px solid #E5E7EB;
 }
 
-.pdot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-}
-
-.pdot-xhs {
-  background: #F43F5E;
-}
-
-.pdot-dy {
-  background: #18181B;
-}
-
-.pdot-ks {
-  background: #F97316;
-}
-
-.pdot-bili {
-  background: #0EA5E9;
-}
-
-.pdot-wb {
-  background: #F59E0B;
-}
-
-.pdot-x {
-  background: #0F172A;
-}
-
-.pdot-ig {
-  background: #D946EF;
-}
-
-.pdot-rd {
-  background: #FF4500;
-}
-
-.pdot-tt {
-  background: #06B6D4;
-}
-
 /* ---------- 解析主卡 ---------- */
 .recent-card,
 .section-card {
@@ -663,20 +621,52 @@ body {
 }
 
 .nav-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
   border: none;
-  border-radius: 999px;
-  padding: 8px 14px;
+  border-radius: 50%;
   background: var(--surface);
   box-shadow: var(--shadow-card);
   color: var(--ink);
-  font-size: 13px;
-  font-weight: 600;
-  font-family: inherit;
   cursor: pointer;
+  flex: none;
 }
 
 .nav-back:hover {
   background: #FAFBFD;
+}
+
+.result-section-title {
+  display: none;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink);
+  letter-spacing: -0.01em;
+}
+
+.result-empty {
+  display: none;
+  padding: 18px 20px 26px;
+}
+
+.result-empty-head {
+  margin-bottom: 10px;
+}
+
+.result-empty-body {
+  padding: 28px 16px 20px;
+  text-align: center;
+}
+
+.result-empty-body .empty-title {
+  margin-bottom: 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink-3);
 }
 
 .nav-platform {
@@ -1350,6 +1340,141 @@ body {
   border-radius: 999px;
   background: var(--brand);
   transition: width .25s ease;
+}
+
+/* ---------- 桌面端双栏布局（左：输入 + 解析结果，右：解析历史） ---------- */
+@media (min-width: 860px) {
+  .page {
+    max-width: 1120px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 360px;
+    gap: 20px;
+    align-items: start;
+    padding: 24px 24px 56px;
+  }
+
+  .main-col {
+    min-width: 0;
+  }
+
+  .recent-card,
+  .tabbar {
+    display: none !important;
+  }
+
+  .result-nav {
+    margin: 4px 0 12px;
+    padding: 0 4px;
+  }
+
+  .nav-back {
+    display: none;
+  }
+
+  .result-section-title {
+    display: inline-block;
+  }
+
+  .result-empty {
+    display: block;
+  }
+
+  .media-card video {
+    max-height: 56vh;
+  }
+
+  .history-col {
+    position: sticky;
+    top: 24px;
+    min-width: 0;
+  }
+
+  .history-panel {
+    background: var(--surface);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
+    padding: 18px 18px 14px;
+    min-height: 520px;
+    max-height: calc(100vh - 48px);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .history-col .history-top {
+    padding: 0;
+    margin-bottom: 12px;
+    flex: none;
+  }
+
+  .history-col .page-title {
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+
+  .history-col .filter-seg {
+    margin-bottom: 10px;
+    flex: none;
+  }
+
+  .history-col .seg-btn {
+    height: 34px;
+    font-size: 13px;
+  }
+
+  .history-col .empty-card {
+    background: transparent;
+    box-shadow: none;
+    border-radius: 0;
+    padding: 48px 12px;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .history-col .empty-cta {
+    display: none;
+  }
+
+  .history-col .history-list {
+    background: transparent;
+    box-shadow: none;
+    border-radius: 0;
+    padding: 2px 0;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #D1D5DB transparent;
+  }
+
+  .history-col .history-item {
+    padding: 11px 10px;
+    border-radius: 12px;
+    border-bottom: none;
+    margin-bottom: 4px;
+    transition: background-color .15s;
+  }
+
+  .history-col .history-item:hover {
+    opacity: 1;
+    background: #F6F8FB;
+  }
+
+  .history-col .history-item.active {
+    background: var(--brand-soft);
+  }
+
+  .history-col .history-item.active .history-title {
+    color: var(--brand-deep);
+  }
+
+  .history-col .history-del {
+    padding: 5px 10px;
+    font-size: 11px;
+  }
 }
 
 /* ---------- 手机端精调 ---------- */

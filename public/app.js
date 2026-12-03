@@ -10,9 +10,13 @@ let current = null;
 let toastTimer = null;
 let historyFilter = 'all';
 
-/* ---------- 三页路由 ---------- */
+/* ---------- 响应式路由（桌面端双栏同屏，移动端三页切换） ---------- */
 const views = { home: $('view-home'), result: $('view-result'), history: $('view-history') };
 const tabs = { home: $('tab-home'), history: $('tab-history') };
+const resultEmptyEl = $('resultEmpty');
+const homeFooterEl = $('homeFooter');
+const desktopMQ = window.matchMedia('(min-width: 860px)');
+const isDesktop = () => desktopMQ.matches;
 
 function currentRoute() {
   const h = location.hash || '#/';
@@ -22,13 +26,27 @@ function currentRoute() {
 }
 
 function showView(name) {
+  if (isDesktop()) {
+    views.home.hidden = false;
+    views.history.hidden = false;
+    views.result.hidden = !current;
+    resultEmptyEl.hidden = !!current;
+    homeFooterEl.hidden = false;
+    return;
+  }
   Object.keys(views).forEach((k) => { views[k].hidden = k !== name; });
+  resultEmptyEl.hidden = true;
+  homeFooterEl.hidden = name !== 'home';
   tabs.home.classList.toggle('active', name === 'home' || name === 'result');
   tabs.history.classList.toggle('active', name === 'history');
   window.scrollTo({ top: 0 });
 }
 
 function go(name) {
+  if (isDesktop()) {
+    showView(name);
+    return;
+  }
   const hash = name === 'home' ? '#/' : '#/' + name;
   if (location.hash !== hash) location.hash = hash;
   showView(name);
@@ -39,7 +57,7 @@ function saveCurrent(data) {
   try { sessionStorage.setItem(CURRENT_KEY, JSON.stringify(Object.assign({}, data, { savedAt: Date.now() }))); } catch { }
 }
 
-function restoreResult() {
+function restoreResult(allowBiliReparse) {
   let raw = null;
   try { raw = sessionStorage.getItem(CURRENT_KEY); } catch { }
   if (!raw) return false;
@@ -47,6 +65,7 @@ function restoreResult() {
   try { data = JSON.parse(raw); } catch { return false; }
   if (!data || !data.noteId) return false;
   if (data.platform === 'bilibili' && data.sourceUrl) {
+    if (!allowBiliReparse) return false;
     inputEl.value = data.sourceUrl;
     doParse();
     return 'reparsing';
@@ -57,8 +76,20 @@ function restoreResult() {
 
 function route() {
   const name = currentRoute();
+  if (isDesktop()) {
+    renderHistory();
+    if (!current) {
+      const restored = restoreResult(name === 'result');
+      if (restored === 'reparsing') {
+        showView(name);
+        return;
+      }
+    }
+    showView(name);
+    return;
+  }
   if (name === 'result' && !current) {
-    const restored = restoreResult();
+    const restored = restoreResult(true);
     if (restored === 'reparsing') return;
     if (!restored) { go('home'); return; }
   }
@@ -67,18 +98,25 @@ function route() {
   showView(name);
 }
 window.addEventListener('hashchange', route);
+if (desktopMQ.addEventListener) {
+  desktopMQ.addEventListener('change', () => {
+    renderHistory();
+    renderHomeWidgets();
+    showView(currentRoute());
+  });
+}
 
 /* ---------- 通用工具 ---------- */
 const PLATFORM_META = {
-  xiaohongshu: { name: '小红书', mono: '红', dot: 'pdot-xhs', icon: 'picon-1' },
-  douyin: { name: '抖音', mono: '抖', dot: 'pdot-dy', icon: 'picon-2' },
-  kuaishou: { name: '快手', mono: '快', dot: 'pdot-ks', icon: 'picon-3' },
-  bilibili: { name: '哔哩哔哩', mono: 'B', dot: 'pdot-bili', icon: 'picon-4' },
-  weibo: { name: '微博', mono: '微', dot: 'pdot-wb', icon: 'picon-5' },
-  x: { name: 'X', mono: 'X', dot: 'pdot-x', icon: 'picon-6' },
-  instagram: { name: 'Instagram', mono: 'IG', dot: 'pdot-ig', icon: 'picon-7' },
-  reddit: { name: 'Reddit', mono: 'R', dot: 'pdot-rd', icon: 'picon-8' },
-  tiktok: { name: 'TikTok', mono: 'TT', dot: 'pdot-tt', icon: 'picon-9' },
+  xiaohongshu: { name: '小红书', mono: '红', icon: 'picon-1' },
+  douyin: { name: '抖音', mono: '抖', icon: 'picon-2' },
+  kuaishou: { name: '快手', mono: '快', icon: 'picon-3' },
+  bilibili: { name: '哔哩哔哩', mono: 'B', icon: 'picon-4' },
+  weibo: { name: '微博', mono: '微', icon: 'picon-5' },
+  x: { name: 'X', mono: 'X', icon: 'picon-6' },
+  instagram: { name: 'Instagram', mono: 'IG', icon: 'picon-7' },
+  reddit: { name: 'Reddit', mono: 'R', icon: 'picon-8' },
+  tiktok: { name: 'TikTok', mono: 'TT', icon: 'picon-9' },
 };
 
 function platformMeta(p) {
@@ -347,12 +385,19 @@ function render(data) {
   if (hasVideo && data.video.qualityLabel && data.video.qualityLabel !== 'HD') metaBits.push(data.video.qualityLabel);
   if (data.duration) metaBits.push(fmtDuration(data.duration));
   const platEl = $('resultPlatform');
+  platEl.textContent = '';
+  const iconSpan = document.createElement('span');
   if (metaBits.length) {
     platEl.className = 'nav-platform';
-    platEl.innerHTML = `<span class="picon picon-sm ${pm.icon}"></span><span class="nav-meta">${metaBits.join(' · ')}</span>`;
+    iconSpan.className = `picon picon-sm ${pm.icon}`;
+    const metaSpan = document.createElement('span');
+    metaSpan.className = 'nav-meta';
+    metaSpan.textContent = metaBits.join(' · ');
+    platEl.append(iconSpan, metaSpan);
   } else {
     platEl.className = 'nav-platform icon-only';
-    platEl.innerHTML = `<span class="picon picon-nav ${pm.icon}"></span>`;
+    iconSpan.className = `picon picon-nav ${pm.icon}`;
+    platEl.appendChild(iconSpan);
   }
 
   // 1. 视频主卡
@@ -613,6 +658,12 @@ function render(data) {
     toggleBtn.textContent = '展开全文';
     toggleBtn.dataset.expanded = '';
   }
+
+  if (isDesktop()) {
+    views.result.hidden = false;
+    resultEmptyEl.hidden = true;
+    syncActiveHistory();
+  }
 }
 
 function toggleCopyBody() {
@@ -717,7 +768,11 @@ async function doParse() {
     hideToast();
     render(data);
     saveHistory(data);
-    go('result');
+    if (isDesktop()) {
+      views.result.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } else {
+      go('result');
+    }
   } catch {
     showToast('网络出了点问题，请稍后重试', { ms: 3200 });
   } finally {
@@ -790,12 +845,16 @@ function openHistoryEntry(h) {
   if (!h || !h.data) return;
   if (h.data.platform === 'bilibili' && h.data.sourceUrl) {
     inputEl.value = h.data.sourceUrl;
-    go('home');
+    if (!isDesktop()) go('home');
     doParse();
     return;
   }
   render(h.data);
-  go('result');
+  if (isDesktop()) {
+    views.result.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  } else {
+    go('result');
+  }
 }
 
 function saveHistory(data) {
@@ -855,9 +914,17 @@ function renderHomeWidgets() {
   });
 }
 
+function syncActiveHistory() {
+  const activeKey = current ? historyKeyOf(current) : '';
+  document.querySelectorAll('#historyList .history-item').forEach((el) => {
+    el.classList.toggle('active', !!activeKey && el.dataset.key === activeKey);
+  });
+}
+
 function renderHistory() {
   const list = loadHistory();
   const hasAny = list.length > 0;
+  const activeKey = current ? historyKeyOf(current) : '';
 
   const badge = $('historyBadge');
   badge.hidden = !hasAny;
@@ -882,8 +949,10 @@ function renderHistory() {
   box.innerHTML = '';
   filtered.forEach((h) => {
     const pm = platformMeta(h.platform);
+    const key = historyKeyOf(h);
     const item = document.createElement('div');
-    item.className = 'history-item';
+    item.className = 'history-item' + (activeKey && key === activeKey ? ' active' : '');
+    item.dataset.key = key;
 
     const mono = document.createElement('span');
     mono.className = 'plat-mono mono-' + (h.platform || 'xiaohongshu');
