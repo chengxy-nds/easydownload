@@ -55,11 +55,6 @@
         <div id="recentList" class="recent-list"></div>
       </section>
 
-      <div class="ad-slot" aria-label="广告位占位">
-        <span class="ad-label">广告</span>
-        <p>广告位（占位）</p>
-      </div>
-
       <footer class="home-footer">仅供个人保存使用</footer>
     </section>
 
@@ -104,13 +99,7 @@
           <div id="grid" class="grid"></div>
         </div>
 
-        <!-- 广告位占位 -->
-        <div class="ad-slot" aria-label="广告位占位">
-          <span class="ad-label">广告</span>
-          <p>广告位（占位）</p>
-        </div>
-
-        <!-- 3. 沉底精简信息卡（作者 + 复制 + 去重正文与话题） -->
+        <!-- 3. 沉底精简信息卡（展示摘要，可展开全文） -->
         <div id="copySection" class="card-surface info-card" hidden>
           <div class="info-head">
             <div class="author" id="author"></div>
@@ -119,9 +108,12 @@
               <button id="dlTxtBtn" class="pill-action hide-mobile" type="button">.txt</button>
             </div>
           </div>
-          <h2 id="title" class="info-title" hidden></h2>
-          <p id="body" class="body-text" hidden></p>
-          <div id="tags" class="tags"></div>
+          <div id="copyBody" class="info-body" hidden>
+            <h2 id="title" class="info-title" hidden></h2>
+            <p id="body" class="body-text" hidden></p>
+            <div id="tags" class="tags"></div>
+            <button id="toggleCopyBtn" class="copy-toggle" type="button" hidden>展开全文</button>
+          </div>
         </div>
       </section>
     </section>

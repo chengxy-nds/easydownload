@@ -1,11 +1,11 @@
 <view class="page">
   <view class="result-nav">
     <button class="nav-back" bindtap="onBack">← 重新解析</button>
-    <view class="nav-platform" wx:if="{{result}}">
-      <view class="pdot {{platformDot}}"></view>
-      <text>{{platformText}}</text>
-      <text class="nav-meta" wx:if="{{videoMetaText}}">· {{videoMetaText}}</text>
+    <view class="nav-platform" wx:if="{{result && videoMetaText}}">
+      <view class="picon picon-sm {{platformIcon}}"></view>
+      <text class="nav-meta">{{videoMetaText}}</text>
     </view>
+    <view class="picon picon-nav {{platformIcon}}" wx:elif="{{result}}"></view>
   </view>
 
   <view class="result-stack" wx:if="{{result}}">
@@ -18,10 +18,10 @@
         </picker>
       </view>
       <video class="player" wx:if="{{result.video}}" src="{{result.video.url}}" poster="{{result.video.coverUrl || result.coverUrl}}" controls show-center-play-btn="{{true}}" />
-      <view class="video-actions" wx:if="{{result.video || result.audioUrl || (result.coverUrl && !result.images.length)}}">
+      <view class="video-actions" wx:if="{{result.video || result.audioUrl || showVideoCover}}">
         <button class="btn-cta video-primary" wx:if="{{result.video}}" bindtap="onSaveVideo">下载视频</button>
         <button class="btn-soft video-side" wx:if="{{result.audioUrl}}" bindtap="onSaveAudio">音频</button>
-        <button class="btn-soft video-side" wx:if="{{result.coverUrl && !result.images.length}}" bindtap="onSaveCover">封面</button>
+        <button class="btn-soft video-side" wx:if="{{showVideoCover}}" bindtap="onSaveCover">封面</button>
       </view>
       <view class="hint" wx:if="{{!result.audioUrl && result.audioNote}}">{{result.audioNote}}</view>
       <view class="hint" wx:if="{{result.videoNote}}">{{result.videoNote}}</view>
@@ -48,7 +48,7 @@
         <block wx:for="{{result.images}}" wx:key="index">
           <view class="img-card">
             <view class="thumb-wrap" bindtap="onPreviewImage" data-index="{{index}}">
-              <image class="card-img" src="{{item.originalUrl || item.url}}" mode="{{result.images.length === 1 ? 'widthFix' : 'aspectFill'}}" />
+              <image class="card-img" src="{{item.url || item.originalUrl}}" mode="{{result.images.length === 1 ? 'widthFix' : 'aspectFill'}}" webp="{{true}}" />
               <text class="badge {{item.quality === 'original' ? 'original' : 'preview'}}" wx:if="{{showQuality}}">{{item.quality === 'original' ? '原图' : '预览'}}</text>
               <text class="thumb-index">{{index + 1}}/{{result.images.length}}</text>
             </view>
@@ -67,23 +67,29 @@
       </view>
     </view>
 
-    <!-- 3. 沉底精简信息卡（作者 + 复制 + 去重正文与话题） -->
+    <!-- 3. 沉底精简信息卡（展示摘要，可展开全文） -->
     <view class="card-surface info-card" wx:if="{{showInfoCard}}">
       <view class="info-head">
         <view class="author">
-          <image class="avatar" wx:if="{{result.author.avatar}}" src="{{result.author.avatar}}" mode="aspectFill" />
+          <image class="avatar" wx:if="{{result.author.avatar}}" src="{{result.author.avatar}}" mode="aspectFill" webp="{{true}}" />
           <text class="author-name">{{result.author.name || '未知作者'}}</text>
         </view>
         <button class="pill-action primary-soft" wx:if="{{hasCopyText}}" bindtap="onCopyText">复制文案</button>
       </view>
-      <text class="info-title" wx:if="{{showTitle}}">{{result.title}}</text>
-      <text class="body-text" wx:if="{{result.body}}" user-select="{{true}}">{{result.body}}</text>
-      <view class="tags" wx:if="{{result.tags.length}}">
-        <block wx:for="{{result.tags}}" wx:key="*this">
-          <text class="tag">#{{item}}</text>
-        </block>
+      <view class="info-body" wx:if="{{hasCopyText}}">
+        <text class="info-title" wx:if="{{showTitle}}">{{result.title}}</text>
+        <view class="body-text clamped" wx:if="{{result.body && canExpandCopy && !copyExpanded}}" bindtap="onToggleCopy">{{result.body}}</view>
+        <text class="body-text" wx:elif="{{result.body}}" user-select="{{true}}">{{result.body}}</text>
+        <view class="tags" wx:if="{{result.tags.length && (!canExpandCopy || copyExpanded)}}">
+          <block wx:for="{{result.tags}}" wx:key="*this">
+            <text class="tag">#{{item}}</text>
+          </block>
+        </view>
+        <view class="via" wx:if="{{viaNote && (!canExpandCopy || copyExpanded)}}">{{viaNote}}</view>
+        <view class="copy-toggle" wx:if="{{canExpandCopy}}" bindtap="onToggleCopy">
+          <text>{{copyExpanded ? '收起' : '展开全文'}}</text>
+        </view>
       </view>
-      <view class="via" wx:if="{{viaNote}}">{{viaNote}}</view>
     </view>
   </view>
 

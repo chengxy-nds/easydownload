@@ -70,15 +70,15 @@ window.addEventListener('hashchange', route);
 
 /* ---------- 通用工具 ---------- */
 const PLATFORM_META = {
-  xiaohongshu: { name: '小红书', mono: '红', dot: 'pdot-xhs' },
-  douyin: { name: '抖音', mono: '抖', dot: 'pdot-dy' },
-  kuaishou: { name: '快手', mono: '快', dot: 'pdot-ks' },
-  bilibili: { name: '哔哩哔哩', mono: 'B', dot: 'pdot-bili' },
-  weibo: { name: '微博', mono: '微', dot: 'pdot-wb' },
-  x: { name: 'X', mono: 'X', dot: 'pdot-x' },
-  instagram: { name: 'Instagram', mono: 'IG', dot: 'pdot-ig' },
-  reddit: { name: 'Reddit', mono: 'R', dot: 'pdot-rd' },
-  tiktok: { name: 'TikTok', mono: 'TT', dot: 'pdot-tt' },
+  xiaohongshu: { name: '小红书', mono: '红', dot: 'pdot-xhs', icon: 'picon-1' },
+  douyin: { name: '抖音', mono: '抖', dot: 'pdot-dy', icon: 'picon-2' },
+  kuaishou: { name: '快手', mono: '快', dot: 'pdot-ks', icon: 'picon-3' },
+  bilibili: { name: '哔哩哔哩', mono: 'B', dot: 'pdot-bili', icon: 'picon-4' },
+  weibo: { name: '微博', mono: '微', dot: 'pdot-wb', icon: 'picon-5' },
+  x: { name: 'X', mono: 'X', dot: 'pdot-x', icon: 'picon-6' },
+  instagram: { name: 'Instagram', mono: 'IG', dot: 'pdot-ig', icon: 'picon-7' },
+  reddit: { name: 'Reddit', mono: 'R', dot: 'pdot-rd', icon: 'picon-8' },
+  tiktok: { name: 'TikTok', mono: 'TT', dot: 'pdot-tt', icon: 'picon-9' },
 };
 
 function platformMeta(p) {
@@ -317,13 +317,29 @@ $('lightboxClose').addEventListener('click', closeLightbox);
 lightboxEl.addEventListener('click', (e) => { if (e.target === lightboxEl) closeLightbox(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !lightboxEl.hidden) closeLightbox(); });
 
+function isCoverOnlyImages(data, imgs) {
+  if (!data || !(data.video && data.video.url) || imgs.length !== 1) return false;
+  const only = imgs[0];
+  if (!only || only.liveVideoUrl) return false;
+  const c1 = data.coverUrl || '';
+  const c2 = (data.video && data.video.coverUrl) || '';
+  if (!c1 && !c2) return data.platform === 'xiaohongshu';
+  return (
+    (!!c1 && (only.url === c1 || only.originalUrl === c1)) ||
+    (!!c2 && (only.url === c2 || only.originalUrl === c2))
+  );
+}
+
 /* ---------- 结果页渲染（媒体置顶，去噪去重） ---------- */
 function render(data) {
   current = data;
   saveCurrent(data);
 
   const pm = platformMeta(data.platform);
-  const imgs = Array.isArray(data.images) ? data.images : [];
+  const rawImgs = Array.isArray(data.images) ? data.images : [];
+  const coverOnly = isCoverOnlyImages(data, rawImgs);
+  const imgs = coverOnly ? [] : rawImgs;
+  const videoCoverUrl = (coverOnly && rawImgs[0] && (rawImgs[0].originalUrl || rawImgs[0].url)) || data.coverUrl || '';
   const origTotal = imgs.filter((i) => i.quality === 'original').length;
   const hasVideo = !!(data.video && data.video.url);
 
@@ -331,8 +347,13 @@ function render(data) {
   if (hasVideo && data.video.qualityLabel && data.video.qualityLabel !== 'HD') metaBits.push(data.video.qualityLabel);
   if (data.duration) metaBits.push(fmtDuration(data.duration));
   const platEl = $('resultPlatform');
-  platEl.innerHTML = `<i class="pdot ${pm.dot}"></i><span>${pm.name}</span>` +
-    (metaBits.length ? `<span class="nav-meta">· ${metaBits.join(' · ')}</span>` : '');
+  if (metaBits.length) {
+    platEl.className = 'nav-platform';
+    platEl.innerHTML = `<span class="picon picon-sm ${pm.icon}"></span><span class="nav-meta">${metaBits.join(' · ')}</span>`;
+  } else {
+    platEl.className = 'nav-platform icon-only';
+    platEl.innerHTML = `<span class="picon picon-nav ${pm.icon}"></span>`;
+  }
 
   // 1. 视频主卡
   const vb = $('videoBlock');
@@ -380,11 +401,11 @@ function render(data) {
     }
 
     const coverBtn = $('dlVideoCoverBtn');
-    const showCoverBtn = !!(data.coverUrl && !imgs.length);
+    const showCoverBtn = !!(videoCoverUrl && !imgs.length);
     if (showCoverBtn) {
       coverBtn.hidden = false;
-      const cName = 'cover' + extOf(data.coverUrl, '.jpg');
-      coverBtn.onclick = () => saveOne(fileUrl(data.coverUrl, cName), cName);
+      const cName = 'cover' + extOf(videoCoverUrl, '.jpg');
+      coverBtn.onclick = () => saveOne(fileUrl(videoCoverUrl, cName), cName);
     } else {
       coverBtn.hidden = true;
     }
@@ -565,15 +586,20 @@ function render(data) {
   const hasAuthor = !!(data.author && (data.author.name || data.author.avatar));
 
   const hasCopyText = showTitle || !!bodyText || tagList.length > 0;
+  const bodyLines = bodyText ? bodyText.split(/\r?\n/) : [];
+  const canExpandCopy = bodyText.length > 52 || bodyLines.length > 2 || tagList.length > 0;
   const copySec = $('copySection');
   copySec.hidden = !hasAuthor && !hasCopyText;
   if (!copySec.hidden) {
+    $('copyBody').hidden = !hasCopyText;
     $('copyQuickBtn').hidden = !hasCopyText;
     $('dlTxtBtn').hidden = !hasCopyText;
     $('title').hidden = !showTitle;
     $('title').textContent = showTitle ? titleStr : '';
-    $('body').hidden = !bodyText;
-    $('body').textContent = bodyText;
+    const bodyEl = $('body');
+    bodyEl.hidden = !bodyText;
+    bodyEl.textContent = bodyText;
+    bodyEl.classList.toggle('clamped', canExpandCopy);
     const tags = $('tags');
     tags.innerHTML = '';
     tagList.forEach((t) => {
@@ -581,9 +607,26 @@ function render(data) {
       s.textContent = '#' + t;
       tags.appendChild(s);
     });
+    tags.hidden = canExpandCopy;
+    const toggleBtn = $('toggleCopyBtn');
+    toggleBtn.hidden = !canExpandCopy;
+    toggleBtn.textContent = '展开全文';
+    toggleBtn.dataset.expanded = '';
   }
 }
 
+function toggleCopyBody() {
+  const toggleBtn = $('toggleCopyBtn');
+  if (toggleBtn.hidden) return;
+  const expanded = toggleBtn.dataset.expanded === '1';
+  const next = !expanded;
+  toggleBtn.dataset.expanded = next ? '1' : '';
+  toggleBtn.textContent = next ? '收起' : '展开全文';
+  $('body').classList.toggle('clamped', !next);
+  $('tags').hidden = !next;
+}
+
+$('toggleCopyBtn').addEventListener('click', toggleCopyBody);
 $('copyQuickBtn').addEventListener('click', copyCurrentText);
 $('dlTxtBtn').addEventListener('click', () => {
   if (!current) return;
@@ -726,8 +769,11 @@ function historyKeyOf(h) {
 
 function itemMediaType(h) {
   const d = h && h.data;
-  if (d && d.video && d.video.url && !(d.images && d.images.length)) return 'video';
   if (d && d.noteType === 'video') return 'video';
+  if (d && d.video && d.video.url) {
+    const imgs = Array.isArray(d.images) ? d.images : [];
+    if (!imgs.length || isCoverOnlyImages(d, imgs)) return 'video';
+  }
   return 'image';
 }
 

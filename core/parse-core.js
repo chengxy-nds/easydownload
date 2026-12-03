@@ -646,7 +646,7 @@ function extractXhsNote(state, noteId, sourceUrl) {
   return {
     ok: true,
     platform: 'xiaohongshu',
-    noteType: video && !images.length ? 'video' : 'image',
+    noteType: video ? 'video' : 'image',
     noteId: noteId || note.noteId || note.id || '',
     sourceUrl: sourceUrl || '',
     title: note.title || '',

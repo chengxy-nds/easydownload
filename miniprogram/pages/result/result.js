@@ -52,47 +52,71 @@ function partNamesOf(data) {
 // 海外平台（X / Instagram / Reddit / TikTok）CDN 在国内受限且子域名多，统一走 Vercel /api/file 中转
 const PROXIED_PLATFORMS = { x: true, twitter: true, instagram: true, reddit: true, tiktok: true };
 
-function proxiedMediaUrl(url) {
+function normalizeMediaUrl(url, forceProxy) {
   if (!url || !/^https?:\/\//i.test(url)) return url;
+  const httpsUrl = url.replace(/^http:\/\//i, 'https://');
   const base = parse.getVercelFileUrl();
-  if (url.indexOf(base) === 0) return url;
-  return base + '?url=' + encodeURIComponent(url) + '&mode=inline';
+  if (httpsUrl.indexOf(base) === 0) return httpsUrl;
+  // sns-img-al.xhscdn.com 校验 Referer，小程序直连/预览会 403，改走中转补 Referer
+  const needsRefererProxy = /^https:\/\/sns-img-al\.xhscdn\.com\//i.test(httpsUrl);
+  if (forceProxy || needsRefererProxy) {
+    return base + '?url=' + encodeURIComponent(httpsUrl) + '&mode=inline';
+  }
+  return httpsUrl;
 }
 
 function displayDataOf(data) {
-  if (!data || !PROXIED_PLATFORMS[data.platform]) return data;
+  if (!data) return data;
+  const forceProxy = !!PROXIED_PLATFORMS[data.platform];
   const d = Object.assign({}, data);
   if (d.video && d.video.url) {
-    d.video = Object.assign({}, d.video, { url: proxiedMediaUrl(d.video.url) });
-    if (d.video.coverUrl) d.video.coverUrl = proxiedMediaUrl(d.video.coverUrl);
+    d.video = Object.assign({}, d.video, { url: normalizeMediaUrl(d.video.url, forceProxy) });
+    if (d.video.coverUrl) d.video.coverUrl = normalizeMediaUrl(d.video.coverUrl, forceProxy);
   }
-  if (d.coverUrl) d.coverUrl = proxiedMediaUrl(d.coverUrl);
-  if (d.audioUrl) d.audioUrl = proxiedMediaUrl(d.audioUrl);
-  if (d.author && d.author.avatar) d.author = Object.assign({}, d.author, { avatar: proxiedMediaUrl(d.author.avatar) });
+  if (d.coverUrl) d.coverUrl = normalizeMediaUrl(d.coverUrl, forceProxy);
+  if (d.audioUrl) d.audioUrl = normalizeMediaUrl(d.audioUrl, forceProxy);
+  if (d.author && d.author.avatar) {
+    d.author = Object.assign({}, d.author, { avatar: normalizeMediaUrl(d.author.avatar, forceProxy) });
+  }
   if (Array.isArray(d.images)) {
     d.images = d.images.map((img) => {
       const o = Object.assign({}, img);
-      if (o.url) o.url = proxiedMediaUrl(o.url);
-      if (o.originalUrl) o.originalUrl = proxiedMediaUrl(o.originalUrl);
-      if (o.liveVideoUrl) o.liveVideoUrl = proxiedMediaUrl(o.liveVideoUrl);
+      if (o.url) o.url = normalizeMediaUrl(o.url, forceProxy);
+      if (o.originalUrl) o.originalUrl = normalizeMediaUrl(o.originalUrl, forceProxy);
+      if (o.liveVideoUrl) o.liveVideoUrl = normalizeMediaUrl(o.liveVideoUrl, forceProxy);
       return o;
     });
   }
   return d;
 }
 
+function isCoverOnlyImages(data, imgs) {
+  if (!data || !(data.video && data.video.url) || imgs.length !== 1) return false;
+  const only = imgs[0];
+  if (!only || only.liveVideoUrl) return false;
+  const c1 = data.coverUrl || '';
+  const c2 = (data.video && data.video.coverUrl) || '';
+  if (!c1 && !c2) return data.platform === 'xiaohongshu';
+  return (
+    (!!c1 && (only.url === c1 || only.originalUrl === c1)) ||
+    (!!c2 && (only.url === c2 || only.originalUrl === c2))
+  );
+}
+
 const ResultPage = Object.assign({}, toast, {
   data: {
     result: null,
-    platformText: '',
-    platformDot: '',
+    platformIcon: '',
     imgCountText: '',
     origPctText: '',
     origPct: 0,
     showImages: false,
+    showVideoCover: false,
     showQuality: false,
     showTitle: false,
     hasCopyText: false,
+    canExpandCopy: false,
+    copyExpanded: false,
     showInfoCard: false,
     hasLive: false,
     partNames: [],
@@ -115,7 +139,9 @@ const ResultPage = Object.assign({}, toast, {
 
   renderResult(data, via) {
     const imgs = Array.isArray(data.images) ? data.images : [];
-    const originalCount = imgs.filter((i) => i.quality === 'original').length;
+    const coverOnly = isCoverOnlyImages(data, imgs);
+    const displayImgs = coverOnly ? [] : imgs;
+    const originalCount = displayImgs.filter((i) => i.quality === 'original').length;
     const pm = history.platformMeta(data.platform);
     const titleStr = String(data.title || '').trim();
     const bodyStr = String(data.body || '').trim();
@@ -124,22 +150,33 @@ const ResultPage = Object.assign({}, toast, {
     // 快手/抖音/微博等平台的 title 是 body 前 60 字截断，避免同一段文案重复展示两次
     const showTitle = !!titleStr && (!bodyStr || (bodyStr !== titleStr && bodyStr.indexOf(titleStr) !== 0));
     const hasCopyText = showTitle || !!bodyStr || hasTags;
-    const isXhsImgs = data.platform === 'xiaohongshu' && imgs.length > 0;
-    const origPct = isXhsImgs ? Math.round((originalCount / imgs.length) * 100) : 0;
+    const bodyLines = bodyStr ? bodyStr.split(/\r?\n/) : [];
+    const canExpandCopy = bodyStr.length > 52 || bodyLines.length > 2 || hasTags;
+    const isXhsImgs = data.platform === 'xiaohongshu' && displayImgs.length > 0;
+    const origPct = isXhsImgs ? Math.round((originalCount / displayImgs.length) * 100) : 0;
+    const displayResult = displayDataOf(data);
+    if (coverOnly) {
+      const bestCover = (imgs[0] && (imgs[0].originalUrl || imgs[0].url)) || data.coverUrl;
+      if (bestCover) displayResult.coverUrl = normalizeMediaUrl(bestCover, !!PROXIED_PLATFORMS[data.platform]);
+      displayResult.images = [];
+    }
+    const showVideoCover = !!(displayResult.coverUrl && !displayImgs.length);
 
     this.setData({
-      result: displayDataOf(data),
-      platformText: pm.name,
-      platformDot: pm.dot,
-      imgCountText: imgs.length ? imgs.length + ' 张图片' : '',
-      origPctText: isXhsImgs ? '原图 ' + originalCount + '/' + imgs.length : '',
+      result: displayResult,
+      platformIcon: pm.icon,
+      imgCountText: displayImgs.length ? displayImgs.length + ' 张图片' : '',
+      origPctText: isXhsImgs ? '原图 ' + originalCount + '/' + displayImgs.length : '',
       origPct,
-      showImages: imgs.length > 0 || !!data.imageNote,
+      showImages: displayImgs.length > 0 || !!data.imageNote,
+      showVideoCover,
       showQuality: isXhsImgs,
       showTitle,
       hasCopyText,
+      canExpandCopy,
+      copyExpanded: false,
       showInfoCard: hasAuthor || hasCopyText,
-      hasLive: imgs.some((i) => i.liveVideoUrl),
+      hasLive: displayImgs.some((i) => i.liveVideoUrl),
       partNames: partNamesOf(data),
       selectedPartIndex: data.part ? data.part.page - 1 : 0,
       videoMetaText: videoMetaTextOf(data),
@@ -395,6 +432,11 @@ const ResultPage = Object.assign({}, toast, {
     this.showToast(msg, { ms: 3500 });
   },
 
+  onToggleCopy() {
+    if (!this.data.canExpandCopy) return;
+    this.setData({ copyExpanded: !this.data.copyExpanded });
+  },
+
   onCopyText() {
     const data = this.data.result;
     if (!data) return;
@@ -428,9 +470,15 @@ const ResultPage = Object.assign({}, toast, {
   onPreviewImage(e) {
     const idx = e.currentTarget.dataset.index;
     const imgs = this.data.result.images || [];
-    const urls = imgs.map((im) => im.originalUrl || im.url);
-    if (!urls[idx]) return;
-    wx.previewImage({ current: urls[idx], urls });
+    // 预览优先用轻量预览图秒开，避免多 MB 原图或防盗链节点导致一直转圈；点“保存”仍下原图
+    const urls = imgs.map((im) => im.url || im.originalUrl).filter(Boolean);
+    const current = imgs[idx] && (imgs[idx].url || imgs[idx].originalUrl);
+    if (!current) return;
+    wx.previewImage({
+      current,
+      urls,
+      fail: () => this.showToast('图片预览加载失败，可直接点保存', { ms: 2600 }),
+    });
   },
 });
 
