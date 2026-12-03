@@ -123,19 +123,27 @@ if (desktopMQ.addEventListener) {
 
 /* ---------- 通用工具 ---------- */
 const PLATFORM_META = {
-  xiaohongshu: { name: '小红书', mono: '红', icon: 'picon-1' },
-  douyin: { name: '抖音', mono: '抖', icon: 'picon-2' },
-  kuaishou: { name: '快手', mono: '快', icon: 'picon-3' },
-  bilibili: { name: '哔哩哔哩', mono: 'B', icon: 'picon-4' },
-  weibo: { name: '微博', mono: '微', icon: 'picon-5' },
-  x: { name: 'X', mono: 'X', icon: 'picon-6' },
-  instagram: { name: 'Instagram', mono: 'IG', icon: 'picon-7' },
-  reddit: { name: 'Reddit', mono: 'R', icon: 'picon-8' },
-  tiktok: { name: 'TikTok', mono: 'TT', icon: 'picon-9' },
+  xiaohongshu: { name: '小红书', icon: 'picon-1' },
+  douyin: { name: '抖音', icon: 'picon-2' },
+  kuaishou: { name: '快手', icon: 'picon-3' },
+  bilibili: { name: '哔哩哔哩', icon: 'picon-4' },
+  weibo: { name: '微博', icon: 'picon-5' },
+  x: { name: 'X', icon: 'picon-6' },
+  instagram: { name: 'Instagram', icon: 'picon-7' },
+  reddit: { name: 'Reddit', icon: 'picon-8' },
+  tiktok: { name: 'TikTok', icon: 'picon-9' },
 };
 
 function platformMeta(p) {
   return PLATFORM_META[p === 'twitter' ? 'x' : p] || PLATFORM_META.xiaohongshu;
+}
+
+function createPlatformIcon(platform, extraClass) {
+  const pm = platformMeta(platform);
+  const el = document.createElement('span');
+  el.className = `picon ${extraClass ? extraClass + ' ' : ''}${pm.icon}`;
+  el.setAttribute('aria-hidden', 'true');
+  return el;
 }
 
 function fmtSize(n) {
@@ -401,17 +409,15 @@ function render(data) {
   if (data.duration) metaBits.push(fmtDuration(data.duration));
   const platEl = $('resultPlatform');
   platEl.textContent = '';
-  const iconSpan = document.createElement('span');
+  const iconSpan = createPlatformIcon(data.platform, metaBits.length ? 'picon-sm' : 'picon-nav');
   if (metaBits.length) {
     platEl.className = 'nav-platform';
-    iconSpan.className = `picon picon-sm ${pm.icon}`;
     const metaSpan = document.createElement('span');
     metaSpan.className = 'nav-meta';
     metaSpan.textContent = metaBits.join(' · ');
     platEl.append(iconSpan, metaSpan);
   } else {
     platEl.className = 'nav-platform icon-only';
-    iconSpan.className = `picon picon-nav ${pm.icon}`;
     platEl.appendChild(iconSpan);
   }
 
@@ -908,6 +914,26 @@ function saveHistory(data) {
   renderHomeWidgets();
 }
 
+function createEntryRow(h, prefix, tailEl) {
+  const pm = platformMeta(h.platform);
+  const row = document.createElement('div');
+  row.className = prefix === 'recent' ? 'recent-row' : 'history-item';
+
+  const body = document.createElement('div');
+  body.className = prefix === 'recent' ? 'recent-body' : 'history-main';
+  const title = document.createElement('div');
+  title.className = prefix + '-title';
+  title.textContent = h.title || '（无标题）';
+  const meta = document.createElement('div');
+  meta.className = prefix + '-meta';
+  meta.textContent = [pm.name, h.author, fmtRelativeTime(h.time)].filter(Boolean).join(' · ');
+  body.append(title, meta);
+
+  row.append(createPlatformIcon(h.platform, 'picon-list'), body, tailEl);
+  row.addEventListener('click', () => openHistoryEntry(h));
+  return row;
+}
+
 function renderHomeWidgets() {
   const list = loadHistory();
   const count = list.length;
@@ -922,30 +948,10 @@ function renderHomeWidgets() {
   recentList.innerHTML = '';
 
   list.slice(0, 2).forEach((h) => {
-    const pm = platformMeta(h.platform);
-    const row = document.createElement('div');
-    row.className = 'recent-row';
-    const mono = document.createElement('span');
-    mono.className = 'plat-mono mono-' + (h.platform || 'xiaohongshu');
-    mono.textContent = pm.mono;
-    const body = document.createElement('div');
-    body.className = 'recent-body';
-    const t = document.createElement('div');
-    t.className = 'recent-title';
-    t.textContent = h.title || '（无标题）';
-    const m = document.createElement('div');
-    m.className = 'recent-meta';
-    m.textContent = [pm.name, h.author, fmtRelativeTime(h.time)].filter(Boolean).join(' · ');
-    body.appendChild(t);
-    body.appendChild(m);
     const arrow = document.createElement('span');
     arrow.className = 'recent-arrow';
     arrow.textContent = '›';
-    row.appendChild(mono);
-    row.appendChild(body);
-    row.appendChild(arrow);
-    row.addEventListener('click', () => openHistoryEntry(h));
-    recentList.appendChild(row);
+    recentList.appendChild(createEntryRow(h, 'recent', arrow));
   });
 }
 
@@ -983,31 +989,13 @@ function renderHistory() {
   const box = $('historyList');
   box.innerHTML = '';
   filtered.forEach((h) => {
-    const pm = platformMeta(h.platform);
     const key = historyKeyOf(h);
-    const item = document.createElement('div');
-    item.className = 'history-item' + (activeKey && key === activeKey ? ' active' : '');
-    item.dataset.key = key;
-
-    const mono = document.createElement('span');
-    mono.className = 'plat-mono mono-' + (h.platform || 'xiaohongshu');
-    mono.textContent = pm.mono;
-
-    const main = document.createElement('div');
-    main.className = 'history-main';
-    const t = document.createElement('div');
-    t.className = 'history-title';
-    t.textContent = h.title || '（无标题）';
-    const s = document.createElement('span');
-    s.className = 'history-meta';
-    s.textContent = [pm.name, h.author, fmtRelativeTime(h.time)].filter(Boolean).join(' · ');
-    main.appendChild(t);
-    main.appendChild(s);
-
     const del = document.createElement('button');
     del.type = 'button';
     del.className = 'history-del';
-    del.textContent = '删除';
+    del.title = '删除';
+    del.setAttribute('aria-label', '删除记录');
+    del.innerHTML = '<span class="del-label">删除</span><svg class="del-icon" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
     del.addEventListener('click', (e) => {
       e.stopPropagation();
       const targetKey = historyKeyOf(h);
@@ -1017,10 +1005,9 @@ function renderHistory() {
       renderHomeWidgets();
     });
 
-    item.appendChild(mono);
-    item.appendChild(main);
-    item.appendChild(del);
-    item.addEventListener('click', () => openHistoryEntry(h));
+    const item = createEntryRow(h, 'history', del);
+    if (activeKey && key === activeKey) item.classList.add('active');
+    item.dataset.key = key;
     box.appendChild(item);
   });
 }

@@ -14,13 +14,11 @@
     <div class="main-col">
       <!-- ==================== 首页（支持平台 + 解析输入） ==================== -->
       <section id="view-home" class="view">
-        <!-- 顶部支持平台卡 -->
+        <!-- 顶部支持平台条 -->
         <section class="card-surface hero-card">
           <div class="hero-main">
-            <span class="hero-label">支持平台</span>
-            <div class="hero-kpi" id="heroKpi">
-              <div class="kpi-value"><span id="heroKpiNum">9</span><small id="heroKpiUnit">平台</small></div>
-            </div>
+            <span class="status-dot dot-green" aria-hidden="true"></span>
+            <span class="hero-label">支持 <b>9</b> 大平台</span>
           </div>
           <div class="platform-icons" aria-label="支持平台图标">
             <span class="picon picon-1"></span>
@@ -38,7 +36,7 @@
         <!-- 解析主卡片 -->
         <section class="card-surface parse-card">
           <div class="input-well">
-            <textarea id="input" rows="4" placeholder="粘贴分享链接或文案"></textarea>
+            <textarea id="input" rows="3" placeholder="粘贴分享链接或文案"></textarea>
           </div>
           <div class="parse-actions">
             <button id="pasteBtn" class="btn-soft parse-side primary-soft" type="button">粘贴</button>
