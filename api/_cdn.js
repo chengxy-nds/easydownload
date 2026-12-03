@@ -66,6 +66,10 @@ const PLATFORM_CDN = [
       'byteoversea.com',
     ],
   },
+  {
+    referer: 'https://h5.pipix.com/',
+    suffixes: ['ppxvod.com', 'byteimg.com'],
+  },
 ];
 
 const ALLOWED_SUFFIXES = PLATFORM_CDN.reduce((acc, g) => acc.concat(g.suffixes), []);

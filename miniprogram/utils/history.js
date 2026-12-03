@@ -15,6 +15,7 @@ const PLATFORM_META = {
   instagram: { name: 'Instagram', mono: 'IG', monoClass: 'mono-instagram', icon: 'picon-7' },
   reddit: { name: 'Reddit', mono: 'R', monoClass: 'mono-reddit', icon: 'picon-8' },
   tiktok: { name: 'TikTok', mono: 'TT', monoClass: 'mono-tiktok', icon: 'picon-9' },
+  pipixia: { name: '皮皮虾', mono: '皮', monoClass: 'mono-pipixia', icon: 'picon-10' },
 };
 
 function platformMeta(p) {

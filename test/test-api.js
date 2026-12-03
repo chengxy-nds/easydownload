@@ -169,6 +169,13 @@ async function main() {
   check('isWeiboUrl 正确识别 t.cn 短链', core.isWeiboUrl('https://t.cn/A6kXyZ') === true);
   check('detectPlatform 优先正确识别抖音而非微博', core.detectPlatform('https://www.douyin.com/video/123?from=t.cn') === 'douyin');
   check('detectPlatform 对未知域名返回 null', core.detectPlatform('https://short.cn/abc') === null);
+  check('detectPlatform 识别皮皮虾短链', core.detectPlatform('https://h5.pipix.com/s/RhVZXrCD-Pc/') === 'pipixia');
+  check('detectPlatform 识别皮皮虾作品长链', core.detectPlatform('https://h5.pipix.com/ppx/item/7608926756656912678?app_id=1319') === 'pipixia');
+  check('isPipixiaUrl 拒绝抖音链接', core.isPipixiaUrl('https://v.douyin.com/P8U6fPHgRn8/') === false);
+  check('皮皮虾长链取 item id', core.extractPipixiaItemIdFromUrl('https://h5.pipix.com/ppx/item/7608926756656912678?app_id=1319') === '7608926756656912678');
+  check('皮皮虾 CDN 白名单放行 ppxvod', cdn.hostAllowed('https://v26-cdn-tos.ppxvod.com/x/test.mp4') === true);
+  check('皮皮虾 CDN 白名单放行 byteimg', cdn.hostAllowed('https://p6-ppx-sign.byteimg.com/tos-cn-p-0076/x.jpeg') === true);
+  check('皮皮虾 CDN Referer 是 h5.pipix.com', cdn.refererFor('https://v26-cdn-tos.ppxvod.com/x/test.mp4') === 'https://h5.pipix.com/');
 
   const vp8l = core.parseImageSize(webpVp8lHeader(1920, 1080));
   check('parseImageSize 正确解析无损 WebP (VP8L) 宽高', !!vp8l && vp8l.width === 1920 && vp8l.height === 1080 && vp8l.format === 'webp', JSON.stringify(vp8l));

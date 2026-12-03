@@ -73,6 +73,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const PLATFORM_HOSTS = {
   weibo: ['weibo.com', 'weibo.cn', 't.cn'],
   kuaishou: ['kuaishou.com', 'chenzhongtech.com', 'gifshow.com'],
+  pipixia: ['pipix.com'],
   bilibili: ['b23.tv', 'bilibili.com'],
   douyin: ['douyin.com', 'iesdouyin.com'],
   xiaohongshu: ['xiaohongshu.com', 'rednote.com', 'xhslink.cn', 'xhslink.com'],
@@ -1552,6 +1553,167 @@ async function parseKuaishou(inputUrl) {
     ok: false,
     errorCode: 'note_unavailable',
     error: '快手没读到这条作品，链接可能失效或被拦截，换个网络或稍后再试。',
+  };
+}
+
+// ---------- 皮皮虾 ----------
+// 皮皮虾（ByteDance 系短视频；与快手同类“取移动分享页、解内嵌 JSON”的做法）：
+// - 分享短链 https://h5.pipix.com/s/<code> 302 跳转到 https://h5.pipix.com/ppx/item/<id>
+//   （带 app_id 等参数）；直接粘贴长链也可以。作品 id 就是 ppx/item/ 后面的数字。
+// - 作品页 HTML 里有一段 URL 编码的 JSON（<script> 内纯文本，以 %7B 开头），
+//   decodeURIComponent 后是 { sessionConfig, ppxItemDetail, ... }；
+//   主作品在 ppxItemDetail.item：文案在 content（video.text 同值），作者在 author，
+//   封面在 cover.url_list[0].url（video.cover_image 同源），
+//   视频只在 video.video_download.url_list（video_high/mid/low/fallback 常为 null）。
+// - 注意：video_download 流右下角带一个小的「皮皮虾 APP」角标水印（烧录进画面，
+//   2026-12-04 实测 5s/15s 两帧都有）；没有无水印流——与 B 站同类情况，下载即带角标，
+//   不要对外宣称无水印。视频本身是标准 MP4（h264+aac），可直接下载/播放。
+// - 图文/纯文字作品（无 video_download）暂不支持，返回明确原因，不编内容。
+
+function isPipixiaUrl(url) {
+  return hostMatches(url, PLATFORM_HOSTS.pipixia);
+}
+
+function extractPipixiaItemIdFromUrl(url) {
+  const m = String(url || '').match(/\/ppx\/item\/(\d+)/);
+  return m ? m[1] : '';
+}
+
+/** 从作品页 HTML 里解出内嵌的 URL 编码 JSON（ppxItemDetail 所在的那一段）。 */
+function extractPipixiaPageJson(html) {
+  if (!html) return null;
+  const re = /<script[^>]*>([\s\S]*?)<\/script>/gi;
+  let m;
+  while ((m = re.exec(html))) {
+    const body = (m[1] || '').trim();
+    if (!body || body.length < 100) continue;
+    if (body.slice(0, 3).toLowerCase() !== '%7b') continue;
+    let decoded = null;
+    try {
+      decoded = decodeURIComponent(body);
+    } catch (e) {
+      continue;
+    }
+    if (!decoded || decoded.charCodeAt(0) !== 123) continue;
+    try {
+      const data = JSON.parse(decoded);
+      if (data && data.ppxItemDetail && data.ppxItemDetail.item) return data;
+    } catch (e) {
+      // 不是 JSON，继续找下一段
+    }
+  }
+  return null;
+}
+
+/** { url_list: [{ url }] } 取第一条；也兼容直接是字符串。 */
+function ppxFirstUrl(obj) {
+  if (!obj) return '';
+  if (typeof obj === 'string') return obj;
+  const list = obj.url_list;
+  if (Array.isArray(list) && list.length && list[0] && typeof list[0].url === 'string') return list[0].url;
+  if (typeof obj.url === 'string') return obj.url;
+  return '';
+}
+
+function ppxEmptyResult() {
+  return {
+    found: false, videoUrl: null, caption: '', authorName: '',
+    authorAvatar: '', authorId: '', coverUrl: null, noMediaReason: null,
+  };
+}
+
+/** 纯函数：从作品页 HTML 提取皮皮虾作品数据。 */
+function extractPipixiaData(html) {
+  if (!html) return ppxEmptyResult();
+  const data = extractPipixiaPageJson(html);
+  if (!data) return ppxEmptyResult();
+  const item = data.ppxItemDetail.item;
+  if (!item || typeof item !== 'object') return ppxEmptyResult();
+  const caption = (typeof item.content === 'string' && item.content)
+    || (item.video && typeof item.video.text === 'string' ? item.video.text : '')
+    || (item.share && typeof item.share.title === 'string' ? item.share.title : '');
+  const author = item.author || {};
+  const authorAvatar = ppxFirstUrl(author.avatar) || '';
+  const coverUrl = ppxFirstUrl(item.cover) || ppxFirstUrl(item.video && item.video.cover_image) || null;
+  const video = item.video || {};
+  const videoUrl = ppxFirstUrl(video.video_download) || null;
+  if (!videoUrl) {
+    // 无视频流：大概率是图文/纯文字作品，暂不支持。
+    return Object.assign(ppxEmptyResult(), {
+      caption, authorName: author.name || '', authorAvatar,
+      authorId: author.id != null ? String(author.id) : '',
+      coverUrl, noMediaReason: 'video_unsupported',
+    });
+  }
+  return {
+    found: true, videoUrl, caption,
+    authorName: author.name || '', authorAvatar,
+    authorId: author.id != null ? String(author.id) : '',
+    coverUrl, noMediaReason: null,
+  };
+}
+
+function finishPipixia(n, noteId, resolved) {
+  return {
+    ok: true,
+    platform: 'pipixia',
+    noteType: 'video',
+    noteId: noteId || '',
+    sourceUrl: resolved || '',
+    title: (n.caption || '').slice(0, 60),
+    author: { name: n.authorName, avatar: n.authorAvatar, id: n.authorId },
+    body: n.caption,
+    tags: (n.caption.match(/#[^\s#]+/g) || []).map((t) => t.slice(1)),
+    coverUrl: n.coverUrl,
+    images: [],
+    video: n.videoUrl ? { url: n.videoUrl, coverUrl: n.coverUrl } : null,
+    audioUrl: null,
+    audioNote: '音乐在视频文件里。',
+    imageNote: null,
+  };
+}
+
+async function parsePipixia(inputUrl) {
+  // 1) 直接请求输入链接：短链在请求层跟随跳转到作品页，直接解析返回的 HTML。
+  let html = '';
+  let firstFinalUrl = null;
+  try {
+    const r = await getText(inputUrl, 'https://h5.pipix.com/');
+    if (r.status === 200) html = r.text;
+    firstFinalUrl = r.finalUrl || null;
+  } catch (e) {
+    html = '';
+  }
+  let data = html ? extractPipixiaData(html) : null;
+  if (data && data.found) {
+    return finishPipixia(data, extractPipixiaItemIdFromUrl(firstFinalUrl || inputUrl) || '', inputUrl);
+  }
+  // 2) 用 id 再请求作品页 https://h5.pipix.com/ppx/item/<id>。
+  const id = extractPipixiaItemIdFromUrl(firstFinalUrl || inputUrl);
+  if (id) {
+    try {
+      const r2 = await getText('https://h5.pipix.com/ppx/item/' + id, 'https://h5.pipix.com/');
+      if (r2.status === 200 && r2.text) {
+        const d2 = extractPipixiaData(r2.text);
+        if (d2.found) return finishPipixia(d2, id, inputUrl);
+        if (d2.noMediaReason === 'video_unsupported') {
+          return { ok: false, errorCode: 'video_unsupported', error: '该皮皮虾作品不是视频（图文/文字暂不支持），请换一条视频链接。' };
+        }
+      }
+    } catch (e) {
+      // 分享页请求失败也如实走到底部的统一报错，不在这里编内容。
+    }
+  }
+  if (data && data.noMediaReason === 'video_unsupported') {
+    return { ok: false, errorCode: 'video_unsupported', error: '该皮皮虾作品不是视频（图文/文字暂不支持），请换一条视频链接。' };
+  }
+  if (!id) {
+    return { ok: false, errorCode: 'bad_link', error: '没找到皮皮虾作品 ID，请粘贴 App 里复制的完整分享链接。' };
+  }
+  return {
+    ok: false,
+    errorCode: 'note_unavailable',
+    error: '皮皮虾没读到这条作品，链接可能失效或被拦截，换个网络或稍后再试。',
   };
 }
 
@@ -4266,6 +4428,7 @@ function detectPlatform(url) {
   if (isWeixinChannelsUrl(u)) return 'channels';
   if (isWeiboUrl(u)) return 'weibo';
   if (isKuaishouUrl(u)) return 'kuaishou';
+  if (isPipixiaUrl(u)) return 'pipixia';
   if (hostMatches(u, PLATFORM_HOSTS.bilibili)) return 'bilibili';
   if (hostMatches(u, PLATFORM_HOSTS.douyin)) return 'douyin';
   if (hostMatches(u, PLATFORM_HOSTS.xiaohongshu)) return 'xiaohongshu';
@@ -4303,6 +4466,7 @@ async function parseNote(input) {
     if (target === 'x') return await parseX(url);
     if (target === 'weibo') return await parseWeibo(url);
     if (target === 'kuaishou') return await parseKuaishou(url);
+    if (target === 'pipixia') return await parsePipixia(url);
     if (target === 'bilibili') return await parseBilibili(url);
     if (target === 'douyin') return await parseDouyin(url);
     if (target === 'xiaohongshu') return await parseXiaohongshu(url);
@@ -4403,6 +4567,12 @@ async function parseNote(input) {
     finishDouyin,
     finishKuaishou,
     extractKuaishouData,
+    parsePipixia,
+    finishPipixia,
+    extractPipixiaData,
+    extractPipixiaPageJson,
+    extractPipixiaItemIdFromUrl,
+    isPipixiaUrl,
     extractKuaishouIdFromUrl,
     extractKuaishouIdFromHtml,
     unescapeEmbeddedText,

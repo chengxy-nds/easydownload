@@ -196,6 +196,57 @@ const KS_INNER = {
   userId: 3795214411,
   photoType: 'VIDEO',
 };
+// ---------- 皮皮虾（URL 编码的内嵌 JSON；2026-12-04 实测形态） ----------
+const PPX_INNER = {
+  sessionConfig: { groupId: '7608926756656912678', itemId: '7608926756656912678' },
+  ppxItemDetail: {
+    item: {
+      item_id: 7608926756656912678,
+      item_id_str: '7608926756656912678',
+      item_type: 2,
+      content: '敢想，敢干，敢认',
+      author: {
+        name: '周杰抡',
+        id: 93500227621,
+        avatar: { url_list: [{ url: 'https://p3-ppx-sign.byteimg.com/tos-cn-i-8gu37r9deh/avatar123~tplv-f3gpralwbh-noop-v4:200:200:q60.jpeg' }] },
+      },
+      cover: { url_list: [{ url: 'https://p6-ppx-sign.byteimg.com/tos-cn-p-0076/cover123~tplv-f3gpralwbh-noop-v4:588:540:q80.jpeg' }] },
+      video: {
+        video_id: 'v0304cg10000d6c5cvnog65o7b2pev5g',
+        text: '敢想，敢干，敢认',
+        duration: 30.734,
+        video_width: 772,
+        video_height: 708,
+        cover_image: { url_list: [{ url: 'https://p6-ppx-sign.byteimg.com/tos-cn-p-0076/cover123~tplv-f3gpralwbh-noop-v4:588:540:q80.jpeg' }] },
+        video_download: { url_list: [{ url: 'https://v26-cdn-tos.ppxvod.com/test123/video/tos/cn/tos-cn-ve-0076/test.mp4?a=1319&mime_type=video_mp4' }] },
+        video_high: null,
+        video_mid: null,
+        video_low: null,
+        video_fallback: null,
+      },
+      stats: { like_count: 19120, comment_count: 331, share_count: 418 },
+    },
+  },
+};
+// 真实作品页形态：整段 JSON 经 URL 编码后放在一个 <script> 里（以 %7B 开头）。
+const PPX_HTML =
+  '<html><head><script>' + encodeURIComponent(JSON.stringify(PPX_INNER)) + '</script></head><body></body></html>';
+// 无视频流的图文/文字作品（video_download 缺失）。
+const PPX_NO_VIDEO_INNER = {
+  ppxItemDetail: {
+    item: {
+      item_id: 1234567890123456789,
+      item_type: 1,
+      content: '一张图文',
+      author: { name: '图文作者', id: 111 },
+      cover: { url_list: [{ url: 'https://p6-ppx-sign.byteimg.com/cover.jpg' }] },
+      video: null,
+    },
+  },
+};
+const PPX_NO_VIDEO_HTML =
+  '<html><head><script>' + encodeURIComponent(JSON.stringify(PPX_NO_VIDEO_INNER)) + '</script></head><body></body></html>';
+
 // 未转义的内嵌 JSON（实测分享页就是这种形态）。
 const KS_HTML_PLAIN =
   '<html><body><script>window.__DATA__ = ' + JSON.stringify(KS_INNER) + ';</script></body></html>';
@@ -1254,6 +1305,45 @@ async function main() {
     '快手图集无视频无图片时不编造、标记 images_unsupported',
     !!ksAlbum && ksAlbum.found === false && ksAlbum.noMediaReason === 'images_unsupported',
     JSON.stringify(ksAlbum)
+  );
+
+  console.log('--- 皮皮虾（纯数据） ---');
+  check('皮皮虾识别短链 h5.pipix.com/s/', parse.isPipixiaUrl('https://h5.pipix.com/s/RhVZXrCD-Pc/') === true);
+  check('皮皮虾识别作品长链 ppx/item/', parse.isPipixiaUrl('https://h5.pipix.com/ppx/item/7608926756656912678?app_id=1319') === true);
+  check('抖音链接不认成皮皮虾', parse.isPipixiaUrl('https://v.douyin.com/P8U6fPHgRn8/') === false);
+  check(
+    '皮皮虾长链取 item id',
+    parse.extractPipixiaItemIdFromUrl('https://h5.pipix.com/ppx/item/7608926756656912678?app_id=1319&app=super') === '7608926756656912678'
+  );
+  check('皮皮虾短链本身无 id（靠跳转）', parse.extractPipixiaItemIdFromUrl('https://h5.pipix.com/s/RhVZXrCD-Pc/') === '');
+  const ppxPage = parse.extractPipixiaPageJson(PPX_HTML);
+  check('皮皮虾 URL 编码 JSON 解出 ppxItemDetail', !!ppxPage && !!ppxPage.ppxItemDetail && !!ppxPage.ppxItemDetail.item);
+  check('皮皮虾普通 HTML 解不出 JSON', parse.extractPipixiaPageJson('<html><body>hello</body></html>') === null);
+  const ppx = parse.extractPipixiaData(PPX_HTML);
+  check('皮皮虾作品页解析成功', !!ppx && ppx.found === true, JSON.stringify(ppx && ppx.noMediaReason));
+  check(
+    '皮皮虾视频地址是 video_download 的 ppxvod mp4',
+    ppx && ppx.videoUrl === 'https://v26-cdn-tos.ppxvod.com/test123/video/tos/cn/tos-cn-ve-0076/test.mp4?a=1319&mime_type=video_mp4',
+    ppx && ppx.videoUrl
+  );
+  check('皮皮虾文案取自 content', ppx && ppx.caption === '敢想，敢干，敢认', ppx && ppx.caption);
+  check('皮皮虾作者取自 author.name', ppx && ppx.authorName === '周杰抡', ppx && ppx.authorName);
+  check('皮皮虾作者 id 取自 author.id', ppx && ppx.authorId === '93500227621', ppx && ppx.authorId);
+  check(
+    '皮皮虾封面取自 cover.url_list',
+    ppx && ppx.coverUrl === 'https://p6-ppx-sign.byteimg.com/tos-cn-p-0076/cover123~tplv-f3gpralwbh-noop-v4:588:540:q80.jpeg',
+    ppx && ppx.coverUrl
+  );
+  const ppxFinished = parse.finishPipixia(ppx, '7608926756656912678', 'https://h5.pipix.com/s/RhVZXrCD-Pc/');
+  check('皮皮虾 finish 平台是 pipixia', ppxFinished && ppxFinished.platform === 'pipixia');
+  check('皮皮虾 finish noteType=video', ppxFinished && ppxFinished.noteType === 'video');
+  check('皮皮虾 finish video.url 是解析出的地址', ppxFinished && ppxFinished.video && ppxFinished.video.url === ppx.videoUrl);
+  check('皮皮虾 finish 作者名正确', ppxFinished && ppxFinished.author && ppxFinished.author.name === '周杰抡');
+  const ppxNoVideo = parse.extractPipixiaData(PPX_NO_VIDEO_HTML);
+  check(
+    '皮皮虾无视频作品不编造、标记 video_unsupported',
+    !!ppxNoVideo && ppxNoVideo.found === false && ppxNoVideo.noMediaReason === 'video_unsupported',
+    JSON.stringify(ppxNoVideo)
   );
 
   console.log('--- 哔哩哔哩（纯数据） ---');

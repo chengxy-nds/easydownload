@@ -156,6 +156,7 @@ const PLATFORM_META = {
   instagram: { name: 'Instagram', icon: 'picon-7' },
   reddit: { name: 'Reddit', icon: 'picon-8' },
   tiktok: { name: 'TikTok', icon: 'picon-9' },
+  pipixia: { name: '皮皮虾', icon: 'picon-10' },
 };
 
 function platformMeta(p) {
@@ -179,6 +180,7 @@ const PLATFORM_HOST_RULES = [
   ['instagram', ['instagram.com', 'instagr.am']],
   ['reddit', ['reddit.com', 'redd.it']],
   ['tiktok', ['tiktok.com']],
+  ['pipixia', ['pipix.com']],
   ['weibo', ['weibo.com', 'weibo.cn', 't.cn']],
 ];
 
