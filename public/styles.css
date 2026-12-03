@@ -111,6 +111,11 @@ body {
   width: 100%;
   height: 100%;
   pointer-events: none;
+  /* 把画布最外圈 15% 的辉光淡出：电光辉光在画布边缘收不干净时，
+     会在 52px 画布边界露出一圈淡淡的方形边（实测就是用户截图里那圈）。
+     电丝本身只到约 21px 半径，85%（约 22px）之后才开始淡出，不伤主效果。 */
+  -webkit-mask-image: radial-gradient(closest-side, #000 85%, transparent 100%);
+  mask-image: radial-gradient(closest-side, #000 85%, transparent 100%);
 }
 
 .brand-name {
