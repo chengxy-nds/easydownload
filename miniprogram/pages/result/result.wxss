@@ -1,53 +1,9 @@
 /* Super 下载 · 小程序版结果页样式（媒体置顶，去噪去重） */
 .page {
-  padding: 20rpx 24rpx 120rpx;
+  padding: 16rpx 24rpx 120rpx;
   background: #F5F6FA;
   min-height: 100vh;
   box-sizing: border-box;
-}
-
-.result-nav {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16rpx;
-  margin-bottom: 20rpx;
-}
-button.nav-back {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 64rpx !important;
-  height: 64rpx;
-  min-height: 0;
-  margin: 0 !important;
-  padding: 0 !important;
-  border: none;
-  border-radius: 50%;
-  background-color: #FFFFFF;
-  background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='%23111827'%20stroke-width='2.2'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='M19%2012H5'/%3E%3Cpath%20d='M11%206l-6%206%206%206'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: center;
-  background-size: 32rpx 32rpx;
-  box-shadow: 0 4rpx 18rpx rgba(15, 23, 42, 0.06);
-  flex: none;
-}
-.nav-platform {
-  display: inline-flex;
-  align-items: center;
-  gap: 12rpx;
-  height: 64rpx;
-  padding: 0 22rpx 0 14rpx;
-  border-radius: 999rpx;
-  background: #FFFFFF;
-  box-shadow: 0 4rpx 18rpx rgba(15, 23, 42, 0.05);
-  box-sizing: border-box;
-  white-space: nowrap;
-}
-.nav-meta {
-  font-size: 22rpx;
-  font-weight: 600;
-  color: #4B5563;
 }
 
 .result-stack {
@@ -59,6 +15,20 @@ button.nav-back {
 /* 1. 视频主卡（大画面紧贴顶部） */
 .media-card {
   padding: 20rpx 20rpx 24rpx;
+}
+.media-head {
+  margin-bottom: 16rpx;
+  padding: 2rpx 4rpx 0;
+}
+.media-meta {
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #4B5563;
+  background: #F2F4F8;
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  white-space: nowrap;
+  flex: none;
 }
 .parts-row {
   display: flex;
@@ -87,25 +57,40 @@ button.nav-back {
   background: #0F172A;
   max-height: 68vh;
 }
+.video-info {
+  margin-top: 20rpx;
+  padding: 0 6rpx;
+}
+.video-info .info-body {
+  margin-top: 12rpx;
+}
 .video-actions {
   display: flex;
-  gap: 14rpx;
+  flex-wrap: wrap;
+  gap: 12rpx;
   margin-top: 20rpx;
 }
 button.btn-cta.video-primary {
   flex: 1;
+  min-width: 180rpx;
   width: auto !important;
-  height: 88rpx;
-  border-radius: 24rpx;
+  height: 84rpx;
+  border-radius: 22rpx;
 }
 button.btn-soft.video-side {
   flex: none;
-  width: 132rpx !important;
-  height: 88rpx;
-  padding: 0 !important;
-  border-radius: 24rpx;
-  font-size: 26rpx;
+  width: auto !important;
+  min-width: 108rpx;
+  height: 84rpx;
+  padding: 0 22rpx !important;
+  border-radius: 22rpx;
+  font-size: 25rpx;
   color: #4B5563;
+  white-space: nowrap;
+}
+button.btn-soft.video-side.primary-soft {
+  background: #E9FAF0;
+  color: #059669;
 }
 .hint {
   font-size: 22rpx;
@@ -125,10 +110,11 @@ button.btn-soft.video-side {
   gap: 14rpx;
   margin-bottom: 18rpx;
 }
-.img-head-left {
+.card-head-left {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 12rpx;
+  min-width: 0;
 }
 .card-title {
   font-size: 29rpx;

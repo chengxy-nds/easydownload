@@ -88,11 +88,6 @@ button::after { border: none; }
   box-shadow: 0 4rpx 12rpx rgba(15, 23, 42, 0.1);
   flex: none;
 }
-.picon.picon-nav {
-  width: 56rpx;
-  height: 56rpx;
-  border-radius: 16rpx;
-}
 .picon.picon-sm {
   width: 38rpx;
   height: 38rpx;

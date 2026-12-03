@@ -57,6 +57,21 @@ function saveCurrent(data) {
   try { sessionStorage.setItem(CURRENT_KEY, JSON.stringify(Object.assign({}, data, { savedAt: Date.now() }))); } catch { }
 }
 
+function clearCurrentResult() {
+  current = null;
+  try { sessionStorage.removeItem(CURRENT_KEY); } catch { }
+  const player = $('videoPlayer');
+  if (player) {
+    player.pause();
+    player.removeAttribute('src');
+    player.removeAttribute('poster');
+    player.load();
+  }
+  if (!lightboxEl.hidden) closeLightbox();
+  syncActiveHistory();
+  showView(currentRoute());
+}
+
 function restoreResult(allowBiliReparse) {
   let raw = null;
   try { raw = sessionStorage.getItem(CURRENT_KEY); } catch { }
@@ -434,15 +449,11 @@ function render(data) {
     $('videoShareHint').hidden = !(hasVideo && supportsFileShare());
 
     const audioBtn = $('dlAudioBtn');
-    const audioNote = $('audioNote');
     if (data.audioUrl) {
       audioBtn.hidden = false;
-      audioNote.hidden = true;
       audioBtn.onclick = () => saveOne(fileUrl(data.audioUrl, 'audio.m4a'), 'audio.m4a');
     } else {
       audioBtn.hidden = true;
-      audioNote.hidden = !data.audioNote;
-      audioNote.textContent = data.audioNote || '';
     }
 
     const coverBtn = $('dlVideoCoverBtn');
@@ -456,6 +467,7 @@ function render(data) {
     }
 
     const videoActions = vb.querySelector('.video-actions');
+    vb.dataset.hasMediaActions = (hasVideo || data.audioUrl || showCoverBtn) ? '1' : '';
     if (videoActions) videoActions.hidden = !hasVideo && !data.audioUrl && !showCoverBtn;
 
     const partsRow = $('partsRow');
@@ -634,11 +646,33 @@ function render(data) {
   const bodyLines = bodyText ? bodyText.split(/\r?\n/) : [];
   const canExpandCopy = bodyText.length > 52 || bodyLines.length > 2 || tagList.length > 0;
   const copySec = $('copySection');
+  const copyQuickBtn = $('copyQuickBtn');
+  const dlTxtBtn = $('dlTxtBtn');
+  const infoTools = copySec.querySelector('.info-tools');
+  const videoActions = vb.querySelector('.video-actions');
+
+  copyQuickBtn.hidden = !hasCopyText;
+  dlTxtBtn.hidden = !hasCopyText;
+
+  if (showVideoBlock && videoActions) {
+    // 视频帖：作者与文案嵌入视频下方，复制文案 / .txt 与封面按钮并排一行
+    copySec.classList.add('in-video');
+    vb.insertBefore(copySec, videoActions);
+    copyQuickBtn.className = 'btn-soft video-side primary-soft';
+    dlTxtBtn.className = 'btn-soft video-side hide-mobile';
+    videoActions.append(copyQuickBtn, dlTxtBtn);
+    videoActions.hidden = !vb.dataset.hasMediaActions && !hasCopyText;
+  } else {
+    copySec.classList.remove('in-video');
+    $('result').appendChild(copySec);
+    copyQuickBtn.className = 'pill-action primary-soft';
+    dlTxtBtn.className = 'pill-action hide-mobile';
+    if (infoTools) infoTools.append(copyQuickBtn, dlTxtBtn);
+  }
+
   copySec.hidden = !hasAuthor && !hasCopyText;
   if (!copySec.hidden) {
     $('copyBody').hidden = !hasCopyText;
-    $('copyQuickBtn').hidden = !hasCopyText;
-    $('dlTxtBtn').hidden = !hasCopyText;
     $('title').hidden = !showTitle;
     $('title').textContent = showTitle ? titleStr : '';
     const bodyEl = $('body');
@@ -790,6 +824,7 @@ inputEl.addEventListener('keydown', (e) => {
 });
 clearBtn.addEventListener('click', () => {
   inputEl.value = '';
+  clearCurrentResult();
   inputEl.focus();
   showToast('已清空', { ms: 1500 });
 });

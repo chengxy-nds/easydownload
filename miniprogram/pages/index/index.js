@@ -64,6 +64,7 @@ const IndexPage = Object.assign({}, toast, {
 
   onClear() {
     this.setData({ input: '' });
+    store.clearCurrentResult();
     this.showToast('已清空', { ms: 1500 });
   },
 
@@ -100,6 +101,7 @@ const IndexPage = Object.assign({}, toast, {
       store.setCurrentResult(data, out.via, { fromHistory: false });
       history.saveHistory(data);
       this.syncRecent();
+      this.setData({ input: '' });
       wx.navigateTo({ url: '/pages/result/result' });
     } catch (e) {
       this.showToast('解析失败：' + (e.message || '未知错误'), { ms: 3200 });
