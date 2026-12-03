@@ -98,7 +98,9 @@ module.exports = async function handler(req, res) {
         ? 'https://weibo.com/'
         : /douyin|bytecdn|pstatp|snssdk|iesdouyin/.test(rawUrl)
           ? 'https://www.douyin.com/'
-          : 'https://www.xiaohongshu.com/';
+          : /twimg\.com/.test(rawUrl)
+            ? 'https://x.com/'
+            : 'https://www.xiaohongshu.com/';
 
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 120000);

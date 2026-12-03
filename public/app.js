@@ -260,6 +260,19 @@ function render(data) {
     const player = $('videoPlayer');
     player.style.display = hasVideo ? '' : 'none';
     if (hasVideo) {
+      // 视频直连失败（比如 X 的 video.twimg.com 在国内打不开）时，走 /api/file 服务器中转再试一次。
+      // 先挂 error 兜底再设 src（和图片一样的顺序），只重试一次。
+      const proxySrc = `/api/file?url=${encodeURIComponent(data.video.url)}&mode=inline`;
+      const proxyPoster =
+        data.video.coverUrl || data.coverUrl
+          ? `/api/file?url=${encodeURIComponent(data.video.coverUrl || data.coverUrl)}&mode=inline`
+          : '';
+      player.onerror = () => {
+        if (player.src.indexOf('/api/file?url=') === -1) {
+          player.src = proxySrc;
+          if (proxyPoster) player.poster = proxyPoster;
+        }
+      };
       player.src = data.video.url;
       player.poster = data.video.coverUrl || data.coverUrl || '';
     } else {

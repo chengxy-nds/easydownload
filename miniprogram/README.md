@@ -132,7 +132,10 @@ https://tva1.sinaimg.cn
 https://f.video.weibocdn.com
 https://video.twimg.com
 https://pbs.twimg.com
+https://super-download-three.vercel.app
 ```
+
+X 的图片 / 视频在小程序里不走直连（国内打不开），改走 Vercel 服务器中转（/api/file），所以中转地址 `super-download-three.vercel.app` 也要进 downloadFile 白名单，否则 X 的图片 / 视频下不下来。
 
 快手视频 / 封面 / 音频的子域名按实际出现的补加（微信不允许通配符；上面只列了 2026-12-01 沙箱实测出现过的几个，`p23.a.yximgs.com`、`p5.a.yximgs.com` 等同理）。
 
