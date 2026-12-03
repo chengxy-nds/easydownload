@@ -340,20 +340,20 @@ body {
   gap: 10px;
   padding: 0 10px 0 18px;
   background: #FFFFFF;
-  border: 1px solid transparent;
+  border: 1px solid rgba(15, 23, 42, .08);
   border-radius: 999px;
-  /* Google 式分层柔和阴影：紧致的一层 + 弥散的一层，不用生硬边框定边 */
-  box-shadow: 0 1px 2px rgba(60, 64, 67, .10), 0 1px 3px 1px rgba(60, 64, 67, .06), 0 4px 12px rgba(60, 64, 67, .08);
+  /* 几乎贴平的细边框 + 一层很轻的阴影，不再用大面积弥散阴影 */
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .05);
   transition: border-color .2s, box-shadow .2s;
 }
 
 .search-box:hover {
-  box-shadow: 0 1px 3px rgba(60, 64, 67, .12), 0 2px 6px 2px rgba(60, 64, 67, .08), 0 8px 20px rgba(60, 64, 67, .08);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, .07);
 }
 
 .search-box:focus-within {
-  border-color: transparent;
-  box-shadow: 0 1px 3px rgba(60, 64, 67, .12), 0 4px 12px rgba(60, 64, 67, .08), 0 0 0 4px rgba(5, 150, 105, .10);
+  border-color: #059669;
+  box-shadow: 0 1px 2px rgba(5, 150, 105, .10), 0 2px 8px rgba(5, 150, 105, .08);
 }
 
 .search-icon {
@@ -1753,16 +1753,16 @@ body {
     padding: 6px 8px 6px 22px;
     gap: 8px;
     background: #FFFFFF;
-    border: 1px solid transparent;
+    border: 1px solid rgba(15, 23, 42, .08);
     border-radius: 999px;
-    /* Google 式分层柔和阴影：紧致的一层 + 弥散的一层 + 远处的一层 */
-    box-shadow: 0 1px 2px rgba(60, 64, 67, .10), 0 2px 6px 2px rgba(60, 64, 67, .06), 0 8px 24px rgba(60, 64, 67, .08);
+    /* 几乎贴平的细边框 + 一层很轻的阴影，不再用大面积弥散阴影 */
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .05);
     transition: border-color .2s, box-shadow .2s;
   }
 
   .search-bar-row:focus-within {
-    border-color: transparent;
-    box-shadow: 0 1px 2px rgba(60, 64, 67, .10), 0 4px 12px rgba(60, 64, 67, .08), 0 8px 24px rgba(60, 64, 67, .08), 0 0 0 4px rgba(5, 150, 105, .10);
+    border-color: #059669;
+    box-shadow: 0 1px 2px rgba(5, 150, 105, .10), 0 2px 8px rgba(5, 150, 105, .08);
   }
 
   .search-box {
