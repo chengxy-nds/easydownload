@@ -16,6 +16,7 @@ let historyFilter = 'all';
 /* ---------- 响应式路由（桌面端双栏同屏，移动端三页切换） ---------- */
 const views = { home: $('view-home'), result: $('view-result'), history: $('view-history') };
 const tabs = { home: $('tab-home'), history: $('tab-history') };
+const resultEmptyEl = $('resultEmpty');
 const homeFooterEl = $('homeFooter');
 const desktopMQ = window.matchMedia('(min-width: 860px)');
 const isDesktop = () => desktopMQ.matches;
@@ -32,10 +33,12 @@ function showView(name) {
     views.home.hidden = false;
     views.history.hidden = false;
     views.result.hidden = !current;
+    resultEmptyEl.hidden = !!current;
     homeFooterEl.hidden = false;
     return;
   }
   Object.keys(views).forEach((k) => { views[k].hidden = k !== name; });
+  resultEmptyEl.hidden = true;
   homeFooterEl.hidden = name !== 'home';
   tabs.home.classList.toggle('active', name === 'home' || name === 'result');
   tabs.history.classList.toggle('active', name === 'history');
@@ -761,6 +764,7 @@ function render(data) {
 
   if (isDesktop()) {
     views.result.hidden = false;
+    resultEmptyEl.hidden = true;
     syncActiveHistory();
   }
 }
@@ -897,7 +901,7 @@ async function doParse(loadingText) {
 
 parseBtn.addEventListener('click', doParse);
 inputEl.addEventListener('keydown', (e) => {
-  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !parseBtn.disabled) {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !parseBtn.disabled) {
     e.preventDefault();
     doParse();
   }
