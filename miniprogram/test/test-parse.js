@@ -1049,7 +1049,7 @@ global.wx = {
       done({ statusCode: 200, data: { aweme_detail: VIDEO_DETAIL }, header: {} });
       return;
     }
-    if (url.indexOf('super-download-three.vercel.app') !== -1) {
+    if (url.indexOf('easydownload.xiaofucode.com') !== -1) {
       done({
         statusCode: 200,
         data: { ok: false, errorCode: 'note_unavailable', error: '模拟的服务器兜底失败' },
@@ -2320,7 +2320,7 @@ async function main() {
   try {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 60000);
-    const res = await fetch('https://super-download-three.vercel.app/api/parse', {
+    const res = await fetch('https://easydownload.xiaofucode.com/api/parse', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ input: link }),

@@ -36,7 +36,7 @@ super-download/miniprogram/   （总仓库 super-download 里的一个子目录�
 
 解析能力与独立站 v1.1.0 一致：小红书读 `__INITIAL_STATE__` 的 `noteDetailMap`；抖音先由短链拿到作品 id 和类型（图文还是视频），再带 `ttwid` Cookie 抓干净分享页 `https://www.iesdouyin.com/share/note/<id>/` 或 `/share/video/<id>/` 读 `_ROUTER_DATA` / `RENDER_DATA`（空数据时重注册一个 ttwid 再试一次；注册失败如实走老报错；详情接口要 `a_bogus` 签名，只作最后兜底，不实现签名），`play_addr` 里 `playwm` 转 `play` 得无水印原地址；抖音图文走 share/note 通道（读 `_ROUTER_DATA`，按 `aweme_id` 匹配）；抖音动图每张图的 `video.play_addr` 提取成无水印 mp4（界面标“动图”）；小红书 Live 照片每张同时解析 `liveVideoUrl`（界面标“Live”）；快手短链跟随跳转后读移动分享页 `m.gifshow.com/fw/photo/<id>` 的内嵌 JSON，`mainMvUrls` 是无水印 mp4，`caption` 是文案，`userName` 是作者，`coverUrls` 是封面，`audioUrls` 是背景音乐 m4a，图集无官方字段名、通用抓取不到时明确报“该作品图片暂不支持”，反爬短 JSON 明确报 blocked；哔哩哔哩用 BV 号调 `api.bilibili.com/x/web-interface/view` 取标题、UP 主、简介、封面、分 P（cid），被拦时改读视频页 `__INITIAL_STATE__.videoData` 兜底，再用 `x/player/playurl?platform=html5&high_quality=1` 取单文件 MP4（音画已合一），分 P 列表可切换（默认第 1 个），匿名清晰度按实际返回写（实测有 720P 也有 1080P），直链有效期短、现解析现下载，DASH 分轨不合并；微博先跑访客会话 `POST visitor.passport.weibo.cn/visitor/genvisitor2` 取 `SUB`/`SUBP` 再调 `m.weibo.cn/statuses/show`（bid 是 base62 短码，按规则转 mid；`t.cn` / `mapp` 短链从跳转后页面找帖子 id，找不到交服务器兜底），取 `raw_text`（无则 `text` 去标签）、作者、九宫格 `pics[].large.url`（`pic_num>9` 重调取全量）、长文补调 `statuses/extend`、视频按 `mp4_720p_mp4 → stream_url_hd → mp4_hd_mp4 → stream_url → mp4_ld_mp4` 取 ≤720p、转发帖递归，有视频时再跑 `weibo.com` 访客流程 + `ajax` 的 `playback_list` 取高清（只在更清晰时替换），遇 418 退避重试；微博没有单独的音频取法，音频在视频文件里；图片逐张去 `ci.xiaohongshu.com` / `sns-img-bd` / `sns-img-al` 探测高清原图，实测像素与声明尺寸完全一致才算原图，否则标“预览图（1080）”。失败时如实返回原因，不编造内容。
 
-解析链路：先手机直连（`wx.request` 从手机网络发出），直连失败再调 Vercel 的 `https://super-download-three.vercel.app/api/parse` 做服务器兜底；界面会说明本次是哪条链路的结果。
+解析链路：先手机直连（`wx.request` 从手机网络发出），直连失败再调 Vercel 的 `https://easydownload.xiaofucode.com/api/parse` 做服务器兜底；界面会说明本次是哪条链路的结果。
 
 ## 1. 注册小程序账号
 
@@ -93,7 +93,7 @@ https://t.cn
 https://mapp.api.weibo.cn
 https://x.com
 https://twitter.com
-https://super-download-three.vercel.app
+https://easydownload.xiaofucode.com
 ```
 
 ### downloadFile 合法域名（图片 / 视频 / 音频下载用）
@@ -132,10 +132,10 @@ https://tva1.sinaimg.cn
 https://f.video.weibocdn.com
 https://video.twimg.com
 https://pbs.twimg.com
-https://super-download-three.vercel.app
+https://easydownload.xiaofucode.com
 ```
 
-X 的图片 / 视频在小程序里不走直连（国内打不开），改走 Vercel 服务器中转（/api/file），所以中转地址 `super-download-three.vercel.app` 也要进 downloadFile 白名单，否则 X 的图片 / 视频下不下来。
+X 的图片 / 视频在小程序里不走直连（国内打不开），改走 Vercel 服务器中转（/api/file），所以中转地址 `easydownload.xiaofucode.com` 也要进 downloadFile 白名单，否则 X 的图片 / 视频下不下来。
 
 快手视频 / 封面 / 音频的子域名按实际出现的补加（微信不允许通配符；上面只列了 2026-12-01 沙箱实测出现过的几个，`p23.a.yximgs.com`、`p5.a.yximgs.com` 等同理）。
 

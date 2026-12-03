@@ -12,7 +12,7 @@
  */
 const { createParseCore } = require('./core/parse-core');
 
-const DEFAULT_VERCEL_PARSE_URL = 'https://super-download-three.vercel.app/api/parse';
+const DEFAULT_VERCEL_PARSE_URL = 'https://easydownload.xiaofucode.com/api/parse';
 
 function getVercelParseUrl() {
   try {
