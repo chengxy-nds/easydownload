@@ -1,12 +1,11 @@
 // StarBorder (React Bits) — vanilla JS port, no dependencies.
-// A star of light travels around the button's border on a canvas, with a
+// A star of light travels around the element's border on a canvas, with a
 // fading trail, hover lap, and click pulse. Ported from the React component
 // source (props table + full source supplied by the user); React-only parts
-// (useRef/useEffect/JSX) replaced by direct DOM setup. The button keeps its
+// (useRef/useEffect/JSX) replaced by direct DOM setup. The element keeps its
 // own background/text/border — only the canvas + stacking context are added.
 //
-// Desktop only: auto-attached to #parseBtn when the viewport is >= 860px
-// (the site's desktop breakpoint), detached below it.
+// Auto-attached to the header brand mark (.brand-mark), desktop and mobile.
 
 (function () {
   'use strict';
@@ -499,41 +498,26 @@
     };
   }
 
-  // Auto-attach to the parse button, desktop only (>= 860px).
+  // Auto-attach to the header brand mark, desktop and mobile.
+  // White star orbiting the 36px green mark; radius 8 matches the mark.
   function init() {
-    var btn = document.getElementById('parseBtn');
-    if (!btn) return;
-    var mq = window.matchMedia('(min-width: 860px)');
-    var destroy = null;
-    var apply = function () {
-      if (mq.matches) {
-        if (!destroy) {
-          btn.classList.add('star-border-btn');
-          destroy = attachStarBorder(btn, {
-            color: '#ffffff',
-            trailColor: '#ffffff',
-            duration: 4,
-            thickness: 1,
-            radius: 999,
-            trailLength: 0.3,
-            stars: 1,
-            glow: 0.6,
-            sparkle: false,
-            direction: 'clockwise',
-            hover: 'lap',
-            clickPulse: true,
-            theme: 'dark'
-          });
-        }
-      } else if (destroy) {
-        destroy();
-        destroy = null;
-        btn.classList.remove('star-border-btn');
-      }
-    };
-    if (typeof mq.addEventListener === 'function') mq.addEventListener('change', apply);
-    else if (typeof mq.addListener === 'function') mq.addListener(apply);
-    apply();
+    var mark = document.querySelector('.brand-mark');
+    if (!mark) return;
+    attachStarBorder(mark, {
+      color: '#ffffff',
+      trailColor: '#ffffff',
+      duration: 4,
+      thickness: 1,
+      radius: 8,
+      trailLength: 0.3,
+      stars: 1,
+      glow: 0.6,
+      sparkle: false,
+      direction: 'clockwise',
+      hover: 'lap',
+      clickPulse: true,
+      theme: 'dark'
+    });
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

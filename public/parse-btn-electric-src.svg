@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="38" viewBox="0 0 120 38">
+  <!-- ElectricLogo tracing source for the parse button: a plain green pill
+       matching the desktop button shape (38px tall, fully rounded). No text —
+       the trace follows the pill outline only; the button's own white
+       "立即解析" label stays visible underneath. -->
+  <rect width="120" height="38" rx="19" fill="#059669" />
+</svg>

@@ -91,31 +91,8 @@ body {
   color: #FFFFFF;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 2px 6px rgba(5, 150, 105, 0.22);
   flex: none;
-}
-
-/* ElectricLogo 特效容器：52px，居中叠在 36px 品牌方块上。scale 0.7 时，
-   描摹的 64x64 logo 正好画成约 36px，与方块边缘重合；多出的 8px 承接
-   电光辉光外溢。画布本身不接收指针事件（事件落到容器上，悬停充电和
-   点击涟漪照常生效）。容器是绝对定位，不占布局空间，顶栏高度不变。 */
-.brand-mark-fx {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 52px;
-  height: 52px;
-  transform: translate(-50%, -50%);
-}
-
-.brand-mark-fx canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  /* 把画布最外圈 15% 的辉光淡出：电光辉光在画布边缘收不干净时，
-     会在 52px 画布边界露出一圈淡淡的方形边（实测就是用户截图里那圈）。
-     电丝本身只到约 21px 半径，85%（约 22px）之后才开始淡出，不伤主效果。 */
-  -webkit-mask-image: radial-gradient(closest-side, #000 85%, transparent 100%);
-  mask-image: radial-gradient(closest-side, #000 85%, transparent 100%);
+  /* StarBorder 隔离层：星光画布（z-index -1）画在绿底之上、白箭头之下 */
+  isolation: isolate;
 }
 
 .brand-name {
@@ -699,12 +676,41 @@ body {
   box-shadow: 0 4px 12px rgba(5, 150, 105, 0.22), 0 8px 20px -6px rgba(5, 150, 105, 0.4);
 }
 
-/* StarBorder 特效（立即解析按钮，桌面端）：按钮本身的绿底/白字/边框不动，
-   只加一个隔离层（让画布的光晕画在按钮背景之上、文字之下），画布向外扩 48px
-   承接光晕溢出，本身不接收指针事件。画布只在桌面端由 star-border.js 创建。 */
-.star-border-btn {
-  isolation: isolate;
+/* ElectricLogo 特效容器（立即解析按钮，桌面端）：按钮包在定位壳里，壳接过
+   按钮原来在 .search-actions 里的 flex 位置（flex:1 / min-width:120px，手机
+   端 flex:1.5 / min-width:0，见下方手机媒体查询）；按钮本身填满壳，app.js
+   的 textContent 切换（解析中…/立即解析）不会碰到壳里的特效容器。特效容器
+   比按钮每边大出 32px（共 +64px），辉光有地方收，不会顶到容器边缘露方边
+   （之前 logo 上那圈方形边的教训）。容器 pointer-events:none，不挡按钮点击；
+   悬停充电/点击涟漪靠 electric-logo.js 把指针事件挂到按钮上（eventTarget）。 */
+.parse-fx-wrap {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 120px;
 }
+
+.parse-btn-fx {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(100% + 64px);
+  height: calc(100% + 64px);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.parse-btn-fx canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* StarBorder 特效（顶栏 logo，桌面+手机）：星光画布由 star-border.js 创建，
+   挂在 36px 的 .brand-mark 上（radius 8，与标志圆角一致）；.brand-mark 自带
+   isolation:isolate，画布（z-index -1）画在绿底之上、白箭头之下。画布向外扩
+   48px 承接光晕溢出，本身不接收指针事件。 */
 
 .star-border__light {
   position: absolute;
@@ -2222,6 +2228,11 @@ body {
     padding: 0 10px;
     border-radius: 13px;
     font-size: 14px;
+  }
+
+  .parse-fx-wrap {
+    flex: 1.5;
+    min-width: 0;
   }
 
   .parse-main {

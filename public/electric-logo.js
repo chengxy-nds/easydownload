@@ -1,18 +1,18 @@
 // ElectricLogo (React Bits) — vanilla JS port, ogl via CDN.
-// The site header's brand mark gets a live electric outline: WebGL strands
-// trace the logo's edges (green rounded square + download arrow, the arrow
-// cut out of the tracing source so its edges are traced too), with a glow,
-// arcs, hover charge and click ripple. Ported from the React component source
-// (props table + full source supplied by the user); React-only parts
-// (useRef/useEffect/JSX) replaced by direct DOM setup. No React, no build
-// step. If the ogl CDN is unreachable, this file silently does nothing and
-// the static green brand mark stays exactly as it is.
+// The parse button gets a live electric outline: WebGL strands trace a green
+// pill (the button's shape, no text — the button's own white label stays
+// underneath), with a glow, arcs, hover charge and click ripple. Ported from
+// the React component source (props table + full source supplied by the user);
+// React-only parts (useRef/useEffect/JSX) replaced by direct DOM setup. No
+// React, no build step. If the ogl CDN is unreachable, this file silently
+// does nothing and the button stays exactly as it is.
 //
 // Classic preset, EasyDownload emerald, light theme:
-//   src /logo-electric-src.svg, color #10b981, glowColor #059669, scale 0.7,
-//   intensity 1, glow 1, thickness 1.5, strands 4, bend 0.6, crackle 1.5,
-//   arcs 1, flicker 0.6, fill 0, speed 2.5, interactive, cursorIntensity 0.75,
-//   cursorRadius 100, theme 'light'.
+//   src /parse-btn-electric-src.svg, color #10b981, glowColor #059669,
+//   scale 0.7, intensity 1, glow 1, thickness 1.5, strands 4, bend 0.6,
+//   crackle 1.5, arcs 1, flicker 0.6, fill 0, speed 2.5, interactive,
+//   cursorIntensity 0.75, cursorRadius 100, theme 'light'.
+// Desktop only (auto-init gates on min-width 860px, like StarBorder did).
 
 const OGL_URL = 'https://cdn.jsdelivr.net/npm/ogl/+esm';
 const RASTER = 560;
@@ -959,10 +959,17 @@ function createElectricLogo(container, options, ogl) {
   const onLeave = () => {
     pointer.over = false;
   };
-  container.addEventListener('pointermove', onMove);
-  container.addEventListener('pointerdown', onDown);
-  container.addEventListener('pointerleave', onLeave);
-  container.addEventListener('pointercancel', onLeave);
+  // Pointer events: the fx container itself is pointer-events:none (it must
+  // not block clicks on the button underneath), so by default the listeners
+  // go on an `eventTarget` passed by the caller — for the parse button that
+  // is the button itself. Coordinates are always computed against the
+  // container's box (the shader's uHover lives in container space), so the
+  // hover/click position stays correct whichever element the event came from.
+  const eventTarget = options.eventTarget || container;
+  eventTarget.addEventListener('pointermove', onMove);
+  eventTarget.addEventListener('pointerdown', onDown);
+  eventTarget.addEventListener('pointerleave', onLeave);
+  eventTarget.addEventListener('pointercancel', onLeave);
 
   const resizeObserver = new ResizeObserver(resize);
   resizeObserver.observe(container);
@@ -981,50 +988,71 @@ function createElectricLogo(container, options, ogl) {
     cancelAnimationFrame(raf);
     resizeObserver.disconnect();
     intersectionObserver.disconnect();
-    container.removeEventListener('pointermove', onMove);
-    container.removeEventListener('pointerdown', onDown);
-    container.removeEventListener('pointerleave', onLeave);
-    container.removeEventListener('pointercancel', onLeave);
+    eventTarget.removeEventListener('pointermove', onMove);
+    eventTarget.removeEventListener('pointerdown', onDown);
+    eventTarget.removeEventListener('pointerleave', onLeave);
+    eventTarget.removeEventListener('pointercancel', onLeave);
     image.onload = null;
     gl.getExtension('WEBGL_lose_context') && gl.getExtension('WEBGL_lose_context').loseContext();
     if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
   };
 }
 
-// Auto-init: header brand mark, Classic preset, emerald, light theme.
-// Desktop and mobile. If the ogl CDN is unreachable, do nothing (the static
-// green mark stays). The container is 52px so that at scale 0.7 the traced
-// 64x64 logo is drawn at ~36px, exactly over the 36px brand mark.
+// Auto-init: parse button, Classic preset, emerald, light theme.
+// Desktop only (>= 860px), mirroring how StarBorder used to gate the button:
+// attach on desktop, destroy below it. The fx container (#parseBtnFx) is
+// button size + 64px bleed, so the glow never hits the container edge (the
+// square-border lesson from the logo). The container is pointer-events:none,
+// so the pointer listeners are attached to the button itself (eventTarget) —
+// hover charge / click ripple work and the button stays clickable. If the
+// ogl CDN is unreachable, do nothing (the button stays as it is).
 async function init() {
-  const container = document.getElementById('brandMarkFx');
-  if (!container) return;
-  let ogl;
-  try {
-    ogl = await import(OGL_URL);
-  } catch (e) {
-    return;
-  }
-  if (!ogl || !ogl.Renderer || !ogl.Program || !ogl.Mesh || !ogl.Triangle || !ogl.Texture) return;
-  createElectricLogo(container, {
-    src: '/logo-electric-src.svg',
-    color: '#10b981',
-    glowColor: '#059669',
-    scale: 0.7,
-    intensity: 1,
-    glow: 1,
-    thickness: 1.5,
-    strands: 4,
-    bend: 0.6,
-    crackle: 1.5,
-    arcs: 1,
-    flicker: 0.6,
-    fill: 0,
-    speed: 2.5,
-    interactive: true,
-    cursorIntensity: 0.75,
-    cursorRadius: 100,
-    theme: 'light'
-  }, ogl);
+  const container = document.getElementById('parseBtnFx');
+  const btn = document.getElementById('parseBtn');
+  if (!container || !btn) return;
+  const mq = window.matchMedia('(min-width: 860px)');
+  let destroy = null;
+  let oglPromise = null;
+  const getOgl = () => {
+    if (!oglPromise) oglPromise = import(OGL_URL).catch(() => null);
+    return oglPromise;
+  };
+  const apply = async () => {
+    if (mq.matches) {
+      if (!destroy) {
+        const ogl = await getOgl();
+        if (!ogl || !ogl.Renderer || !ogl.Program || !ogl.Mesh || !ogl.Triangle || !ogl.Texture) return;
+        if (!mq.matches || destroy) return;
+        destroy = createElectricLogo(container, {
+          src: '/parse-btn-electric-src.svg',
+          color: '#10b981',
+          glowColor: '#059669',
+          scale: 0.7,
+          intensity: 1,
+          glow: 1,
+          thickness: 1.5,
+          strands: 4,
+          bend: 0.6,
+          crackle: 1.5,
+          arcs: 1,
+          flicker: 0.6,
+          fill: 0,
+          speed: 2.5,
+          interactive: true,
+          cursorIntensity: 0.75,
+          cursorRadius: 100,
+          theme: 'light',
+          eventTarget: btn
+        }, ogl);
+      }
+    } else if (destroy) {
+      destroy();
+      destroy = null;
+    }
+  };
+  if (typeof mq.addEventListener === 'function') mq.addEventListener('change', apply);
+  else if (typeof mq.addListener === 'function') mq.addListener(apply);
+  apply();
 }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
