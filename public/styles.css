@@ -1774,10 +1774,10 @@ body {
   }
 
   .search-actions .parse-main {
-    height: 50px;
-    padding: 0 28px;
+    height: 44px;
+    padding: 0 22px;
     border-radius: 999px;
-    font-size: 15.5px;
+    font-size: 14.5px;
   }
 
   .recent-card,
@@ -1791,11 +1791,11 @@ body {
   }
 
   #view-result {
-    background: var(--surface);
-    border: 1px solid var(--card-border);
-    border-radius: var(--radius-card);
-    box-shadow: var(--shadow-card);
-    padding: 16px 20px 20px;
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 0;
   }
 
   .result-nav {
@@ -1875,11 +1875,11 @@ body {
   }
 
   .history-panel {
-    background: var(--surface);
-    border: 1px solid var(--card-border);
-    border-radius: var(--radius-card);
-    box-shadow: var(--shadow-card);
-    padding: 16px 14px 12px;
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 0;
     max-height: calc(100vh - 96px);
     display: flex;
     flex-direction: column;
