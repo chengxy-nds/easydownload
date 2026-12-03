@@ -94,10 +94,42 @@ function fileUrl(item, filename) {
 }
 
 /**
- * 真正下载一个文件：先经 /api/file 取回文件（能拿到真实大小、失败能拿到原因），
- * 再用 Blob + a[download] 触发浏览器下载。成功提示文件名和大小，失败提示原因。
+ * 系统分享页存文件：返回 true 表示已打开分享页（用户在里面选了去向）；false 表示不支持或分享失败，走 a[download] 兜底。
+ * 用户关掉分享页算已处理，不再弹下载；其他错（比如点下载后取文件太久、手势过期）回 false 走兜底。
+ * 只在触屏设备上用：桌面上 a[download] 直接进下载文件夹，不用分享页。
  */
-async function downloadBlob(url, filename) {
+function supportsFileShare() {
+  try {
+    if (typeof navigator === 'undefined' || !navigator.share || !navigator.canShare) return false;
+    const isTouch = 'ontouchstart' in window || (typeof navigator.maxTouchPoints === 'number' && navigator.maxTouchPoints > 0);
+    if (!isTouch) return false;
+    return navigator.canShare({ files: [new File([], 'test.mp4', { type: 'video/mp4' })] });
+  } catch {
+    return false;
+  }
+}
+
+async function tryShareFile(blob, filename) {
+  try {
+    if (!supportsFileShare()) return false;
+    const file = new File([blob], filename, { type: blob.type || '' });
+    if (!navigator.canShare({ files: [file] })) return false;
+    await navigator.share({ files: [file] });
+    return true;
+  } catch (e) {
+    // AbortError = 用户关了分享页，不再弹下载；其他错回 false 走兜底。
+    if (e && e.name === 'AbortError') return true;
+    return false;
+  }
+}
+
+/**
+ * 真正下载一个文件：先经 /api/file 取回文件（能拿到真实大小、失败能拿到原因），
+ * 单个文件保存时优先走系统分享页（iOS 上选“存储视频/图像”直接进相册，不用再去“文件”里找），
+ * 不支持或分享失败时再用 Blob + a[download] 触发浏览器下载。批量下载不走分享页
+ * （每张都弹一次分享页没法用），只走 a[download]。返回 { size, via }，via 是 share 或 download。
+ */
+async function downloadBlob(url, filename, opts) {
   const res = await fetch(url);
   if (!res.ok) {
     let reason = `服务器返回 ${res.status}`;
@@ -109,6 +141,9 @@ async function downloadBlob(url, filename) {
   }
   const blob = await res.blob();
   if (!blob || blob.size === 0) throw new Error('文件是空的，下载失败');
+  if (!opts || opts.share !== false) {
+    if (await tryShareFile(blob, filename)) return { size: blob.size, via: 'share' };
+  }
   const objUrl = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = objUrl;
@@ -117,15 +152,15 @@ async function downloadBlob(url, filename) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(objUrl), 5000);
-  return blob.size;
+  return { size: blob.size, via: 'download' };
 }
 
 async function saveOne(url, filename) {
   showToast(`正在准备 ${filename}…`);
   try {
-    const size = await downloadBlob(url, filename);
-    showToast(`已开始下载 ${filename}（${fmtSize(size)}）`, { ms: 3500 });
-    return { ok: true, size };
+    const r = await downloadBlob(url, filename);
+    showToast(r.via === 'share' ? '已分享' : `已开始下载 ${filename}（${fmtSize(r.size)}）`, { ms: 3500 });
+    return { ok: true, size: r.size };
   } catch (e) {
     showToast(`下载失败：${filename}，${e.message}`, { ms: 5000 });
     return { ok: false, error: e.message };
@@ -286,6 +321,8 @@ function render(data) {
       const vName = `video${partNo}.mp4`;
       dlBtn.onclick = () => saveOne(fileUrl({ url: data.video.url }, vName), vName);
     }
+    // 手机上能走系统分享页时，提示点“存储视频”直接进相册。
+    $('videoShareHint').hidden = !(hasVideo && supportsFileShare());
     const audioBtn = $('dlAudioBtn');
     const audioNote = $('audioNote');
     if (data.audioUrl) {
@@ -418,7 +455,7 @@ async function downloadAll() {
     setToastProgress(i, imgs.length, `正在下载第 ${i + 1} 张 / 共 ${imgs.length} 张`);
     const src = img.originalUrl || img.url;
     try {
-      await downloadBlob(fileUrl({ url: src }, imageFilename(img)), imageFilename(img));
+      await downloadBlob(fileUrl({ url: src }, imageFilename(img)), imageFilename(img), { share: false });
       okCount++;
     } catch {
       failCount++;
