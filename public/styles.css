@@ -334,7 +334,7 @@ body {
   color: var(--brand);
 }
 
-.search-box input {
+.search-box textarea {
   flex: 1;
   min-width: 0;
   height: 36px;
@@ -345,13 +345,15 @@ body {
   line-height: 36px;
   background: transparent;
   color: var(--ink);
+  resize: none;
+  overflow: hidden;
 }
 
-.search-box input:focus {
+.search-box textarea:focus {
   outline: none;
 }
 
-.search-box input::placeholder {
+.search-box textarea::placeholder {
   color: var(--ink-3);
 }
 
@@ -1921,13 +1923,41 @@ body {
   }
 
   .search-box {
-    height: 46px;
-    padding: 0 8px 0 14px;
-    border-radius: 999px;
+    height: auto;
+    min-height: 0;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 12px;
+    border-radius: 16px;
   }
 
-  .search-box input {
+  .search-box .search-icon {
+    display: none;
+  }
+
+  .search-box textarea {
+    width: 100%;
+    height: auto;
+    min-height: 78px;
     font-size: 16px;
+    line-height: 1.55;
+    overflow-y: auto;
+  }
+
+  .search-inline-tools {
+    display: flex;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .search-inline-tools .icon-chip {
+    flex: 1;
+    height: 36px;
+    justify-content: center;
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    border-radius: 10px;
+    background: var(--well);
   }
 
   .parse-main {
