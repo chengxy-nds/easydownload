@@ -1679,11 +1679,17 @@ body {
 
   .home-hero {
     grid-column: 1 / -1;
+    /* 搜索框滚动吸顶：固定在顶栏下方，内容从下面滑过 */
+    position: sticky;
+    top: 50px;
+    z-index: 15;
+    background: var(--bg);
+    padding: 12px 0;
   }
 
   .search-hero {
     max-width: 860px;
-    margin: 48px auto 8px;
+    margin: 0 auto;
   }
 
   /* 空状态（第一次进来，没历史没结果）：只留一个大输入框，页面不再分两栏 */
