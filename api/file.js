@@ -3,10 +3,11 @@
  * GET /api/file?url=<encoded>&filename=<name>&mode=download|inline
  * 把小红书 / 抖音 / 快手 / 哔哩哔哩 / 微博 / X CDN 上的原文件经服务端转发回来。
  * mode=download（默认）：Content-Disposition: attachment，浏览器直接下载到本地。
- * mode=inline：仅用于页内预览图片，不触发下载。
- * 只允许已知平台的 CDN 域名，防止被当成任意代理。
+ * mode=inline：页内预览图片 / 视频（支持 Range 透传）。
  */
+const { hostAllowed, safeFilename, contentDisposition, safeFetch } = require('./_cdn');
 
+<<<<<<< Updated upstream
 const ALLOWED_SUFFIXES = [
   'xhscdn.com',
   'rednotecdn.com',
@@ -68,6 +69,9 @@ function safeFilename(name, url) {
   n = n.replace(/[\\/:*?"<>|]/g, '_').slice(0, 120);
   return n || 'file';
 }
+=======
+const UPSTREAM_TIMEOUT_MS = 55000;
+>>>>>>> Stashed changes
 
 function contentTypeFor(url, upstream) {
   if (upstream) return upstream.split(';')[0].trim();
@@ -82,13 +86,16 @@ function contentTypeFor(url, upstream) {
 
 module.exports = async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+  if (req.method === 'OPTIONS') return res.status(200).end();
   if (req.method !== 'GET') return res.status(405).json({ ok: false, error: '仅支持 GET。' });
 
-  const rawUrl = String(req.query.url || '');
-  const mode = String(req.query.mode || 'download');
+  const rawUrl = String((req.query && req.query.url) || '');
+  const mode = String((req.query && req.query.mode) || 'download');
   if (!rawUrl || !hostAllowed(rawUrl)) {
     return res.status(400).json({ ok: false, error: '这个文件地址不在支持的平台域名里，无法下载。' });
   }
+<<<<<<< Updated upstream
   const filename = safeFilename(req.query.filename, rawUrl);
   const referer = /kuaishou|kwimgs|kwaicdn|yximgs/.test(rawUrl)
     ? 'https://www.kuaishou.com/'
@@ -101,19 +108,19 @@ module.exports = async function handler(req, res) {
           : /twimg\.com/.test(rawUrl)
             ? 'https://x.com/'
             : 'https://www.xiaohongshu.com/';
+=======
+  const filename = safeFilename(req.query && req.query.filename, rawUrl);
+  const extraHeaders = {};
+  if (req.headers && req.headers.range) {
+    extraHeaders.Range = req.headers.range;
+  }
+>>>>>>> Stashed changes
 
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 120000);
+  const timer = setTimeout(() => ctrl.abort(), UPSTREAM_TIMEOUT_MS);
   try {
-    const upstream = await fetch(rawUrl, {
-      signal: ctrl.signal,
-      headers: {
-        'User-Agent': MOBILE_UA,
-        Referer: referer,
-        Accept: '*/*',
-      },
-    });
-    if (!upstream.ok || !upstream.body) {
+    const upstream = await safeFetch(rawUrl, { signal: ctrl.signal, headers: extraHeaders });
+    if ((!upstream.ok && upstream.status !== 206) || !upstream.body) {
       return res.status(502).json({
         ok: false,
         error: `源站返回 ${upstream.status}，文件暂时拿不到，可能是链接已过期，请重新解析一次。`,
@@ -123,16 +130,16 @@ module.exports = async function handler(req, res) {
     res.setHeader('Content-Type', ct);
     const len = upstream.headers.get('content-length');
     if (len) res.setHeader('Content-Length', len);
+    const contentRange = upstream.headers.get('content-range');
+    if (contentRange) res.setHeader('Content-Range', contentRange);
+    const acceptRanges = upstream.headers.get('accept-ranges');
+    if (acceptRanges) res.setHeader('Accept-Ranges', acceptRanges);
     if (mode === 'download') {
-      const encoded = encodeURIComponent(filename).replace(/%20/g, '+');
-      res.setHeader(
-        'Content-Disposition',
-        `attachment; filename="${filename.replace(/"/g, '')}"; filename*=UTF-8''${encoded}`
-      );
+      res.setHeader('Content-Disposition', contentDisposition(filename));
     }
     res.setHeader('Cache-Control', 'private, max-age=0');
     const reader = upstream.body.getReader();
-    res.status(200);
+    res.status(upstream.status === 206 ? 206 : 200);
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
@@ -143,6 +150,9 @@ module.exports = async function handler(req, res) {
     res.end();
   } catch (e) {
     if (!res.headersSent) {
+      if (e && e.code === 'REDIRECT_BLOCKED') {
+        return res.status(400).json({ ok: false, error: '文件跳转到了不支持的域名，已拦截下载。' });
+      }
       res.status(502).json({
         ok: false,
         error: `下载文件时网络中断（${e && e.name === 'AbortError' ? '超时' : '连接失败'}），请重试一次。`,

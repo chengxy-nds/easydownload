@@ -1,18 +1,269 @@
+/* Super 下载 · 小程序全局样式 */
 page {
-  background: #fafafa;
-  color: #1a1a1a;
-  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  background: #F5F6FA;
+  color: #111827;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  line-height: 1.5;
 }
 
-/* 全站共用：按钮（首页、结果页、历史页都用同一套） */
-.row { display: flex; gap: 20rpx; margin-top: 24rpx; }
-.btn { flex: 1; border: none; border-radius: 20rpx; padding: 0; height: 88rpx; line-height: 88rpx; font-size: 30rpx; }
-.btn.primary { background: #07C160; color: #fff; }
-.btn.ghost { background: #F7F7F7; color: #1a1a1a; border: 1px solid #e5e5e5; }
-.btn.small { flex: none; width: auto; padding: 0 28rpx; font-size: 26rpx; height: 74rpx; line-height: 74rpx; border-radius: 16rpx; }
-.btn[disabled] { opacity: .5; }
+button {
+  width: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  line-height: 1;
+  font-weight: 600;
+  box-sizing: border-box;
+}
+button::after { border: none; }
 
-/* 全站共用：提示条 */
-.toast { position: fixed; left: 50%; bottom: 56rpx; transform: translateX(-50%); width: 86%; background: rgba(20, 20, 20, .94); color: #fff; border-radius: 24rpx; padding: 26rpx 32rpx; font-size: 28rpx; z-index: 50; box-shadow: 0 8rpx 30rpx rgba(0, 0, 0, .25); box-sizing: border-box; }
-.toast-bar { height: 8rpx; background: rgba(255, 255, 255, .25); border-radius: 4rpx; margin-top: 18rpx; overflow: hidden; }
-.toast-fill { display: block; height: 100%; width: 0; background: #07C160; }
+.card-surface {
+  background: #FFFFFF;
+  border-radius: 36rpx;
+  box-shadow: 0 8rpx 36rpx rgba(15, 23, 42, 0.045), 0 2rpx 6rpx rgba(15, 23, 42, 0.02);
+  box-sizing: border-box;
+}
+
+/* iOS 分段胶囊 */
+.seg-track {
+  display: flex;
+  gap: 8rpx;
+  padding: 8rpx;
+  border-radius: 28rpx;
+  background: #EAEEF5;
+  box-sizing: border-box;
+}
+.seg-btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10rpx;
+  height: 70rpx;
+  border-radius: 22rpx;
+  color: #4B5563;
+  font-size: 26rpx;
+  font-weight: 500;
+}
+.seg-btn.active {
+  background: #FFFFFF;
+  color: #111827;
+  font-weight: 600;
+  box-shadow: 0 4rpx 14rpx rgba(15, 23, 42, 0.08);
+}
+.seg-pill-badge {
+  min-width: 32rpx;
+  height: 32rpx;
+  padding: 0 10rpx;
+  border-radius: 999rpx;
+  background: #F43F5E;
+  color: #FFFFFF;
+  font-size: 20rpx;
+  font-weight: 700;
+  line-height: 32rpx;
+  text-align: center;
+  box-sizing: border-box;
+}
+
+/* 状态点与平台色点 */
+.status-dot {
+  width: 14rpx;
+  height: 14rpx;
+  border-radius: 50%;
+  flex: none;
+}
+.dot-green {
+  background: #07C160;
+  box-shadow: 0 0 0 6rpx rgba(7, 193, 96, 0.18);
+}
+.pdot {
+  width: 12rpx;
+  height: 12rpx;
+  border-radius: 50%;
+  flex: none;
+}
+.pdot-xhs { background: #F43F5E; }
+.pdot-dy { background: #18181B; }
+.pdot-ks { background: #F97316; }
+.pdot-bili { background: #0EA5E9; }
+.pdot-wb { background: #F59E0B; }
+.pdot-x { background: #0F172A; }
+.pdot-ig { background: #D946EF; }
+.pdot-rd { background: #FF4500; }
+.pdot-tt { background: #06B6D4; }
+
+/* 圆形单字平台头像 */
+.plat-mono {
+  width: 68rpx;
+  height: 68rpx;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #FFFFFF;
+  flex: none;
+}
+.mono-xiaohongshu { background: linear-gradient(135deg, #FF4D6D, #E11D48); }
+.mono-douyin { background: linear-gradient(135deg, #27272A, #09090B); }
+.mono-kuaishou { background: linear-gradient(135deg, #FB923C, #EA580C); }
+.mono-bilibili { background: linear-gradient(135deg, #38BDF8, #0284C7); }
+.mono-weibo { background: linear-gradient(135deg, #FBBF24, #D97706); }
+.mono-twitter { background: linear-gradient(135deg, #334155, #0F172A); }
+.mono-instagram { background: linear-gradient(135deg, #F97316, #EC4899, #8B5CF6); }
+.mono-reddit { background: linear-gradient(135deg, #FF6B35, #FF4500); }
+.mono-tiktok { background: linear-gradient(135deg, #06B6D4, #18181B); }
+
+/* Hero 公共头 */
+.frosted-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+  padding: 8rpx 18rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 2rpx 8rpx rgba(5, 150, 105, 0.08);
+  color: #059669;
+  font-size: 22rpx;
+  font-weight: 600;
+}
+.hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-bottom: 20rpx;
+}
+.hero-meta {
+  font-size: 22rpx;
+  color: #8E95A5;
+  font-weight: 500;
+}
+.kpi-value {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 4rpx;
+  color: #059669;
+  font-weight: 800;
+  line-height: 1;
+}
+.kpi-num { font-size: 54rpx; }
+.kpi-unit { font-size: 24rpx; font-weight: 700; }
+.kpi-caption {
+  display: block;
+  margin-top: 8rpx;
+  font-size: 20rpx;
+  color: #8E95A5;
+  text-align: right;
+}
+
+/* 覆盖微信 style:v2 内置 button 默认 184px 宽度、居中外边距与内边距 */
+button.btn-cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100% !important;
+  height: 92rpx;
+  min-height: 0;
+  margin: 0 !important;
+  padding: 0 28rpx !important;
+  border: none;
+  border-radius: 26rpx;
+  background: linear-gradient(135deg, #07C160 0%, #05A954 100%);
+  color: #FFFFFF;
+  font-size: 30rpx;
+  font-weight: 600;
+  line-height: 1;
+  box-shadow: 0 12rpx 28rpx rgba(7, 193, 96, 0.24);
+  box-sizing: border-box;
+}
+button.btn-cta[disabled] {
+  opacity: .55;
+  box-shadow: none;
+}
+
+button.btn-soft {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto !important;
+  height: 76rpx;
+  min-height: 0;
+  margin: 0 !important;
+  padding: 0 26rpx !important;
+  border: none;
+  border-radius: 22rpx;
+  background: #F2F4F8;
+  color: #111827;
+  font-size: 25rpx;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+
+button.pill-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto !important;
+  height: 56rpx;
+  min-height: 0;
+  margin: 0 !important;
+  padding: 0 24rpx !important;
+  border: none;
+  border-radius: 999rpx;
+  background: #F2F4F8;
+  color: #4B5563;
+  font-size: 24rpx;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  flex: none;
+  box-sizing: border-box;
+}
+button.pill-action.primary-soft {
+  background: #E9FAF0;
+  color: #059669;
+}
+button.pill-action.danger-soft {
+  background: #FEF2F2;
+  color: #E53935;
+}
+
+/* 微信风格居中黑色半透明 Toast 蒙版提示 */
+.toast {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  min-width: 240rpx;
+  max-width: 78%;
+  background: rgba(17, 17, 17, 0.86);
+  color: #FFFFFF;
+  border-radius: 20rpx;
+  padding: 26rpx 36rpx;
+  font-size: 27rpx;
+  line-height: 1.5;
+  text-align: center;
+  z-index: 100;
+  box-sizing: border-box;
+  word-break: break-word;
+  pointer-events: none;
+}
+.toast-bar {
+  height: 8rpx;
+  background: rgba(255, 255, 255, 0.22);
+  border-radius: 999rpx;
+  margin-top: 18rpx;
+  overflow: hidden;
+}
+.toast-fill {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: 999rpx;
+  background: #07C160;
+}

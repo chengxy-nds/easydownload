@@ -105,6 +105,7 @@ module.exports = async function handler(req, res) {
     }
   }
   const input = String((body && body.input) || '').trim();
+<<<<<<< Updated upstream
   if (!input) return res.status(400).json({ ok: false, errorCode: 'bad_input', error: '请先粘贴链接。' });
 
   const urls = core.extractUrls(input);
@@ -141,5 +142,11 @@ module.exports = async function handler(req, res) {
       errorCode: 'parse_error',
       error: `解析时出了点问题：${(e && e.message) || '未知错误'}，请重试一次。`,
     });
+=======
+  const result = await core.parseNote(input);
+  if (!result.ok && (result.errorCode === 'bad_input' || result.errorCode === 'bad_link')) {
+    return res.status(400).json(result);
+>>>>>>> Stashed changes
   }
+  return res.status(200).json(result);
 };

@@ -66,7 +66,39 @@ const DESKTOP_UA =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
 
 const FETCH_TIMEOUT_MS = 15000;
+const PROBE_TIMEOUT_MS = 5000;
+const PROBE_BUDGET_MS = 18000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const PLATFORM_HOSTS = {
+  weibo: ['weibo.com', 'weibo.cn', 't.cn'],
+  kuaishou: ['kuaishou.com', 'chenzhongtech.com', 'gifshow.com'],
+  bilibili: ['b23.tv', 'bilibili.com'],
+  douyin: ['douyin.com', 'iesdouyin.com'],
+  xiaohongshu: ['xiaohongshu.com', 'rednote.com', 'xhslink.cn', 'xhslink.com'],
+  twitter: ['x.com', 'twitter.com', 't.co'],
+  instagram: ['instagram.com', 'instagr.am'],
+  reddit: ['reddit.com', 'redd.it'],
+  tiktok: ['tiktok.com'],
+  channels: ['channels.weixin.qq.com', 'finder.video.qq.com'],
+};
+
+function extractHost(url) {
+  const m = String(url || '').trim().match(/^(?:https?:\/\/)?([^\/?#\s]+)/i);
+  if (!m) return '';
+  const host = m[1].replace(/:\d+$/, '').toLowerCase();
+  return host.indexOf('.') !== -1 ? host : '';
+}
+
+function hostMatches(url, suffixes) {
+  const host = extractHost(url);
+  if (!host) return false;
+  for (let i = 0; i < suffixes.length; i++) {
+    const s = suffixes[i];
+    if (host === s || host.endsWith('.' + s)) return true;
+  }
+  return false;
+}
 
 function createParseCore(deps) {
   if (!deps || typeof deps.request !== 'function') {
@@ -75,6 +107,77 @@ function createParseCore(deps) {
   const request = deps.request;
   const storage = deps.storage || null;
   const platform = deps.platform || 'web';
+
+  /** 通用匿名凭证缓存（storage 优先 + 内存兜底 + TTL 过期自动刷新）。 */
+  function createTokenCache(opts) {
+    let mem = null;
+    function normalize(raw) {
+      if (!raw) return null;
+      if (typeof raw === 'object' && typeof raw.value === 'string') {
+        return { value: raw.value, savedAt: Number(raw.savedAt) || 0 };
+      }
+      if (typeof raw === 'string') {
+        try {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed.value === 'string') {
+            return { value: parsed.value, savedAt: Number(parsed.savedAt) || 0 };
+          }
+        } catch (e) {
+          // 非 JSON 字符串按裸 token 处理
+        }
+        return { value: raw, savedAt: 0 };
+      }
+      return null;
+    }
+    function read() {
+      if (storage && typeof storage.get === 'function') {
+        try {
+          const raw = storage.get(opts.key);
+          if (raw) return normalize(raw);
+        } catch (e) {
+          // 读存储失败走内存兜底
+        }
+      }
+      return mem;
+    }
+    function write(value) {
+      const entry = { value, savedAt: Date.now() };
+      mem = entry;
+      if (storage && typeof storage.set === 'function') {
+        try {
+          storage.set(opts.key, entry);
+        } catch (e) {
+          // 写存储失败保留内存副本
+        }
+      }
+    }
+    function clear() {
+      mem = null;
+      if (storage && typeof storage.remove === 'function') {
+        try {
+          storage.remove(opts.key);
+        } catch (e) {
+          // 忽略
+        }
+      }
+    }
+    async function register() {
+      const val = await opts.register();
+      if (!val || !opts.isValid(val)) return null;
+      write(val);
+      return val;
+    }
+    async function get(forceRefresh) {
+      if (!forceRefresh) {
+        const entry = read();
+        if (entry && opts.isValid(entry.value) && Date.now() - entry.savedAt < opts.ttlMs) {
+          return entry.value;
+        }
+      }
+      return await register();
+    }
+    return { get, register, clear };
+  }
 
 function defaultHeaders(referer) {
   return {
@@ -242,6 +345,9 @@ function u32be(b, o) {
 function u16le(b, o) {
   return b[o] | (b[o + 1] << 8);
 }
+function u32le(b, o) {
+  return (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | ((b[o + 3] << 24) >>> 0)) >>> 0;
+}
 
 function parseImageSize(buf) {
   const b = buf instanceof Uint8Array ? buf : new Uint8Array(buf || []);
@@ -283,6 +389,14 @@ function parseImageSize(buf) {
       return {
         width: u16le(b, 26) & 0x3fff,
         height: u16le(b, 28) & 0x3fff,
+        format: 'webp',
+      };
+    }
+    if (chunk === 'VP8L' && b.length >= 25 && b[20] === 0x2f) {
+      const bits = u32le(b, 21);
+      return {
+        width: (bits & 0x3fff) + 1,
+        height: ((bits >> 14) & 0x3fff) + 1,
         format: 'webp',
       };
     }
@@ -339,7 +453,7 @@ async function probeOriginal(previewUrl, declaredW, declaredH) {
               Referer: 'https://www.xiaohongshu.com/',
               Range: 'bytes=0-196607',
             },
-            8000
+            PROBE_TIMEOUT_MS
           );
           if (!r || (r.status !== 200 && r.status !== 206)) return null;
           const ct = (r.contentType || '').split(';')[0].trim();
@@ -537,9 +651,11 @@ async function parseXiaohongshu(inputUrl) {
     };
   }
 
-  // 逐张探测高清原图（3 路并行，分批）
+  // 逐张探测高清原图（3 路并行，分批，超过总预算时间提前停止避免拖垮整次请求）
   const images = base.images;
+  const probeStart = Date.now();
   for (let i = 0; i < images.length; i += 3) {
+    if (Date.now() - probeStart > PROBE_BUDGET_MS) break;
     const batch = images.slice(i, i + 3);
     const found = await Promise.all(
       batch.map((img) => (img.url ? probeOriginal(img.url, img.width, img.height) : Promise.resolve(null)))
@@ -552,6 +668,9 @@ async function parseXiaohongshu(inputUrl) {
         batch[j].height = hit.height || batch[j].height;
       }
     });
+  }
+  if (images[0] && images[0].originalUrl && base.coverUrl === images[0].url) {
+    base.coverUrl = images[0].originalUrl;
   }
   return base;
 }
@@ -666,10 +785,11 @@ function findNoteItem(data, awemeId) {
   return walk(data) || fallback;
 }
 
-/** 纯函数：从 _ROUTER_DATA 解析图文帖（作者、文案、标签、图片列表）。 */
+/** 纯函数：从 _ROUTER_DATA 解析图文或视频帖（作者、文案、标签、图片/视频列表）。 */
 function parseDouyinNoteData(data, awemeId, resolved) {
   const first = findNoteItem(data, awemeId);
   if (!first) return null;
+<<<<<<< Updated upstream
   const images = (Array.isArray(first.images) ? first.images : [])
     .map((im, i) => douyinImageEntry(im, i))
     .filter(Boolean);
@@ -697,6 +817,10 @@ function parseDouyinNoteData(data, awemeId, resolved) {
     desc: first.desc || '',
     createTime: first.create_time || null,
   };
+=======
+  const n = awemeFromDetail(first);
+  if (!n || (!n.images.length && !n.videoUrl && !n.desc)) return null;
+>>>>>>> Stashed changes
   return finishDouyin(n, awemeId, resolved);
 }
 
@@ -748,66 +872,11 @@ function extractAwemeIdFromUrl(url) {
 
 const TTWID_REGISTER_URL = 'https://ttwid.bytedance.com/ttwid/union/register/';
 const TTWID_STORAGE_KEY = 'super_download_douyin_ttwid';
-const TTWID_TTL_MS = 180 * 24 * 3600 * 1000; // 缓存约 180 天；服务端 Set-Cookie 的 Max-Age 约 1 年
-let memoryTtwid = null; // 注入的 storage 不可用时（例如 Node 单测）的内存兜底
+const TTWID_TTL_MS = 180 * 24 * 3600 * 1000;
 
-/** ttwid 格式：1|<30 位随机>|<unix 时间戳>|<sha256>，随机段长度放宽到 20–64 位（2026-12-02 实测服务端发过 43 位）。 */
+/** ttwid 格式：1|<20-64 位随机>|<unix 时间戳>|<sha256>。 */
 function isValidTtwid(value) {
   return typeof value === 'string' && /^1\|[^|]{20,64}\|\d+\|[0-9a-fA-F]{64}$/.test(value);
-}
-
-function normalizeStoredTtwid(raw) {
-  if (!raw) return null;
-  if (typeof raw === 'object' && typeof raw.value === 'string') {
-    return { value: raw.value, savedAt: Number(raw.savedAt) || 0 };
-  }
-  if (typeof raw === 'string') {
-    try {
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed.value === 'string') {
-        return { value: parsed.value, savedAt: Number(parsed.savedAt) || 0 };
-      }
-    } catch (e) {
-      // 不是 JSON，就当成裸 token 值。
-    }
-    return { value: raw, savedAt: 0 };
-  }
-  return null;
-}
-
-function readStoredTtwid() {
-  if (storage && typeof storage.get === 'function') {
-    try {
-      const raw = storage.get(TTWID_STORAGE_KEY);
-      if (raw) return normalizeStoredTtwid(raw);
-    } catch (e) {
-      // 读存储失败就走内存兜底。
-    }
-  }
-  return memoryTtwid;
-}
-
-function writeStoredTtwid(entry) {
-  memoryTtwid = entry;
-  if (storage && typeof storage.set === 'function') {
-    try {
-      storage.set(TTWID_STORAGE_KEY, entry);
-    } catch (e) {
-      // 写存储失败也不影响本次使用，内存里还有一份。
-    }
-  }
-}
-
-/** 清掉缓存的 ttwid（单测用；小程序里不需要手动清，过期后自动重注册）。 */
-function clearDouyinTtwidCache() {
-  memoryTtwid = null;
-  if (storage && typeof storage.remove === 'function') {
-    try {
-      storage.remove(TTWID_STORAGE_KEY);
-    } catch (e) {
-      // 忽略
-    }
-  }
 }
 
 /**
@@ -854,53 +923,41 @@ function extractTtwidFromResponse(res) {
   return extractTtwidFromHeaders(r.header || {});
 }
 
-/**
- * 注册一个 ttwid：POST ttwid.bytedance.com/ttwid/union/register/，
- * 成功返回 { status_code: 0, message: 'union register success', ... }，
- * 响应头 Set-Cookie 里有 ttwid=<URL 编码值>。
- * 注册成功就缓存并返回 token；任何一步失败都返回 null（调用方如实走老报错）。
- * token 值只进注入的存储 / 内存，绝不写进任何文件或仓库。
- */
-async function registerDouyinTtwid() {
-  let res;
-  try {
-    res = await request({
-      url: TTWID_REGISTER_URL,
-      method: 'POST',
-      header: { 'Content-Type': 'application/json' },
-      data: {
-        region: 'cn',
-        aid: 1768,
-        needFid: false,
-        service: 'www.douyin.com',
-        migrate_info: { ticket: '', source: 'node' },
-        cbUrlProtocol: 'https',
-        union: true,
-      },
-      dataType: 'json',
-      timeout: 15000,
-    });
-  } catch (e) {
-    return null;
-  }
-  if (!res || res.statusCode !== 200) return null;
-  if (!res.data || res.data.status_code !== 0) return null;
-  const ttwid = extractTtwidFromResponse(res);
-  if (!ttwid) return null;
-  writeStoredTtwid({ value: ttwid, savedAt: Date.now() });
-  return ttwid;
-}
-
-/** 取 ttwid：缓存有效就用缓存，forceRefresh 或缓存过期 / 无效就重注册。失败返回 null。 */
-async function getDouyinTtwid(forceRefresh) {
-  if (!forceRefresh) {
-    const entry = readStoredTtwid();
-    if (entry && isValidTtwid(entry.value) && Date.now() - entry.savedAt < TTWID_TTL_MS) {
-      return entry.value;
+const ttwidCache = createTokenCache({
+  key: TTWID_STORAGE_KEY,
+  ttlMs: TTWID_TTL_MS,
+  isValid: isValidTtwid,
+  register: async () => {
+    let res;
+    try {
+      res = await request({
+        url: TTWID_REGISTER_URL,
+        method: 'POST',
+        header: { 'Content-Type': 'application/json' },
+        data: {
+          region: 'cn',
+          aid: 1768,
+          needFid: false,
+          service: 'www.douyin.com',
+          migrate_info: { ticket: '', source: 'node' },
+          cbUrlProtocol: 'https',
+          union: true,
+        },
+        dataType: 'json',
+        timeout: 15000,
+      });
+    } catch (e) {
+      return null;
     }
-  }
-  return await registerDouyinTtwid();
-}
+    if (!res || res.statusCode !== 200) return null;
+    if (!res.data || res.data.status_code !== 0) return null;
+    return extractTtwidFromResponse(res);
+  },
+});
+
+const registerDouyinTtwid = () => ttwidCache.register();
+const getDouyinTtwid = (forceRefresh) => ttwidCache.get(forceRefresh);
+const clearDouyinTtwidCache = () => ttwidCache.clear();
 
 /** 干净分享页地址：note 用 /share/note/<id>/，video 用 /share/video/<id>/。 */
 function douyinShareUrl(awemeId, kind) {
@@ -1162,7 +1219,7 @@ const KUAISHOU_ID_RE = /(?:short-video|fw\/photo|fw\/long-video|long-video|photo
 
 function isKuaishouUrl(url) {
   const u = String(url || '');
-  return /kuaishou\.com|chenzhongtech\.com|gifshow\.com/.test(u) || /\/fw\/(photo|long-video)\//.test(u);
+  return hostMatches(u, PLATFORM_HOSTS.kuaishou) || /\/fw\/(photo|long-video)\//.test(u);
 }
 
 function extractKuaishouIdFromUrl(url) {
@@ -1694,8 +1751,7 @@ async function getBilibiliJson(url, timeoutMs, buvid3, referer) {
 
 const BUVID3_SPI_URL = 'https://api.bilibili.com/x/frontend/finger/spi';
 const BUVID3_STORAGE_KEY = 'super_download_bilibili_buvid3';
-const BUVID3_TTL_MS = 180 * 24 * 3600 * 1000; // 约 180 天；与 ttwid 缓存同口径
-let memoryBuvid3 = null; // 注入的 storage 不可用时（例如 Node 单测）的内存兜底
+const BUVID3_TTL_MS = 180 * 24 * 3600 * 1000;
 
 /** buvid3 格式：UUID 形十六进制 + infoc 后缀，如 4CE0F791-…-…infoc。 */
 function isValidBuvid3(value) {
@@ -1705,97 +1761,32 @@ function isValidBuvid3(value) {
   );
 }
 
-function normalizeStoredBuvid3(raw) {
-  if (!raw) return null;
-  if (typeof raw === 'object' && typeof raw.value === 'string') {
-    return { value: raw.value, savedAt: Number(raw.savedAt) || 0 };
-  }
-  if (typeof raw === 'string') {
+const buvid3Cache = createTokenCache({
+  key: BUVID3_STORAGE_KEY,
+  ttlMs: BUVID3_TTL_MS,
+  isValid: isValidBuvid3,
+  register: async () => {
+    let res;
     try {
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed.value === 'string') {
-        return { value: parsed.value, savedAt: Number(parsed.savedAt) || 0 };
-      }
+      res = await request({
+        url: BUVID3_SPI_URL,
+        method: 'GET',
+        header: { 'User-Agent': BILIBILI_UA },
+        dataType: 'json',
+        timeout: 15000,
+      });
     } catch (e) {
-      // 不是 JSON，就当成裸 token 值。
+      return null;
     }
-    return { value: raw, savedAt: 0 };
-  }
-  return null;
-}
+    if (!res || res.statusCode !== 200) return null;
+    if (!res.data || res.data.code !== 0) return null;
+    return (res.data.data && res.data.data.b_3) || null;
+  },
+});
 
-function readStoredBuvid3() {
-  if (storage && typeof storage.get === 'function') {
-    try {
-      const raw = storage.get(BUVID3_STORAGE_KEY);
-      if (raw) return normalizeStoredBuvid3(raw);
-    } catch (e) {
-      // 读存储失败就走内存兜底。
-    }
-  }
-  return memoryBuvid3;
-}
-
-function writeStoredBuvid3(entry) {
-  memoryBuvid3 = entry;
-  if (storage && typeof storage.set === 'function') {
-    try {
-      storage.set(BUVID3_STORAGE_KEY, entry);
-    } catch (e) {
-      // 写存储失败也不影响本次使用，内存里还有一份。
-    }
-  }
-}
-
-/** 清掉缓存的 buvid3（单测用；小程序里不需要手动清，过期后自动重注册）。 */
-function clearBilibiliBuvid3Cache() {
-  memoryBuvid3 = null;
-  if (storage && typeof storage.remove === 'function') {
-    try {
-      storage.remove(BUVID3_STORAGE_KEY);
-    } catch (e) {
-      // 忽略
-    }
-  }
-}
-
-/**
- * 注册一个 buvid3：GET api.bilibili.com/x/frontend/finger/spi，
- * 成功返回 {"code":0,"data":{"b_3":"...","b_4":"..."},"message":"ok"}，取 b_3。
- * 注册成功就缓存并返回 token；任何一步失败都返回 null（调用方如实走老路）。
- * token 值只进注入的存储 / 内存，绝不写进任何文件或仓库。
- */
-async function registerBilibiliBuvid3() {
-  let res;
-  try {
-    res = await request({
-      url: BUVID3_SPI_URL,
-      method: 'GET',
-      header: { 'User-Agent': BILIBILI_UA },
-      dataType: 'json',
-      timeout: 15000,
-    });
-  } catch (e) {
-    return null;
-  }
-  if (!res || res.statusCode !== 200) return null;
-  if (!res.data || res.data.code !== 0) return null;
-  const buvid3 = res.data.data && res.data.data.b_3;
-  if (!isValidBuvid3(buvid3)) return null;
-  writeStoredBuvid3({ value: buvid3, savedAt: Date.now() });
-  return buvid3;
-}
-
-/** 取 buvid3：缓存有效就用缓存，forceRefresh 或缓存过期 / 无效就重注册。失败返回 null。 */
-async function getBilibiliBuvid3(forceRefresh) {
-  if (!forceRefresh) {
-    const entry = readStoredBuvid3();
-    if (entry && isValidBuvid3(entry.value) && Date.now() - entry.savedAt < BUVID3_TTL_MS) {
-      return entry.value;
-    }
-  }
-  return await registerBilibiliBuvid3();
-}
+const registerBilibiliBuvid3 = () => buvid3Cache.register();
+const getBilibiliBuvid3 = (forceRefresh) => buvid3Cache.get(forceRefresh);
+const clearBilibiliBuvid3Cache = () => buvid3Cache.clear();
 
 /**
  * 调 view 接口取元信息（带 buvid3 Cookie），返回 parseBilibiliViewData 的结果；
@@ -2039,8 +2030,7 @@ function weiboBidToMid(bid) {
 }
 
 function isWeiboUrl(url) {
-  const u = String(url || '');
-  return /weibo\.com|weibo\.cn|mapp\.api\.weibo\.cn|t\.cn/.test(u);
+  return hostMatches(url, PLATFORM_HOSTS.weibo);
 }
 
 /**
@@ -2393,6 +2383,9 @@ function weiboShowHeaders(cookie) {
   return h;
 }
 
+const WEIBO_VISITOR_TTL_MS = 30 * 60 * 1000;
+const isValidWeiboCookie = (v) => typeof v === 'string' && v.indexOf('SUB=') === 0 && v.length > 8;
+
 /** 访客会话：POST genvisitor2，取 sub/subp。失败返回 null（不抛错）。 */
 async function weiboGenVisitor2() {
   try {
@@ -2406,6 +2399,61 @@ async function weiboGenVisitor2() {
   } catch (e) {
     return null;
   }
+}
+
+const weiboMobileVisitorCache = createTokenCache({
+  key: 'super_download_weibo_m_visitor',
+  ttlMs: WEIBO_VISITOR_TTL_MS,
+  isValid: isValidWeiboCookie,
+  register: async () => weiboVisitorCookie(await weiboGenVisitor2()),
+});
+
+const weiboWebVisitorCache = createTokenCache({
+  key: 'super_download_weibo_web_visitor',
+  ttlMs: WEIBO_VISITOR_TTL_MS,
+  isValid: isValidWeiboCookie,
+  register: async () => {
+    let tid = null;
+    try {
+      const r = await postFormText(
+        'https://passport.weibo.com/visitor/genvisitor',
+        'cb=gen_callback',
+        { 'User-Agent': DESKTOP_UA, Referer: 'https://weibo.com/' },
+        10000
+      );
+      const v = parseWeiboVisitorResponse(r.text);
+      tid = v && v.tid;
+    } catch (e) {
+      return null;
+    }
+    if (!tid) return null;
+    try {
+      const r = await getText(
+        'https://passport.weibo.com/visitor/visitor?a=incarnate&cb=incarnate_callback&tid=' +
+          encodeURIComponent(tid) +
+          '&from=weibo',
+        'https://weibo.com/',
+        10000,
+        { 'User-Agent': DESKTOP_UA, Referer: 'https://weibo.com/' }
+      );
+      if (r.status !== 200) return null;
+      const v = parseWeiboVisitorResponse(r.text);
+      if (v && v.sub) return weiboVisitorCookie(v);
+      if (r.cookies) {
+        const sub = extractCookieValue(r.cookies, 'SUB');
+        const subp = extractCookieValue(r.cookies, 'SUBP');
+        if (sub) return 'SUB=' + sub + (subp ? '; SUBP=' + subp : '');
+      }
+      return null;
+    } catch (e) {
+      return null;
+    }
+  },
+});
+
+function clearWeiboVisitorCache() {
+  weiboMobileVisitorCache.clear();
+  weiboWebVisitorCache.clear();
 }
 
 /**
@@ -2469,67 +2517,38 @@ function extractCookieValue(cookies, name) {
 }
 
 /**
- * 高清视频：weibo.com 访客流程（genvisitor 取 tid → incarnate 取 sub/subp）→
+ * 高清视频：weibo.com 访客会话（缓存 30 分钟，失效自动重刷一次）→
  * ajax/statuses/show 取 playback_list 最优 mp4。任何一步失败返回 null，
  * 主路线 ≤720p 视频照常用，不因此报错。
  */
 async function weiboHdVideo(mid) {
-  let tid = null;
-  try {
-    const r = await postFormText(
-      'https://passport.weibo.com/visitor/genvisitor',
-      'cb=gen_callback',
-      { 'User-Agent': DESKTOP_UA, Referer: 'https://weibo.com/' },
-      10000
-    );
-    const v = parseWeiboVisitorResponse(r.text);
-    tid = v && v.tid;
-  } catch (e) {
-    return null;
-  }
-  if (!tid) return null;
-  let cookie = '';
-  try {
-    const r = await getText(
-      'https://passport.weibo.com/visitor/visitor?a=incarnate&cb=incarnate_callback&tid=' +
-        encodeURIComponent(tid) +
-        '&from=weibo',
-      'https://weibo.com/',
-      10000,
-      { 'User-Agent': DESKTOP_UA, Referer: 'https://weibo.com/' }
-    );
-    if (r.status !== 200) return null;
-    const v = parseWeiboVisitorResponse(r.text);
-    if (v && v.sub) cookie = weiboVisitorCookie(v);
-    // 兜底：文本里没读到 sub 时，从响应 Set-Cookie 里找 SUB/SUBP（网页端 fetch 可读；
-    // 小程序端这一步的 cookie 未必在 res.cookies 里，拿不到也不报错）。
-    if (!cookie && r.cookies) {
-      const sub = extractCookieValue(r.cookies, 'SUB');
-      const subp = extractCookieValue(r.cookies, 'SUBP');
-      if (sub) cookie = 'SUB=' + sub + (subp ? '; SUBP=' + subp : '');
+  const fetchAjax = async (cookie) => {
+    if (!cookie) return null;
+    try {
+      const r = await getText(
+        'https://weibo.com/ajax/statuses/show?id=' + encodeURIComponent(mid),
+        'https://weibo.com/',
+        FETCH_TIMEOUT_MS,
+        {
+          'User-Agent': DESKTOP_UA,
+          Accept: 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+          Referer: 'https://weibo.com/',
+          Cookie: cookie,
+        }
+      );
+      if (r.status !== 200) return null;
+      return parseWeiboAjaxData(safeJsonParse(r.text));
+    } catch (e) {
+      return null;
     }
-  } catch (e) {
-    return null;
-  }
-  if (!cookie) return null;
-  try {
-    const r = await getText(
-      'https://weibo.com/ajax/statuses/show?id=' + encodeURIComponent(mid),
-      'https://weibo.com/',
-      FETCH_TIMEOUT_MS,
-      {
-        'User-Agent': DESKTOP_UA,
-        Accept: 'application/json',
-        'X-Requested-With': 'XMLHttpRequest',
-        Referer: 'https://weibo.com/',
-        Cookie: cookie,
-      }
-    );
-    if (r.status !== 200) return null;
-    return parseWeiboAjaxData(safeJsonParse(r.text));
-  } catch (e) {
-    return null;
-  }
+  };
+  const cookie = await weiboWebVisitorCache.get(false);
+  const first = await fetchAjax(cookie);
+  if (first) return first;
+  const fresh = await weiboWebVisitorCache.get(true);
+  if (fresh && fresh !== cookie) return await fetchAjax(fresh);
+  return null;
 }
 
 async function parseWeiboById(found, resolvedUrl) {
@@ -2542,9 +2561,8 @@ async function parseWeiboById(found, resolvedUrl) {
       error: '没读懂微博帖子 ID，请粘贴 App 里复制的完整分享链接。',
     };
   }
-  // 先跑访客会话再取数；302（访客过期）/ 418 时刷新访客、退避重试，最多 4 次。
-  let visitor = await weiboGenVisitor2();
-  let cookie = weiboVisitorCookie(visitor);
+  // 优先复用 30 分钟内有效访客会话；302（过期）/ 418 时强制刷新并退避重试，最多 4 次。
+  let cookie = (await weiboMobileVisitorCache.get(false)) || '';
   let showJson = null;
   let lastKind = null;
   const backoffs = [600, 1500, 3000];
@@ -2556,15 +2574,13 @@ async function parseWeiboById(found, resolvedUrl) {
     }
     lastKind = r.kind;
     if (r.kind === 'visitor') {
-      visitor = await weiboGenVisitor2();
-      cookie = weiboVisitorCookie(visitor);
-      if (!visitor) break;
+      cookie = (await weiboMobileVisitorCache.get(true)) || '';
+      if (!cookie) break;
       continue;
     }
     if (r.kind === 'blocked418') {
       await sleep(backoffs[Math.min(attempt, backoffs.length - 1)]);
-      visitor = await weiboGenVisitor2();
-      cookie = weiboVisitorCookie(visitor);
+      cookie = (await weiboMobileVisitorCache.get(true)) || '';
       continue;
     }
     break;
@@ -2692,7 +2708,8 @@ async function parseWeibo(inputUrl) {
     } catch (e) {
       html = '';
     }
-    if (finalUrl && /douyin\.com|iesdouyin|xiaohongshu\.com|rednote\.com|kuaishou\.com|gifshow\.com|bilibili\.com|b23\.tv/.test(finalUrl)) {
+    const redirectedPlatform = finalUrl ? detectPlatform(finalUrl) : null;
+    if (redirectedPlatform && redirectedPlatform !== 'weibo') {
       return {
         ok: false,
         errorCode: 'bad_link',
@@ -2722,6 +2739,7 @@ async function parseWeibo(inputUrl) {
   return parseWeiboById(found, inputUrl);
 }
 
+<<<<<<< Updated upstream
 // ---------- X（Twitter） ----------
 // X 推文页是服务端直出的数据：推文数据嵌在页面 HTML 的 RSC 数据里（转义后的 JSON），
 // 不用登录也不用 guest token（2026-12-03 沙箱实测：x.com/i/status/<id> 200，含 video_info）。
@@ -2945,9 +2963,1048 @@ async function parseX(inputUrl) {
     return { ok: false, errorCode: 'x_unavailable', error: '这条推文读不到，可能是已删除、设为私密或需要登录。' };
   }
   return finishX(data, statusId, inputUrl);
+=======
+// ---------- 公共 HTML / 元标签提取 ----------
+
+function decodeHtmlEntities(s) {
+  if (typeof s !== 'string') return '';
+  return s
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&#x27;/gi, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&#x2F;/gi, '/')
+    .replace(/&#(\d+);/g, (_, d) => String.fromCharCode(parseInt(d, 10)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCharCode(parseInt(h, 16)));
+}
+
+function extractMetaContent(html, prop) {
+  if (!html) return '';
+  const esc = prop.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m1 = html.match(new RegExp('<meta[^>]+(?:property|name)=["\']' + esc + '["\'][^>]+content=["\']([^"\']*)["\']', 'i'));
+  if (m1) return decodeHtmlEntities(m1[1]);
+  const m2 = html.match(new RegExp('<meta[^>]+content=["\']([^"\']*)["\'][^>]+(?:property|name)=["\']' + esc + '["\']', 'i'));
+  return m2 ? decodeHtmlEntities(m2[1]) : '';
+}
+
+function extractScriptTagJson(html, id) {
+  if (!html) return null;
+  const esc = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = html.match(new RegExp('<script[^>]*id=["\']' + esc + '["\'][^>]*>([\\s\\S]*?)<\\/script>', 'i'));
+  return m ? safeJsonParse(m[1].trim()) : null;
+}
+
+function extractHashtags(text) {
+  const out = [];
+  const re = /#([^\s#@.,!?;:()\[\]{}]+)/g;
+  let m;
+  while ((m = re.exec(String(text || '')))) {
+    if (out.indexOf(m[1]) === -1) out.push(m[1]);
+  }
+  return out;
+}
+
+function heightQualityLabel(h) {
+  const n = Number(h) || 0;
+  if (!n) return null;
+  if (n >= 2160) return '4K';
+  if (n >= 1080) return '1080P';
+  if (n >= 720) return '720P';
+  if (n >= 480) return '480P';
+  return n + 'P';
+}
+
+// ---------- X (Twitter) ----------
+
+function isTwitterUrl(url) {
+  return hostMatches(url, PLATFORM_HOSTS.twitter);
+}
+
+function extractTweetIdFromUrl(url) {
+  const m = String(url || '').match(/\/status(?:es)?\/(\d{6,22})/);
+  return m ? m[1] : null;
+}
+
+function twitterSyndicationToken(tweetId) {
+  return ((Number(tweetId) / 1e15) * Math.PI).toString(36).replace(/(0+|\.)/g, '');
+}
+
+function twitterOrigPhotoUrl(url) {
+  const u = decodeEntities(String(url || ''));
+  if (!u) return '';
+  if (u.indexOf('pbs.twimg.com/media/') === -1) return u;
+  if (/[?&]name=/.test(u)) return u.replace(/([?&]name=)[^&]+/, '$1orig');
+  return u + (u.indexOf('?') === -1 ? '?name=orig' : '&name=orig');
+}
+
+function twitterBestMp4Variant(variants) {
+  if (!Array.isArray(variants)) return null;
+  const mp4s = variants
+    .filter((v) => v && v.content_type === 'video/mp4' && typeof v.url === 'string' && v.url)
+    .sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
+  if (!mp4s.length) return null;
+  const best = mp4s[0];
+  const dim = best.url.match(/\/vid\/(?:avc1\/)?(\d+)x(\d+)\//);
+  const height = dim ? Math.min(parseInt(dim[1], 10), parseInt(dim[2], 10)) : 0;
+  return { url: decodeEntities(best.url), qualityLabel: heightQualityLabel(height) || 'HD', bitrate: best.bitrate || 0 };
+}
+
+function cleanTwitterBody(text, hasMedia) {
+  const s = String(text || '').trim();
+  if (!hasMedia) return s;
+  return s.replace(/(?:\s*https:\/\/t\.co\/[A-Za-z0-9]+)+\s*$/, '').trim();
+}
+
+/** 纯函数：解析 X 官方嵌入接口 cdn.syndication.twimg.com/tweet-result 返回。 */
+function parseTwitterSyndicationData(json, tweetId, sourceUrl) {
+  if (!json || typeof json !== 'object' || json.__typename === 'TweetTombstone') return null;
+  if (!json.text && !Array.isArray(json.mediaDetails) && !Array.isArray(json.photos)) return null;
+  const user = json.user || {};
+  const details = Array.isArray(json.mediaDetails) ? json.mediaDetails : [];
+  const images = [];
+  let video = null;
+  let duration = 0;
+
+  const collectMedia = (list, photoFallback) => {
+    for (let i = 0; i < list.length; i++) {
+      const m = list[i] || {};
+      if (m.type === 'photo' && m.media_url_https) {
+        const orig = twitterOrigPhotoUrl(m.media_url_https);
+        const info = m.original_info || {};
+        images.push({
+          index: images.length,
+          url: orig,
+          width: info.width || null,
+          height: info.height || null,
+          liveVideoUrl: null,
+          quality: 'original',
+          originalUrl: orig,
+        });
+      } else if ((m.type === 'video' || m.type === 'animated_gif') && m.video_info) {
+        const best = twitterBestMp4Variant(m.video_info.variants);
+        const cover = m.media_url_https ? decodeEntities(m.media_url_https) : null;
+        if (best) {
+          if (!video) {
+            video = { url: best.url, coverUrl: cover, qualityLabel: best.qualityLabel };
+            if (m.video_info.duration_millis) duration = Math.round(m.video_info.duration_millis / 1000);
+          } else if (cover) {
+            images.push({
+              index: images.length,
+              url: cover,
+              width: (m.original_info && m.original_info.width) || null,
+              height: (m.original_info && m.original_info.height) || null,
+              liveVideoUrl: best.url,
+              quality: 'original',
+              originalUrl: cover,
+            });
+          }
+        }
+      }
+    }
+    if (!images.length && !video && Array.isArray(photoFallback)) {
+      for (let i = 0; i < photoFallback.length; i++) {
+        const p = photoFallback[i] || {};
+        if (!p.url) continue;
+        const orig = twitterOrigPhotoUrl(p.url);
+        images.push({
+          index: images.length,
+          url: orig,
+          width: p.width || null,
+          height: p.height || null,
+          liveVideoUrl: null,
+          quality: 'original',
+          originalUrl: orig,
+        });
+      }
+    }
+  };
+
+  collectMedia(details, json.photos);
+  if (!images.length && !video && json.quoted_tweet) {
+    collectMedia(
+      Array.isArray(json.quoted_tweet.mediaDetails) ? json.quoted_tweet.mediaDetails : [],
+      json.quoted_tweet.photos
+    );
+  }
+
+  const body = cleanTwitterBody(json.text, images.length > 0 || !!video);
+  const avatar = user.profile_image_url_https
+    ? decodeEntities(user.profile_image_url_https).replace('_normal.', '_400x400.')
+    : '';
+  const entityTags =
+    json.entities && Array.isArray(json.entities.hashtags)
+      ? json.entities.hashtags.map((h) => h.text).filter(Boolean)
+      : [];
+  const tags = entityTags.length ? entityTags : extractHashtags(body);
+
+  return {
+    ok: true,
+    platform: 'twitter',
+    noteType: video && !images.length ? 'video' : 'image',
+    noteId: String(json.id_str || tweetId || ''),
+    sourceUrl: sourceUrl || 'https://x.com/i/status/' + tweetId,
+    title: body.slice(0, 60) || (user.name ? user.name + ' 的推文' : ''),
+    author: {
+      name: user.name || (user.screen_name ? '@' + user.screen_name : ''),
+      avatar,
+      id: String(user.id_str || user.screen_name || ''),
+    },
+    body,
+    tags,
+    coverUrl: (video && video.coverUrl) || (images[0] ? images[0].url : null),
+    images,
+    video,
+    duration,
+    audioUrl: null,
+    audioNote: video ? '音频已在视频里，请直接下载视频。' : null,
+    videoNote: null,
+    imageNote: null,
+  };
+}
+
+/** 纯函数：解析 api.fxtwitter.com/status/<id> 公共兜底接口返回。 */
+function parseFxTwitterData(json, tweetId, sourceUrl) {
+  const tw = json && json.tweet;
+  if (!tw || typeof tw !== 'object') return null;
+  const author = tw.author || {};
+  const media = tw.media || {};
+  const photos = Array.isArray(media.photos) ? media.photos : [];
+  const videos = Array.isArray(media.videos) ? media.videos : [];
+  const images = photos
+    .filter((p) => p && p.url)
+    .map((p, i) => {
+      const orig = twitterOrigPhotoUrl(p.url);
+      return {
+        index: i,
+        url: orig,
+        width: p.width || null,
+        height: p.height || null,
+        liveVideoUrl: null,
+        quality: 'original',
+        originalUrl: orig,
+      };
+    });
+  let video = null;
+  let duration = 0;
+  if (videos.length && videos[0] && videos[0].url) {
+    const v0 = videos[0];
+    video = {
+      url: decodeEntities(v0.url),
+      coverUrl: v0.thumbnail_url ? decodeEntities(v0.thumbnail_url) : null,
+      qualityLabel: heightQualityLabel(Math.min(v0.width || 0, v0.height || 0)) || 'HD',
+    };
+    duration = Math.round(Number(v0.duration) || 0);
+  }
+  const body = String(tw.text || '').trim();
+  return {
+    ok: true,
+    platform: 'twitter',
+    noteType: video && !images.length ? 'video' : 'image',
+    noteId: String(tw.id || tweetId || ''),
+    sourceUrl: sourceUrl || tw.url || 'https://x.com/i/status/' + tweetId,
+    title: body.slice(0, 60) || (author.name ? author.name + ' 的推文' : ''),
+    author: {
+      name: author.name || (author.screen_name ? '@' + author.screen_name : ''),
+      avatar: author.avatar_url ? decodeEntities(author.avatar_url) : '',
+      id: String(author.id || author.screen_name || ''),
+    },
+    body,
+    tags: extractHashtags(body),
+    coverUrl: (video && video.coverUrl) || (images[0] ? images[0].url : null),
+    images,
+    video,
+    duration,
+    audioUrl: null,
+    audioNote: video ? '音频已在视频里，请直接下载视频。' : null,
+    videoNote: null,
+    imageNote: null,
+  };
+}
+
+async function parseTwitter(inputUrl) {
+  let tweetId = extractTweetIdFromUrl(inputUrl);
+  let resolved = inputUrl;
+  if (!tweetId) {
+    // t.co 短链跟随跳转解析推文 ID
+    try {
+      const r = await getText(inputUrl, 'https://x.com/', FETCH_TIMEOUT_MS, { 'User-Agent': DESKTOP_UA });
+      if (r.finalUrl) {
+        resolved = r.finalUrl;
+        tweetId = extractTweetIdFromUrl(r.finalUrl);
+      }
+      if (!tweetId && r.text) {
+        const m = r.text.match(/https?:\/\/(?:x|twitter)\.com\/[^\s"'<>]+\/status(?:es)?\/(\d{6,22})/i);
+        if (m) {
+          resolved = m[0];
+          tweetId = m[1];
+        }
+      }
+    } catch (e) {
+      // 忽略，下面统一报 bad_link
+    }
+  }
+  if (!tweetId) {
+    return {
+      ok: false,
+      errorCode: 'bad_link',
+      error: '没找到 X (Twitter) 推文 ID，请粘贴包含 /status/ 的完整推文链接。',
+    };
+  }
+
+  let syndicationResult = null;
+  try {
+    const token = twitterSyndicationToken(tweetId);
+    const r = await getJson(
+      'https://cdn.syndication.twimg.com/tweet-result?id=' + tweetId + '&lang=zh-cn&token=' + token,
+      { 'User-Agent': DESKTOP_UA, Accept: 'application/json', Referer: 'https://platform.twitter.com/' },
+      FETCH_TIMEOUT_MS
+    );
+    if (r.status === 200 && r.data && typeof r.data === 'object') {
+      syndicationResult = parseTwitterSyndicationData(r.data, tweetId, resolved);
+    }
+  } catch (e) {
+    // 转入公共兜底接口
+  }
+  if (syndicationResult && (syndicationResult.images.length || syndicationResult.video)) {
+    return syndicationResult;
+  }
+
+  try {
+    const r2 = await getJson(
+      'https://api.fxtwitter.com/status/' + tweetId,
+      { 'User-Agent': DESKTOP_UA, Accept: 'application/json' },
+      FETCH_TIMEOUT_MS
+    );
+    if (r2.status === 200 && r2.data && typeof r2.data === 'object') {
+      const fx = parseFxTwitterData(r2.data, tweetId, resolved);
+      if (fx) return fx;
+    }
+  } catch (e) {
+    // 兜底失败时若 syndication 拿到了纯文本也如实返回
+  }
+  if (syndicationResult) return syndicationResult;
+
+  return {
+    ok: false,
+    errorCode: 'note_unavailable',
+    error: '没读到这条 X (Twitter) 推文：可能是私密账号、敏感内容需登录、已删除或网络受限。',
+  };
+}
+
+// ---------- Instagram ----------
+
+function isInstagramUrl(url) {
+  return hostMatches(url, PLATFORM_HOSTS.instagram);
+}
+
+function extractInstagramInfoFromUrl(url) {
+  const m = String(url || '').match(/\/(p|reel|reels|tv)\/([A-Za-z0-9_-]{5,30})/i);
+  if (!m) return null;
+  const rawKind = m[1].toLowerCase();
+  return { kind: rawKind === 'reels' ? 'reel' : rawKind, shortcode: m[2] };
+}
+
+/** 纯函数：解析 Instagram GraphQL / embed gql_data 中的 shortcode_media / xdt_shortcode_media 节点。 */
+function parseInstagramMediaNode(media, shortcode, sourceUrl) {
+  if (!media || typeof media !== 'object') return null;
+  const owner = media.owner || {};
+  const capEdges = media.edge_media_to_caption && media.edge_media_to_caption.edges;
+  const body =
+    (Array.isArray(capEdges) && capEdges[0] && capEdges[0].node && capEdges[0].node.text) ||
+    (media.caption && media.caption.text) ||
+    '';
+
+  const sidecar = media.edge_sidecar_to_children && media.edge_sidecar_to_children.edges;
+  const images = [];
+  let video = null;
+  let duration = Math.round(Number(media.video_duration) || 0);
+
+  if (Array.isArray(sidecar) && sidecar.length) {
+    for (let i = 0; i < sidecar.length; i++) {
+      const node = sidecar[i] && sidecar[i].node;
+      if (!node) continue;
+      const disp = node.display_url ? decodeEntities(node.display_url) : '';
+      const vUrl = node.is_video && node.video_url ? decodeEntities(node.video_url) : null;
+      if (!disp && !vUrl) continue;
+      const dim = node.dimensions || {};
+      images.push({
+        index: images.length,
+        url: disp || vUrl,
+        width: dim.width || null,
+        height: dim.height || null,
+        liveVideoUrl: vUrl,
+        quality: 'original',
+        originalUrl: disp || null,
+      });
+    }
+  } else if (media.is_video && media.video_url) {
+    const dim = media.dimensions || {};
+    video = {
+      url: decodeEntities(media.video_url),
+      coverUrl: media.display_url ? decodeEntities(media.display_url) : null,
+      qualityLabel: heightQualityLabel(Math.min(dim.width || 0, dim.height || 0)) || 'HD',
+    };
+  } else if (media.display_url) {
+    const u = decodeEntities(media.display_url);
+    const dim = media.dimensions || {};
+    images.push({
+      index: 0,
+      url: u,
+      width: dim.width || null,
+      height: dim.height || null,
+      liveVideoUrl: null,
+      quality: 'original',
+      originalUrl: u,
+    });
+  }
+
+  if (!images.length && !video) return null;
+  return {
+    ok: true,
+    platform: 'instagram',
+    noteType: video && !images.length ? 'video' : 'image',
+    noteId: String(media.shortcode || shortcode || ''),
+    sourceUrl: sourceUrl || 'https://www.instagram.com/p/' + shortcode + '/',
+    title: body.slice(0, 60) || (owner.username ? '@' + owner.username + ' 的 Instagram' : ''),
+    author: {
+      name: owner.full_name || owner.username || '',
+      avatar: owner.profile_pic_url ? decodeEntities(owner.profile_pic_url) : '',
+      id: String(owner.id || owner.username || ''),
+    },
+    body,
+    tags: extractHashtags(body),
+    coverUrl: (video && video.coverUrl) || (images[0] ? images[0].url : null),
+    images,
+    video,
+    duration,
+    audioUrl: null,
+    audioNote: video ? '音频已在视频里，请直接下载视频。' : null,
+    videoNote: null,
+    imageNote: null,
+  };
+}
+
+/** 纯函数：解析 Instagram 官方公开嵌入页 /embed/captioned/ HTML。 */
+function parseInstagramEmbedHtml(html, shortcode, sourceUrl) {
+  if (!html) return null;
+  const candidates = [html, unescapeEmbeddedText(html)];
+  for (let i = 0; i < candidates.length; i++) {
+    const text = candidates[i];
+    const gql = extractBalancedJson(text, '"gql_data"');
+    const media = (gql && gql.shortcode_media) || extractBalancedJson(text, '"shortcode_media"');
+    if (media) {
+      const parsed = parseInstagramMediaNode(media, shortcode, sourceUrl);
+      if (parsed) return parsed;
+    }
+  }
+  const imgM = html.match(/class="[^"]*EmbeddedMediaImage[^"]*"[^>]*src="([^"]+)"/i) ||
+    html.match(/src="([^"]+)"[^>]*class="[^"]*EmbeddedMediaImage[^"]*"/i);
+  const vidM = html.match(/<video[^>]*src="([^"]+)"/i);
+  const userM = html.match(/class="[^"]*UsernameText[^"]*"[^>]*>([^<]+)</i);
+  const capM = html.match(/class="[^"]*Caption[^"]*"[^>]*>([\s\S]*?)<\/div>/i);
+  const imgUrl = imgM ? decodeHtmlEntities(imgM[1]) : '';
+  const vidUrl = vidM ? decodeHtmlEntities(vidM[1]) : '';
+  if (!imgUrl && !vidUrl) return null;
+  const body = capM ? stripWeiboHtml(capM[1]) : '';
+  const authorName = userM ? decodeHtmlEntities(userM[1]).trim() : '';
+  return {
+    ok: true,
+    platform: 'instagram',
+    noteType: vidUrl ? 'video' : 'image',
+    noteId: String(shortcode || ''),
+    sourceUrl: sourceUrl || 'https://www.instagram.com/p/' + shortcode + '/',
+    title: body.slice(0, 60) || (authorName ? '@' + authorName + ' 的 Instagram' : ''),
+    author: { name: authorName, avatar: '', id: authorName },
+    body,
+    tags: extractHashtags(body),
+    coverUrl: imgUrl || null,
+    images: vidUrl
+      ? []
+      : [{ index: 0, url: imgUrl, width: null, height: null, liveVideoUrl: null, quality: 'original', originalUrl: imgUrl }],
+    video: vidUrl ? { url: vidUrl, coverUrl: imgUrl || null, qualityLabel: 'HD' } : null,
+    duration: 0,
+    audioUrl: null,
+    audioNote: vidUrl ? '音频已在视频里，请直接下载视频。' : null,
+    videoNote: null,
+    imageNote: null,
+  };
+}
+
+/** 纯函数：OpenGraph 兜底提取公开 Instagram 页面。 */
+function parseInstagramOgHtml(html, shortcode, sourceUrl) {
+  if (!html) return null;
+  const ogVideo = extractMetaContent(html, 'og:video') || extractMetaContent(html, 'og:video:secure_url');
+  const ogImage = extractMetaContent(html, 'og:image');
+  if (!ogVideo && !ogImage) return null;
+  const ogTitle = extractMetaContent(html, 'og:title');
+  const ogDesc = extractMetaContent(html, 'og:description');
+  const body = ogDesc || ogTitle || '';
+  return {
+    ok: true,
+    platform: 'instagram',
+    noteType: ogVideo ? 'video' : 'image',
+    noteId: String(shortcode || ''),
+    sourceUrl: sourceUrl || 'https://www.instagram.com/p/' + shortcode + '/',
+    title: (ogTitle || body).slice(0, 60),
+    author: { name: '', avatar: '', id: '' },
+    body,
+    tags: extractHashtags(body),
+    coverUrl: ogImage || null,
+    images: ogVideo
+      ? []
+      : [{ index: 0, url: ogImage, width: null, height: null, liveVideoUrl: null, quality: 'original', originalUrl: ogImage }],
+    video: ogVideo ? { url: ogVideo, coverUrl: ogImage || null, qualityLabel: 'HD' } : null,
+    duration: 0,
+    audioUrl: null,
+    audioNote: ogVideo ? '音频已在视频里，请直接下载视频。' : null,
+    videoNote: null,
+    imageNote: null,
+  };
+}
+
+async function parseInstagram(inputUrl) {
+  const info = extractInstagramInfoFromUrl(inputUrl);
+  if (!info) {
+    return {
+      ok: false,
+      errorCode: 'bad_link',
+      error: '暂只支持 Instagram 公开帖子与 Reels 链接（含 /p/、/reel/ 或 /tv/），暂不支持私密账号与快拍。',
+    };
+  }
+  const canonical = 'https://www.instagram.com/' + info.kind + '/' + info.shortcode + '/';
+
+  // 1) 官方公开嵌入页（免登录即可展示公开帖与轮播）
+  try {
+    const r = await getText(
+      canonical + 'embed/captioned/',
+      'https://www.instagram.com/',
+      FETCH_TIMEOUT_MS,
+      { 'User-Agent': DESKTOP_UA, Accept: 'text/html,*/*;q=0.8', 'Accept-Language': 'en-US,en;q=0.9' }
+    );
+    if (r.status === 200 && r.text) {
+      const hit = parseInstagramEmbedHtml(r.text, info.shortcode, canonical);
+      if (hit) return hit;
+    }
+  } catch (e) {
+    // 进入下一路
+  }
+
+  // 2) Instagram 公开 Web GraphQL 帖子查询
+  try {
+    const form =
+      'variables=' +
+      encodeURIComponent(JSON.stringify({ shortcode: info.shortcode })) +
+      '&doc_id=8845758582119845';
+    const r2 = await postFormText(
+      'https://www.instagram.com/graphql/query',
+      form,
+      {
+        'User-Agent': DESKTOP_UA,
+        'X-IG-App-ID': '936619743392459',
+        'X-FB-LSD': 'AVqbxe3J_YA',
+        Referer: canonical,
+      },
+      FETCH_TIMEOUT_MS
+    );
+    if (r2.status === 200 && r2.text) {
+      const json = safeJsonParse(r2.text);
+      const media = json && json.data && (json.data.xdt_shortcode_media || json.data.shortcode_media);
+      const hit = parseInstagramMediaNode(media, info.shortcode, canonical);
+      if (hit) return hit;
+    }
+  } catch (e) {
+    // 进入 OpenGraph 兜底
+  }
+
+  // 3) 规范页 OpenGraph 兜底，识别登录墙并如实反馈
+  let sawLoginWall = false;
+  try {
+    const r3 = await getText(canonical, 'https://www.instagram.com/', FETCH_TIMEOUT_MS, {
+      'User-Agent': DESKTOP_UA,
+      Accept: 'text/html,*/*;q=0.8',
+    });
+    if (r3.finalUrl && /\/accounts\/login/i.test(r3.finalUrl)) sawLoginWall = true;
+    if (r3.status === 200 && r3.text) {
+      const hit = parseInstagramOgHtml(r3.text, info.shortcode, canonical);
+      if (hit) return hit;
+      if (/\/accounts\/login|LoginForm/i.test(r3.text)) sawLoginWall = true;
+    }
+  } catch (e) {
+    // 忽略
+  }
+
+  if (sawLoginWall) {
+    return {
+      ok: false,
+      errorCode: 'ig_login_required',
+      error: 'Instagram 要求登录才能查看该帖子（可能为私密/年龄限制内容或机房 IP 被限），请确认帖子公开后重试。',
+    };
+  }
+  return {
+    ok: false,
+    errorCode: 'note_unavailable',
+    error: '没读到这条 Instagram 帖子，可能是私密内容、已删除或被拦截，请稍后再试。',
+  };
+}
+
+// ---------- Reddit ----------
+
+function isRedditUrl(url) {
+  return hostMatches(url, PLATFORM_HOSTS.reddit);
+}
+
+function extractRedditInfoFromUrl(url) {
+  const u = String(url || '');
+  let m = u.match(/\/comments\/([a-z0-9]{4,12})/i);
+  if (m) return { kind: 'id', id: m[1] };
+  m = u.match(/^https?:\/\/redd\.it\/([a-z0-9]{4,12})(?:[/?#]|$)/i);
+  if (m) return { kind: 'id', id: m[1] };
+  m = u.match(/\/r\/[^/]+\/s\/([A-Za-z0-9]+)/i);
+  if (m) return { kind: 'share', id: m[1] };
+  return null;
+}
+
+function redditAudioCandidatesFromVideo(videoUrl) {
+  const base = String(videoUrl || '').split('?')[0].replace(/\/[^/]+$/, '');
+  if (!base || base.indexOf('v.redd.it/') === -1) return [];
+  return [
+    base + '/CMAF_AUDIO_128.mp4',
+    base + '/DASH_AUDIO_128.mp4',
+    base + '/DASH_audio.mp4',
+  ];
+}
+
+/** 纯函数：解析 Reddit 官方公开 JSON (/comments/<id>.json?raw_json=1)。 */
+function parseRedditListingData(listing, postId, sourceUrl) {
+  const first = Array.isArray(listing) ? listing[0] : listing;
+  const child = first && first.data && Array.isArray(first.data.children) ? first.data.children[0] : null;
+  const outer = child && child.data;
+  if (!outer || typeof outer !== 'object') return null;
+
+  const extractMediaFromPost = (p) => {
+    const imgs = [];
+    let vid = null;
+    let dur = 0;
+    let audioCandidates = [];
+
+    // 1) 多图相册
+    if (p.is_gallery && p.media_metadata && typeof p.media_metadata === 'object') {
+      const items = (p.gallery_data && Array.isArray(p.gallery_data.items))
+        ? p.gallery_data.items
+        : Object.keys(p.media_metadata).map((k) => ({ media_id: k }));
+      for (let i = 0; i < items.length; i++) {
+        const meta = p.media_metadata[items[i].media_id];
+        if (!meta || !meta.s) continue;
+        const raw = meta.s.u || meta.s.gif || '';
+        if (!raw) continue;
+        const u = decodeHtmlEntities(raw);
+        imgs.push({
+          index: imgs.length,
+          url: u,
+          width: meta.s.x || null,
+          height: meta.s.y || null,
+          liveVideoUrl: null,
+          quality: 'original',
+          originalUrl: u,
+        });
+      }
+    }
+
+    // 2) Reddit 原生视频 (v.redd.it)
+    const rvid =
+      (p.secure_media && p.secure_media.reddit_video) ||
+      (p.media && p.media.reddit_video) ||
+      (p.preview && p.preview.reddit_video_preview) ||
+      null;
+    if (rvid && rvid.fallback_url) {
+      const vUrl = decodeHtmlEntities(rvid.fallback_url);
+      const prevImg =
+        p.preview &&
+        Array.isArray(p.preview.images) &&
+        p.preview.images[0] &&
+        p.preview.images[0].source &&
+        p.preview.images[0].source.url;
+      vid = {
+        url: vUrl,
+        coverUrl: prevImg ? decodeHtmlEntities(prevImg) : null,
+        qualityLabel: heightQualityLabel(rvid.height) || 'HD',
+      };
+      dur = Math.round(Number(rvid.duration) || 0);
+      if (rvid.has_audio !== false && !rvid.is_gif) {
+        audioCandidates = redditAudioCandidatesFromVideo(vUrl);
+      }
+    }
+
+    // 3) 单张图片
+    if (!imgs.length && !vid) {
+      const direct = decodeHtmlEntities(p.url_overridden_by_dest || p.url || '');
+      const prevSrc =
+        p.preview &&
+        Array.isArray(p.preview.images) &&
+        p.preview.images[0] &&
+        p.preview.images[0].source;
+      if (p.post_hint === 'image' || /\.(?:jpe?g|png|webp|gif)(?:[?#]|$)/i.test(direct)) {
+        imgs.push({
+          index: 0,
+          url: direct,
+          width: (prevSrc && prevSrc.width) || null,
+          height: (prevSrc && prevSrc.height) || null,
+          liveVideoUrl: null,
+          quality: 'original',
+          originalUrl: direct,
+        });
+      } else if (prevSrc && prevSrc.url) {
+        const u = decodeHtmlEntities(prevSrc.url);
+        imgs.push({
+          index: 0,
+          url: u,
+          width: prevSrc.width || null,
+          height: prevSrc.height || null,
+          liveVideoUrl: null,
+          quality: 'original',
+          originalUrl: u,
+        });
+      }
+    }
+
+    return { images: imgs, video: vid, duration: dur, audioCandidates };
+  };
+
+  let media = extractMediaFromPost(outer);
+  if (!media.images.length && !media.video && Array.isArray(outer.crosspost_parent_list) && outer.crosspost_parent_list[0]) {
+    media = extractMediaFromPost(outer.crosspost_parent_list[0]);
+  }
+
+  const tags = [];
+  if (outer.subreddit) tags.push(outer.subreddit);
+  if (outer.link_flair_text) tags.push(String(outer.link_flair_text).trim());
+
+  const canonical = outer.permalink ? 'https://www.reddit.com' + outer.permalink : sourceUrl || '';
+  return {
+    ok: true,
+    platform: 'reddit',
+    noteType: media.video && !media.images.length ? 'video' : 'image',
+    noteId: String(outer.id || postId || ''),
+    sourceUrl: canonical,
+    title: decodeHtmlEntities(outer.title || '').slice(0, 120),
+    author: {
+      name: outer.author ? 'u/' + outer.author : '',
+      avatar: '',
+      id: String(outer.author || ''),
+    },
+    body: decodeHtmlEntities(outer.selftext || '').trim(),
+    tags,
+    coverUrl: (media.video && media.video.coverUrl) || (media.images[0] ? media.images[0].url : null),
+    images: media.images,
+    video: media.video,
+    duration: media.duration,
+    audioUrl: null,
+    audioNote: media.video ? '该视频无独立音轨或音频在视频内。' : null,
+    videoNote: null,
+    imageNote: null,
+    _audioCandidates: media.audioCandidates,
+  };
+}
+
+async function probeRedditAudio(candidates) {
+  if (!Array.isArray(candidates) || !candidates.length) return null;
+  const results = await Promise.all(
+    candidates.map(async (url) => {
+      try {
+        const r = await getBuffer(
+          url,
+          { 'User-Agent': DESKTOP_UA, Referer: 'https://www.reddit.com/', Range: 'bytes=0-15' },
+          4000
+        );
+        return r && (r.status === 200 || r.status === 206) ? url : null;
+      } catch (e) {
+        return null;
+      }
+    })
+  );
+  return results.find(Boolean) || null;
+}
+
+async function parseReddit(inputUrl) {
+  let info = extractRedditInfoFromUrl(inputUrl);
+  let resolved = inputUrl;
+  if (info && info.kind === 'share') {
+    try {
+      const r = await getText(inputUrl, 'https://www.reddit.com/', FETCH_TIMEOUT_MS, { 'User-Agent': DESKTOP_UA });
+      if (r.finalUrl) {
+        resolved = r.finalUrl;
+        const f2 = extractRedditInfoFromUrl(r.finalUrl);
+        if (f2 && f2.kind === 'id') info = f2;
+      }
+      if (info.kind !== 'id' && r.text) {
+        const m = r.text.match(/\/comments\/([a-z0-9]{4,12})/i);
+        if (m) info = { kind: 'id', id: m[1] };
+      }
+    } catch (e) {
+      // 忽略
+    }
+  }
+  if (!info || info.kind !== 'id') {
+    return {
+      ok: false,
+      errorCode: 'bad_link',
+      error: '没找到 Reddit 帖子 ID，请粘贴包含 /comments/ 或 redd.it/ 的完整帖子链接。',
+    };
+  }
+
+  const endpoints = [
+    'https://www.reddit.com/comments/' + info.id + '.json?raw_json=1',
+    'https://old.reddit.com/comments/' + info.id + '.json?raw_json=1',
+  ];
+  let lastStatus = 0;
+  let parsed = null;
+  for (let i = 0; i < endpoints.length; i++) {
+    try {
+      const r = await getJson(
+        endpoints[i],
+        { 'User-Agent': DESKTOP_UA, Accept: 'application/json' },
+        FETCH_TIMEOUT_MS
+      );
+      lastStatus = r.status;
+      if (r.status === 200 && r.data && typeof r.data === 'object') {
+        parsed = parseRedditListingData(r.data, info.id, resolved);
+        if (parsed) break;
+      }
+    } catch (e) {
+      // 尝试下一个端点
+    }
+  }
+
+  if (!parsed) {
+    if (lastStatus === 403 || lastStatus === 429) {
+      return {
+        ok: false,
+        errorCode: 'reddit_blocked',
+        error: 'Reddit 拦截了本次请求（HTTP ' + lastStatus + '），机房 IP 偶尔会被限流，请稍后重试。',
+      };
+    }
+    return {
+      ok: false,
+      errorCode: 'note_unavailable',
+      error: '没读到这条 Reddit 帖子，可能已删除、所在社区为私密社区或网络受限。',
+    };
+  }
+
+  const audioCandidates = parsed._audioCandidates || [];
+  delete parsed._audioCandidates;
+  if (parsed.video && audioCandidates.length) {
+    const audioUrl = await probeRedditAudio(audioCandidates);
+    if (audioUrl) {
+      parsed.audioUrl = audioUrl;
+      parsed.audioNote = null;
+      parsed.videoNote = 'Reddit 视频音画分离，已提供独立视频与音频下载（暂不支持自动合并）。';
+    }
+  }
+  return parsed;
+}
+
+// ---------- TikTok ----------
+
+function isTikTokUrl(url) {
+  return hostMatches(url, PLATFORM_HOSTS.tiktok);
+}
+
+function extractTikTokIdFromUrl(url) {
+  const m = String(url || '').match(/\/(?:video|photo)\/(\d{8,24})/);
+  return m ? m[1] : null;
+}
+
+function extractTikTokIdFromHtml(html) {
+  if (!html) return null;
+  let m = html.match(/\/(?:video|photo)\/(\d{8,24})/);
+  if (m) return m[1];
+  m = html.match(/"aweme_id"\s*:\s*"(\d{8,24})"/);
+  if (m) return m[1];
+  return null;
+}
+
+/** 纯函数：归一化 TikTok itemStruct（支持视频与图集轮播）。 */
+function parseTikTokItemStruct(item, itemId, sourceUrl) {
+  if (!item || typeof item !== 'object') return null;
+  const author = item.author || {};
+  const videoObj = item.video || {};
+  const music = item.music || {};
+  const imagePost = item.imagePost || null;
+
+  const images = [];
+  if (imagePost && Array.isArray(imagePost.images)) {
+    for (let i = 0; i < imagePost.images.length; i++) {
+      const im = imagePost.images[i] || {};
+      const list = (im.imageURL && Array.isArray(im.imageURL.urlList)) ? im.imageURL.urlList : [];
+      if (!list.length) continue;
+      const u = decodeEntities(list[0]);
+      images.push({
+        index: images.length,
+        url: u,
+        width: im.imageWidth || null,
+        height: im.imageHeight || null,
+        liveVideoUrl: null,
+        quality: 'original',
+        originalUrl: u,
+      });
+    }
+  }
+
+  const rawVideoUrl = videoObj.playAddr || videoObj.downloadAddr || '';
+  const coverUrl = videoObj.originCover || videoObj.cover || (images[0] ? images[0].url : null);
+  const video = !images.length && rawVideoUrl
+    ? {
+        url: decodeEntities(rawVideoUrl),
+        coverUrl: coverUrl ? decodeEntities(coverUrl) : null,
+        qualityLabel: heightQualityLabel(videoObj.height) || 'HD',
+      }
+    : null;
+
+  if (!images.length && !video) return null;
+
+  const body = String(item.desc || '').trim();
+  const challenges = Array.isArray(item.challenges)
+    ? item.challenges.map((c) => c && c.title).filter(Boolean)
+    : [];
+  const tags = challenges.length ? challenges : extractHashtags(body);
+  const audioUrl = music.playUrl ? decodeEntities(music.playUrl) : null;
+
+  return {
+    ok: true,
+    platform: 'tiktok',
+    noteType: video ? 'video' : 'image',
+    noteId: String(item.id || itemId || ''),
+    sourceUrl: sourceUrl || '',
+    title: body.slice(0, 60) || (author.nickname ? author.nickname + ' 的 TikTok' : ''),
+    author: {
+      name: author.nickname || author.uniqueId || '',
+      avatar: decodeEntities(author.avatarLarger || author.avatarMedium || author.avatarThumb || ''),
+      id: String(author.id || author.uniqueId || ''),
+    },
+    body,
+    tags,
+    coverUrl: coverUrl ? decodeEntities(coverUrl) : null,
+    images,
+    video,
+    duration: Math.round(Number(videoObj.duration) || 0),
+    audioUrl,
+    audioNote: audioUrl ? null : (video ? '音乐在视频文件里。' : null),
+    videoNote: null,
+    imageNote: null,
+  };
+}
+
+/** 纯函数：从 TikTok 页面 HTML（__UNIVERSAL_DATA_FOR_REHYDRATION__ / SIGI_STATE）提取作品。 */
+function parseTikTokHtml(html, itemId, sourceUrl) {
+  if (!html) return null;
+  const uni = extractScriptTagJson(html, '__UNIVERSAL_DATA_FOR_REHYDRATION__');
+  if (uni && uni.__DEFAULT_SCOPE__) {
+    const scope = uni.__DEFAULT_SCOPE__;
+    const detail = scope['webapp.video-detail'] || scope['webapp.reflow.video.detail'];
+    const struct = detail && detail.itemInfo && detail.itemInfo.itemStruct;
+    if (struct) {
+      const hit = parseTikTokItemStruct(struct, itemId, sourceUrl);
+      if (hit) return hit;
+    }
+  }
+  const sigi = extractScriptTagJson(html, 'SIGI_STATE');
+  if (sigi && sigi.ItemModule && typeof sigi.ItemModule === 'object') {
+    const struct = (itemId && sigi.ItemModule[itemId]) || Object.values(sigi.ItemModule)[0];
+    if (struct) {
+      const hit = parseTikTokItemStruct(struct, itemId, sourceUrl);
+      if (hit) return hit;
+    }
+  }
+  return null;
+}
+
+async function parseTikTok(inputUrl) {
+  let html = '';
+  let finalUrl = inputUrl;
+  let firstStatus = 0;
+  try {
+    const r = await getText(inputUrl, 'https://www.tiktok.com/', FETCH_TIMEOUT_MS, {
+      'User-Agent': DESKTOP_UA,
+      Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      'Accept-Language': 'en-US,en;q=0.9',
+    });
+    firstStatus = r.status;
+    if (r.finalUrl) finalUrl = r.finalUrl;
+    if (r.status === 200) html = r.text;
+  } catch (e) {
+    html = '';
+  }
+
+  const itemId = extractTikTokIdFromUrl(finalUrl) || extractTikTokIdFromUrl(inputUrl) || extractTikTokIdFromHtml(html);
+  if (html) {
+    const hit = parseTikTokHtml(html, itemId, finalUrl);
+    if (hit) return hit;
+  }
+
+  if (itemId) {
+    const canonical = 'https://www.tiktok.com/@_/video/' + itemId;
+    if (canonical !== finalUrl) {
+      try {
+        const r2 = await getText(canonical, 'https://www.tiktok.com/', FETCH_TIMEOUT_MS, {
+          'User-Agent': DESKTOP_UA,
+          Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+          'Accept-Language': 'en-US,en;q=0.9',
+        });
+        if (r2.status === 200 && r2.text) {
+          const hit = parseTikTokHtml(r2.text, itemId, r2.finalUrl || canonical);
+          if (hit) return hit;
+        }
+      } catch (e) {
+        // 继续兜底
+      }
+    }
+  }
+
+  if (!itemId) {
+    return {
+      ok: false,
+      errorCode: 'bad_link',
+      error: '没找到 TikTok 作品 ID，请粘贴 TikTok App 里复制的完整分享链接。',
+    };
+  }
+  if (firstStatus === 403 || firstStatus === 429) {
+    return {
+      ok: false,
+      errorCode: 'tiktok_blocked',
+      error: 'TikTok 拦截了本次请求（HTTP ' + firstStatus + '），请换个网络或稍后再试。',
+    };
+  }
+  return {
+    ok: false,
+    errorCode: 'note_unavailable',
+    error: '没读到这条 TikTok 作品，可能是私密内容、地区限制、已删除或触发人机验证。',
+  };
+}
+
+// ---------- 微信视频号（显式诚实说明不支持） ----------
+
+function isWeixinChannelsUrl(url) {
+  return hostMatches(url, PLATFORM_HOSTS.channels);
+>>>>>>> Stashed changes
 }
 
 // ---------- 入口 ----------
+
+function detectPlatform(url) {
+  const u = String(url || '');
+  if (isWeixinChannelsUrl(u)) return 'channels';
+  if (isWeiboUrl(u)) return 'weibo';
+  if (isKuaishouUrl(u)) return 'kuaishou';
+  if (hostMatches(u, PLATFORM_HOSTS.bilibili)) return 'bilibili';
+  if (hostMatches(u, PLATFORM_HOSTS.douyin)) return 'douyin';
+  if (hostMatches(u, PLATFORM_HOSTS.xiaohongshu)) return 'xiaohongshu';
+  if (isTwitterUrl(u)) return 'twitter';
+  if (isInstagramUrl(u)) return 'instagram';
+  if (isRedditUrl(u)) return 'reddit';
+  if (isTikTokUrl(u)) return 'tiktok';
+  return null;
+}
 
 /** 入口解析：先认平台，再按平台解析。失败如实返回原因。 */
 async function parseNote(input) {
@@ -2956,6 +4013,7 @@ async function parseNote(input) {
     return { ok: false, errorCode: 'bad_input', error: '请先粘贴链接。' };
   }
   const urls = extractUrls(text);
+<<<<<<< Updated upstream
   const url = urls[0] || text;
   const isKuaishou = isKuaishouUrl(url);
   const isDouyin = /douyin\.com|iesdouyin|v\.douyin\.com/.test(url);
@@ -2964,18 +4022,42 @@ async function parseNote(input) {
   const isWeibo = isWeiboUrl(url);
   const isX = /x\.com|twitter\.com/.test(url);
   if (!isDouyin && !isXhs && !isKuaishou && !isBilibili && !isWeibo && !isX) {
+=======
+  const url = urls.find((u) => detectPlatform(u)) || urls[0] || text;
+  const target = detectPlatform(url);
+  if (!target) {
+>>>>>>> Stashed changes
     return {
       ok: false,
       errorCode: 'bad_link',
       error: '没认出这个链接，请粘贴 App 里复制的完整分享链接。',
     };
   }
+  if (target === 'channels') {
+    return {
+      ok: false,
+      errorCode: 'channels_unsupported',
+      error: '微信视频号不支持网页/小程序链接解析：视频号无公开外部链接且视频流为客户端加密，需要桌面端本地代理抓包解密，当前工具无法实现。',
+    };
+  }
   try {
+<<<<<<< Updated upstream
     if (isX) return await parseX(url);
     if (isWeibo) return await parseWeibo(url);
     if (isKuaishou) return await parseKuaishou(url);
     if (isBilibili) return await parseBilibili(url);
     return isDouyin ? await parseDouyin(url) : await parseXiaohongshu(url);
+=======
+    if (target === 'weibo') return await parseWeibo(url);
+    if (target === 'kuaishou') return await parseKuaishou(url);
+    if (target === 'bilibili') return await parseBilibili(url);
+    if (target === 'douyin') return await parseDouyin(url);
+    if (target === 'xiaohongshu') return await parseXiaohongshu(url);
+    if (target === 'twitter') return await parseTwitter(url);
+    if (target === 'instagram') return await parseInstagram(url);
+    if (target === 'reddit') return await parseReddit(url);
+    return await parseTikTok(url);
+>>>>>>> Stashed changes
   } catch (e) {
     return {
       ok: false,
@@ -2987,16 +4069,44 @@ async function parseNote(input) {
 
   return {
     parseNote,
+    detectPlatform,
+    clearWeiboVisitorCache,
     parseXiaohongshu,
     parseDouyin,
     parseKuaishou,
     parseBilibili,
     parseWeibo,
+<<<<<<< Updated upstream
     parseX,
     extractXStatusId,
     parseXTweetData,
     finishX,
     pickXBestMp4,
+=======
+    parseTwitter,
+    parseInstagram,
+    parseReddit,
+    parseTikTok,
+    isTwitterUrl,
+    isInstagramUrl,
+    isRedditUrl,
+    isTikTokUrl,
+    isWeixinChannelsUrl,
+    extractTweetIdFromUrl,
+    twitterSyndicationToken,
+    twitterOrigPhotoUrl,
+    parseTwitterSyndicationData,
+    parseFxTwitterData,
+    extractInstagramInfoFromUrl,
+    parseInstagramMediaNode,
+    parseInstagramEmbedHtml,
+    parseInstagramOgHtml,
+    extractRedditInfoFromUrl,
+    parseRedditListingData,
+    extractTikTokIdFromUrl,
+    parseTikTokItemStruct,
+    parseTikTokHtml,
+>>>>>>> Stashed changes
     weiboBidToMid,
     isWeiboUrl,
     extractWeiboIdFromUrl,

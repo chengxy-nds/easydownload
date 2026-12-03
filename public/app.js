@@ -1,41 +1,44 @@
 'use strict';
-/* Super 下载前端：解析 → 展示 → 直接下载（真正的下载链接，不用分享面板）。 */
+/* Super 下载前端：解析 → 轻质感分块展示 → 直接下载 / 浏览器本地拼装 ZIP。 */
 
 const $ = (id) => document.getElementById(id);
 const inputEl = $('input'), parseBtn = $('parseBtn'), pasteBtn = $('pasteBtn'), clearBtn = $('clearBtn');
-const parseMsg = $('parseMsg');
 const toastEl = $('toast'), toastText = $('toastText'), toastBar = $('toastBar'), toastFill = $('toastFill');
+const lightboxEl = $('lightbox'), lightboxImg = $('lightboxImg'), lightboxCaption = $('lightboxCaption');
 
-let current = null; // 当前解析结果
+let current = null;
 let toastTimer = null;
+let historyFilter = 'all';
 
-/* ---------- 三页路由（#/ 首页、#/result 结果页、#/history 历史页） ---------- */
+/* ---------- 三页路由 ---------- */
 const views = { home: $('view-home'), result: $('view-result'), history: $('view-history') };
 const tabs = { home: $('tab-home'), history: $('tab-history') };
+
 function currentRoute() {
   const h = location.hash || '#/';
   if (h === '#/history' || h.indexOf('#/history') === 0) return 'history';
   if (h === '#/result' || h.indexOf('#/result') === 0) return 'result';
   return 'home';
 }
+
 function showView(name) {
   Object.keys(views).forEach((k) => { views[k].hidden = k !== name; });
   tabs.home.classList.toggle('active', name === 'home' || name === 'result');
   tabs.history.classList.toggle('active', name === 'history');
   window.scrollTo({ top: 0 });
 }
+
 function go(name) {
   const hash = name === 'home' ? '#/' : '#/' + name;
   if (location.hash !== hash) location.hash = hash;
-  showView(name); // hash 没变时 hashchange 不触发，也要切过去
+  showView(name);
 }
 
-/* 当前结果放 sessionStorage：刷新结果页不丢结果。B 站直链带签名、有效期短，
- * 恢复时重新解析拿新直链，其他平台直接用缓存结果。 */
 const CURRENT_KEY = 'super-download-current-result';
 function saveCurrent(data) {
   try { sessionStorage.setItem(CURRENT_KEY, JSON.stringify(Object.assign({}, data, { savedAt: Date.now() }))); } catch {}
 }
+
 function restoreResult() {
   let raw = null;
   try { raw = sessionStorage.getItem(CURRENT_KEY); } catch {}
@@ -45,29 +48,80 @@ function restoreResult() {
   if (!data || !data.noteId) return false;
   if (data.platform === 'bilibili' && data.sourceUrl) {
     inputEl.value = data.sourceUrl;
-    doParse(); // 成功后 doParse 自己切到结果页
+    doParse();
     return 'reparsing';
   }
   render(data);
   return true;
 }
+
 function route() {
   const name = currentRoute();
   if (name === 'result' && !current) {
     const restored = restoreResult();
-    if (restored === 'reparsing') return; // 重新解析中，等它成功后切页
+    if (restored === 'reparsing') return;
     if (!restored) { go('home'); return; }
   }
   if (name === 'history') renderHistory();
+  if (name === 'home') renderHomeWidgets();
   showView(name);
 }
 window.addEventListener('hashchange', route);
+
+/* ---------- 通用工具 ---------- */
+const PLATFORM_META = {
+  xiaohongshu: { name: '小红书', mono: '红', dot: 'pdot-xhs' },
+  douyin: { name: '抖音', mono: '抖', dot: 'pdot-dy' },
+  kuaishou: { name: '快手', mono: '快', dot: 'pdot-ks' },
+  bilibili: { name: '哔哩哔哩', mono: 'B', dot: 'pdot-bili' },
+  weibo: { name: '微博', mono: '微', dot: 'pdot-wb' },
+  twitter: { name: 'X', mono: 'X', dot: 'pdot-x' },
+  instagram: { name: 'Instagram', mono: 'IG', dot: 'pdot-ig' },
+  reddit: { name: 'Reddit', mono: 'R', dot: 'pdot-rd' },
+  tiktok: { name: 'TikTok', mono: 'TT', dot: 'pdot-tt' },
+};
+
+function platformMeta(p) {
+  return PLATFORM_META[p] || PLATFORM_META.xiaohongshu;
+}
 
 function fmtSize(n) {
   if (!n && n !== 0) return '';
   if (n < 1024) return n + ' B';
   if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
   return (n / 1024 / 1024).toFixed(1) + ' MB';
+}
+
+function fmtRelativeTime(ts) {
+  const diff = Math.max(0, Date.now() - (Number(ts) || 0));
+  const min = Math.floor(diff / 60000);
+  if (min < 1) return '刚刚';
+  if (min < 60) return `${min} 分钟前`;
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return `${hr} 小时前`;
+  const day = Math.floor(hr / 24);
+  if (day < 7) return `${day} 天前`;
+  const d = new Date(ts);
+  return `${d.getMonth() + 1}/${d.getDate()}`;
+}
+
+function fmtDuration(sec) {
+  const s = Number(sec) || 0;
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  const mm = String(m).padStart(2, '0');
+  const ss = String(r).padStart(2, '0');
+  return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+}
+
+function extOf(url, fallback) {
+  const m = String(url || '').match(/\.([a-z0-9]{2,5})(?:[?#]|$)/i);
+  return m ? '.' + m[1].toLowerCase() : fallback;
+}
+
+function imageFilename(img) {
+  return `super-${String(img.index + 1).padStart(2, '0')}${extOf(img.originalUrl || img.url, '.jpg')}`;
 }
 
 function showToast(text, opts = {}) {
@@ -78,21 +132,27 @@ function showToast(text, opts = {}) {
   toastEl.hidden = false;
   if (opts.ms) toastTimer = setTimeout(hideToast, opts.ms);
 }
+
 function setToastProgress(done, total, text) {
-  toastText.textContent = text || `正在下载第 ${done} 张 / 共 ${total} 张`;
+  clearTimeout(toastTimer);
+  toastText.textContent = text || `正在处理第 ${done} / ${total}`;
   toastBar.hidden = false;
-  toastFill.style.width = ((done / total) * 100).toFixed(0) + '%';
+  toastFill.style.width = (total ? (done / total) * 100 : 0).toFixed(0) + '%';
   toastEl.hidden = false;
 }
+
 function hideToast() {
   clearTimeout(toastTimer);
   toastEl.hidden = true;
 }
 
-function fileUrl(item, filename) {
-  return `/api/file?url=${encodeURIComponent(item.url)}&filename=${encodeURIComponent(filename)}`;
+function fileUrl(url, filename, mode) {
+  return `/api/file?url=${encodeURIComponent(url)}` +
+    (filename ? `&filename=${encodeURIComponent(filename)}` : '') +
+    (mode ? `&mode=${encodeURIComponent(mode)}` : '');
 }
 
+<<<<<<< Updated upstream
 /**
  * 系统分享页存文件：返回 true 表示已打开分享页（用户在里面选了去向）；false 表示不支持或分享失败，走 a[download] 兜底。
  * 用户关掉分享页算已处理，不再弹下载；其他错（比如点下载后取文件太久、手势过期）回 false 走兜底。
@@ -144,6 +204,9 @@ async function downloadBlob(url, filename, opts) {
   if (!opts || opts.share !== false) {
     if (await tryShareFile(blob, filename)) return { size: blob.size, via: 'share' };
   }
+=======
+function triggerBlobDownload(blob, filename) {
+>>>>>>> Stashed changes
   const objUrl = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = objUrl;
@@ -152,7 +215,31 @@ async function downloadBlob(url, filename, opts) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(objUrl), 5000);
+<<<<<<< Updated upstream
   return { size: blob.size, via: 'download' };
+=======
+}
+
+async function fetchAsBlob(url) {
+  const res = await fetch(url);
+  if (!res.ok) {
+    let reason = `服务器返回 ${res.status}`;
+    try {
+      const j = await res.json();
+      if (j && j.error) reason = j.error;
+    } catch {}
+    throw new Error(reason);
+  }
+  const blob = await res.blob();
+  if (!blob || blob.size === 0) throw new Error('文件是空的，下载失败');
+  return blob;
+}
+
+async function downloadBlob(url, filename) {
+  const blob = await fetchAsBlob(url);
+  triggerBlobDownload(blob, filename);
+  return blob.size;
+>>>>>>> Stashed changes
 }
 
 async function saveOne(url, filename) {
@@ -167,134 +254,137 @@ async function saveOne(url, filename) {
   }
 }
 
-function extOf(url, fallback) {
-  const m = String(url).match(/\.([a-z0-9]{2,5})(?:[?#]|$)/i);
-  return m ? '.' + m[1].toLowerCase() : fallback;
+/* ---------- 浏览器本地无压缩 ZIP 构建器 ---------- */
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+
+function crc32Bytes(bytes) {
+  let c = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
 }
 
-function imageFilename(img) {
-  const ext = extOf(img.originalUrl || img.url, '.jpg');
-  return `super-${String(img.index + 1).padStart(2, '0')}${ext}`;
+function buildZipBlob(entries) {
+  const enc = new TextEncoder();
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+  for (const e of entries) {
+    const nameBytes = enc.encode(e.filename);
+    const crc = crc32Bytes(e.data);
+    const local = new Uint8Array(30);
+    const lv = new DataView(local.buffer);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint16(6, 0x0800, true);
+    lv.setUint16(12, 0x21, true);
+    lv.setUint32(14, crc, true);
+    lv.setUint32(18, e.data.length, true);
+    lv.setUint32(22, e.data.length, true);
+    lv.setUint16(26, nameBytes.length, true);
+    localParts.push(local, nameBytes, e.data);
+
+    const central = new Uint8Array(46);
+    const cv = new DataView(central.buffer);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint16(8, 0x0800, true);
+    cv.setUint16(14, 0x21, true);
+    cv.setUint32(16, crc, true);
+    cv.setUint32(20, e.data.length, true);
+    cv.setUint32(24, e.data.length, true);
+    cv.setUint16(28, nameBytes.length, true);
+    cv.setUint32(42, offset, true);
+    centralParts.push(central, nameBytes);
+    offset += local.length + nameBytes.length + e.data.length;
+  }
+  let centralSize = 0;
+  for (const p of centralParts) centralSize += p.length;
+  const end = new Uint8Array(22);
+  const ev = new DataView(end.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, entries.length, true);
+  ev.setUint16(10, entries.length, true);
+  ev.setUint32(12, centralSize, true);
+  ev.setUint32(16, offset, true);
+  return new Blob([...localParts, ...centralParts, end], { type: 'application/zip' });
 }
 
+<<<<<<< Updated upstream
 function platformName(p) {
   return p === 'douyin' ? '抖音' : p === 'kuaishou' ? '快手' : p === 'bilibili' ? '哔哩哔哩' : p === 'weibo' ? '微博' : p === 'x' ? 'X' : '小红书';
+=======
+function copyTextOf(data) {
+  if (!data) return '';
+  const titleStr = String(data.title || '').trim();
+  const bodyStr = String(data.body || '').trim();
+  const includeTitle = !!titleStr && (!bodyStr || (bodyStr !== titleStr && bodyStr.indexOf(titleStr) !== 0));
+  return [includeTitle ? titleStr : '', bodyStr, (data.tags || []).map((t) => '#' + t).join(' ')].filter(Boolean).join('\n');
+>>>>>>> Stashed changes
 }
 
-function fmtDuration(sec) {
-  const s = Number(sec) || 0;
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const r = s % 60;
-  const mm = String(m).padStart(2, '0');
-  const ss = String(r).padStart(2, '0');
-  return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+function copyCurrentText() {
+  if (!current) return;
+  navigator.clipboard.writeText(copyTextOf(current)).then(
+    () => showToast('文案已复制', { ms: 1800 }),
+    () => showToast('复制失败，请长按文案手动复制', { ms: 2600 })
+  );
 }
 
+/* ---------- 灯箱 ---------- */
+function openLightbox(src, caption) {
+  lightboxImg.src = src;
+  lightboxCaption.textContent = caption || '';
+  lightboxEl.hidden = false;
+}
+function closeLightbox() {
+  lightboxEl.hidden = true;
+  lightboxImg.removeAttribute('src');
+}
+$('lightboxClose').addEventListener('click', closeLightbox);
+lightboxEl.addEventListener('click', (e) => { if (e.target === lightboxEl) closeLightbox(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !lightboxEl.hidden) closeLightbox(); });
+
+/* ---------- 结果页渲染（媒体置顶，去噪去重） ---------- */
 function render(data) {
   current = data;
   saveCurrent(data);
-  parseMsg.hidden = true;
 
-  // 结果页顶部：状态标签 + 平台 + 大号关键数字
-  $('resultPlatform').textContent = platformName(data.platform);
-  const imgTotal = data.images ? data.images.length : 0;
-  const origTotal = data.images ? data.images.filter((i) => i.quality === 'original').length : 0;
+  const pm = platformMeta(data.platform);
+  const platEl = $('resultPlatform');
+  platEl.innerHTML = `<i class="pdot ${pm.dot}"></i><span>${pm.name}</span>`;
+
+  const imgs = Array.isArray(data.images) ? data.images : [];
+  const origTotal = imgs.filter((i) => i.quality === 'original').length;
   const hasVideo = !!(data.video && data.video.url);
-  const stat = $('resultStat');
-  if (imgTotal > 0) {
-    stat.hidden = false;
-    $('statNum').textContent = String(imgTotal);
-    // 原图计数只对小红书有意义（只有它做高清原图探测）；其他平台不显示“原图 0 张”。
-    $('statLabel').textContent = `张图片${data.platform === 'xiaohongshu' ? ` · 原图 ${origTotal} 张` : ''}${hasVideo ? ' · 含视频' : ''}`;
-  } else if (hasVideo) {
-    stat.hidden = false;
-    $('statNum').textContent = '1';
-    $('statLabel').textContent = `个视频${data.video.qualityLabel ? ' · ' + data.video.qualityLabel : ''}`;
-  } else {
-    stat.hidden = true;
-  }
 
-  const author = $('author');
-  author.innerHTML = '';
-  if (data.author && data.author.avatar) {
-    const img = document.createElement('img');
-    img.src = data.author.avatar;
-    img.alt = '';
-    img.referrerPolicy = 'no-referrer';
-    author.appendChild(img);
-  }
-  const name = document.createElement('span');
-  name.textContent = (data.author && data.author.name ? data.author.name : '未知作者');
-  author.appendChild(name);
-  // 平台标识：微信绿小标签（文字即可，不画 logo）
-  const platformTag = document.createElement('span');
-  platformTag.className = 'platform-tag';
-  platformTag.textContent = platformName(data.platform);
-  author.appendChild(platformTag);
+  // 顶部右侧仅展示真实清晰度与时长
+  const videoMeta = $('videoMeta');
+  const metaBits = [];
+  if (hasVideo && data.video.qualityLabel && data.video.qualityLabel !== 'HD') metaBits.push(data.video.qualityLabel);
+  if (data.duration) metaBits.push(fmtDuration(data.duration));
+  videoMeta.hidden = !metaBits.length;
+  videoMeta.textContent = metaBits.join(' · ');
 
-  $('title').textContent = data.title || '（无标题）';
-  $('body').textContent = data.body || '';
-  const tags = $('tags');
-  tags.innerHTML = '';
-  (data.tags || []).forEach((t) => {
-    const s = document.createElement('span');
-    s.textContent = '#' + t;
-    tags.appendChild(s);
-  });
-
-  const actions = $('topActions');
-  actions.innerHTML = '';
-  const mkBtn = (label, cls, onClick) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'btn ' + cls;
-    b.textContent = label;
-    b.addEventListener('click', onClick);
-    actions.appendChild(b);
-    return b;
-  };
-  // 动作行统一小尺寸：全部下载 / 打包 ZIP 和其它按钮一样大，全部下载仍保留绿色；
-  // 手机上只留最常用的：打包 ZIP 和下载文案 .txt 隐藏（网页端保留）。
-  if (data.images && data.images.length) {
-    mkBtn('全部下载', 'primary small', downloadAll);
-    mkBtn('打包 ZIP', 'primary small hide-mobile', downloadZip);
-  }
-  if (data.coverUrl) {
-    mkBtn('下载封面', 'ghost small', () => saveOne(fileUrl({ url: data.coverUrl }, 'cover' + extOf(data.coverUrl, '.jpg')), 'cover' + extOf(data.coverUrl, '.jpg')));
-  }
-  mkBtn('复制文案', 'ghost small', async () => {
-    const text = [data.title, data.body, (data.tags || []).map((t) => '#' + t).join(' ')].filter(Boolean).join('\n');
-    try {
-      await navigator.clipboard.writeText(text);
-      showToast('文案已复制', { ms: 2000 });
-    } catch {
-      showToast('复制失败，长按文案复制', { ms: 3000 });
-    }
-  });
-  mkBtn('下载文案 .txt', 'ghost small hide-mobile', async () => {
-    const text = [data.title, data.body, (data.tags || []).map((t) => '#' + t).join(' ')].filter(Boolean).join('\n');
-    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
-    const objUrl = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = objUrl;
-    a.download = '文案.txt';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(objUrl), 5000);
-    showToast(`已开始下载 文案.txt（${fmtSize(blob.size)}）`, { ms: 3500 });
-  });
-
+  // 1. 视频主卡
   const vb = $('videoBlock');
-  // 有视频直链，或有视频提示（直链有效期 / 只有 DASH 分轨）时都显示视频区。
-  // hasVideo 已在 render 顶部（结果页大号数字）声明过，这里复用。
   const showVideoBlock = hasVideo || !!data.videoNote;
   vb.hidden = !showVideoBlock;
   if (showVideoBlock) {
     const player = $('videoPlayer');
     player.style.display = hasVideo ? '' : 'none';
+    player.dataset.proxied = '';
+    player.onerror = null;
     if (hasVideo) {
+<<<<<<< Updated upstream
       // 视频直连失败（比如 X 的 video.twimg.com 在国内打不开）时，走 /api/file 服务器中转再试一次。
       // 先挂 error 兜底再设 src（和图片一样的顺序），只重试一次。
       const proxySrc = `/api/file?url=${encodeURIComponent(data.video.url)}&mode=inline`;
@@ -307,6 +397,12 @@ function render(data) {
           player.src = proxySrc;
           if (proxyPoster) player.poster = proxyPoster;
         }
+=======
+      player.onerror = () => {
+        if (player.dataset.proxied) return;
+        player.dataset.proxied = '1';
+        player.src = fileUrl(data.video.url, '', 'inline');
+>>>>>>> Stashed changes
       };
       player.src = data.video.url;
       player.poster = data.video.coverUrl || data.coverUrl || '';
@@ -314,27 +410,45 @@ function render(data) {
       player.removeAttribute('src');
       player.load();
     }
+
     const dlBtn = $('dlVideoBtn');
     dlBtn.style.display = hasVideo ? '' : 'none';
     if (hasVideo) {
       const partNo = data.part && data.part.page > 1 ? `-p${data.part.page}` : '';
       const vName = `video${partNo}.mp4`;
-      dlBtn.onclick = () => saveOne(fileUrl({ url: data.video.url }, vName), vName);
+      dlBtn.onclick = () => saveOne(fileUrl(data.video.url, vName), vName);
     }
+<<<<<<< Updated upstream
     // 手机上能走系统分享页时，提示点“存储视频”直接进相册。
     $('videoShareHint').hidden = !(hasVideo && supportsFileShare());
+=======
+
+>>>>>>> Stashed changes
     const audioBtn = $('dlAudioBtn');
     const audioNote = $('audioNote');
     if (data.audioUrl) {
       audioBtn.hidden = false;
       audioNote.hidden = true;
-      audioBtn.onclick = () => saveOne(fileUrl({ url: data.audioUrl }, 'audio.m4a'), 'audio.m4a');
+      audioBtn.onclick = () => saveOne(fileUrl(data.audioUrl, 'audio.m4a'), 'audio.m4a');
     } else {
       audioBtn.hidden = true;
       audioNote.hidden = !data.audioNote;
       audioNote.textContent = data.audioNote || '';
     }
-    // B 站分 P 选择器：换分 P 就按 ?p=N 重新解析。
+
+    const coverBtn = $('dlVideoCoverBtn');
+    const showCoverBtn = !!(data.coverUrl && !imgs.length);
+    if (showCoverBtn) {
+      coverBtn.hidden = false;
+      const cName = 'cover' + extOf(data.coverUrl, '.jpg');
+      coverBtn.onclick = () => saveOne(fileUrl(data.coverUrl, cName), cName);
+    } else {
+      coverBtn.hidden = true;
+    }
+
+    const videoActions = vb.querySelector('.video-actions');
+    if (videoActions) videoActions.hidden = !hasVideo && !data.audioUrl && !showCoverBtn;
+
     const partsRow = $('partsRow');
     const partSelect = $('partSelect');
     if (data.platform === 'bilibili' && data.parts && data.parts.length > 1) {
@@ -349,102 +463,193 @@ function render(data) {
       });
       partSelect.onchange = () => {
         inputEl.value = `https://www.bilibili.com/video/${data.noteId}?p=${partSelect.value}`;
+        showToast('正在切换分 P…');
         doParse();
       };
     } else {
       partsRow.hidden = true;
     }
-    // 清晰度 / 时长 / 分 P 数
-    const videoMeta = $('videoMeta');
-    const metaBits = [];
-    if (hasVideo && data.video.qualityLabel) metaBits.push(data.video.qualityLabel);
-    if (data.duration) metaBits.push(fmtDuration(data.duration));
-    if (data.parts && data.parts.length > 1) metaBits.push(`${data.parts.length} 个分 P`);
-    videoMeta.hidden = !metaBits.length;
-    videoMeta.textContent = metaBits.join(' · ');
-    // 直链有效期 / DASH 提示
+
     const videoNoteEl = $('videoNote');
     videoNoteEl.hidden = !data.videoNote;
     videoNoteEl.textContent = data.videoNote || '';
   }
 
-  $('imgCount').textContent = data.images && data.images.length
-    ? data.platform === 'xiaohongshu'
-      ? `图片 ${data.images.length} 张（原图 ${(data.images.filter((i) => i.quality === 'original').length)} · 预览图 ${(data.images.filter((i) => i.quality !== 'original').length)}）`
-      : `图片 ${data.images.length} 张`
-    : '图片 0 张';
-  // 原图/预览图图例只对小红书有意义；其他平台的图片就是平台原尺寸。
-  $('imgLegend').hidden = data.platform !== 'xiaohongshu';
-  const imageNoteEl = $('imageNote');
-  imageNoteEl.hidden = !data.imageNote;
-  imageNoteEl.textContent = data.imageNote || '';
-  const grid = $('grid');
-  grid.innerHTML = '';
-  (data.images || []).forEach((img) => {
-    const card = document.createElement('div');
-    card.className = 'card';
-    const pic = document.createElement('img');
-    pic.loading = 'lazy';
-    pic.referrerPolicy = 'no-referrer';
-    pic.alt = `第 ${img.index + 1} 张`;
-    // 先挂 error 兜底再设 src：直连失败快的时候，事件可能在监听挂上之前就触发，
-    // 那样就永远走不到 /api/file 兜底，图会一直空白。
-    pic.addEventListener('error', () => {
-      if (pic.src !== `/api/file?url=${encodeURIComponent(img.url)}&mode=inline`) {
-        pic.src = `/api/file?url=${encodeURIComponent(img.url)}&mode=inline`;
+  // 2. 图片网格卡
+  const imgSec = $('imageSection');
+  const showImageSection = imgs.length > 0 || !!data.imageNote;
+  imgSec.hidden = !showImageSection;
+  if (showImageSection) {
+    $('imgCount').textContent = imgs.length ? `${imgs.length} 张图片` : '图片说明';
+    const isXhs = data.platform === 'xiaohongshu' && imgs.length > 0;
+    const pct = isXhs ? Math.round((origTotal / imgs.length) * 100) : 0;
+    $('imgQualityPct').hidden = !isXhs;
+    $('imgQualityPct').textContent = isXhs ? `原图 ${origTotal}/${imgs.length}` : '';
+    $('qualityBarWrap').hidden = !isXhs;
+    if (isXhs) $('qualityBarFill').style.width = pct + '%';
+
+    const actions = $('topActions');
+    actions.innerHTML = '';
+    const mkPill = (label, cls, onClick) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'pill-action ' + cls;
+      b.textContent = label;
+      b.addEventListener('click', onClick);
+      actions.appendChild(b);
+    };
+    if (imgs.length) {
+      if (data.coverUrl && !hasVideo) {
+        const coverName = 'cover' + extOf(data.coverUrl, '.jpg');
+        mkPill('封面', '', () => saveOne(fileUrl(data.coverUrl, coverName), coverName));
       }
-    });
-    pic.src = img.originalUrl || img.url;
-    card.appendChild(pic);
-
-    const meta = document.createElement('div');
-    meta.className = 'meta';
-    // 原图/预览图徽标只对小红书有意义；其他平台的图片就是平台原尺寸，不贴徽标。
-    if (data.platform === 'xiaohongshu') {
-      const badge = document.createElement('i');
-      badge.className = 'badge ' + (img.quality === 'original' ? 'original' : 'preview');
-      badge.textContent = img.quality === 'original' ? '原图' : '预览图';
-      meta.appendChild(badge);
+      mkPill('打包 ZIP', 'hide-mobile', downloadZip);
+      mkPill('全部下载', 'primary-cta-pill', downloadAll);
     }
-    const size = document.createElement('span');
-    size.className = 'size';
-    const liveLabel = data.platform === 'douyin' ? '动图' : 'LIVE';
-    size.textContent = `${img.index + 1} / ${data.images.length}` +
-      (img.width && img.height ? ` · ${img.width}×${img.height}` : '') +
-      (img.liveVideoUrl ? ` · ${liveLabel}` : '');
-    meta.appendChild(size);
-    card.appendChild(meta);
 
-    const saveBtn = document.createElement('button');
-    saveBtn.type = 'button';
-    saveBtn.className = 'save';
-    saveBtn.textContent = '保存';
-    saveBtn.addEventListener('click', () => {
-      const src = img.originalUrl || img.url;
-      saveOne(fileUrl({ url: src }, imageFilename(img)), imageFilename(img));
-    });
-    card.appendChild(saveBtn);
+    const imageNoteEl = $('imageNote');
+    imageNoteEl.hidden = !data.imageNote;
+    imageNoteEl.textContent = data.imageNote || '';
 
-    if (img.liveVideoUrl) {
-      const liveBtn = document.createElement('button');
-      liveBtn.type = 'button';
-      liveBtn.className = 'save live';
-      liveBtn.textContent = data.platform === 'douyin' ? '下载动图视频' : '保存 Live 视频';
-      const liveName = data.platform === 'douyin'
-        ? `super-motion-${String(img.index + 1).padStart(2, '0')}.mp4`
-        : `super-live-${String(img.index + 1).padStart(2, '0')}.mp4`;
-      liveBtn.addEventListener('click', () => {
-        saveOne(fileUrl({ url: img.liveVideoUrl }, liveName), liveName);
+    const grid = $('grid');
+    grid.innerHTML = '';
+    imgs.forEach((img) => {
+      const card = document.createElement('div');
+      card.className = 'card';
+
+      const thumbWrap = document.createElement('div');
+      thumbWrap.className = 'thumb-wrap';
+      const pic = document.createElement('img');
+      pic.loading = 'lazy';
+      pic.referrerPolicy = 'no-referrer';
+      pic.alt = `第 ${img.index + 1} 张`;
+      pic.addEventListener('error', () => {
+        if (pic.dataset.proxied) return;
+        pic.dataset.proxied = '1';
+        pic.src = fileUrl(img.url, '', 'inline');
       });
-      card.appendChild(liveBtn);
-    }
-    grid.appendChild(card);
-  });
-  // 只有一张图时通栏展示（.grid.single），多图时双列网格。
-  grid.classList.toggle('single', (data.images || []).length === 1);
+      const displaySrc = img.originalUrl || img.url;
+      pic.src = displaySrc;
+      thumbWrap.appendChild(pic);
+
+      if (data.platform === 'xiaohongshu') {
+        const badge = document.createElement('i');
+        badge.className = 'badge ' + (img.quality === 'original' ? 'original' : 'preview');
+        badge.textContent = img.quality === 'original' ? '原图' : '预览';
+        thumbWrap.appendChild(badge);
+      }
+
+      const idxTag = document.createElement('span');
+      idxTag.className = 'thumb-index';
+      idxTag.textContent = `${img.index + 1}/${imgs.length}`;
+      thumbWrap.appendChild(idxTag);
+
+      const dimText = img.width && img.height ? `${img.width}×${img.height}` : '';
+      thumbWrap.addEventListener('click', () => {
+        const currentSrc = pic.dataset.proxied ? fileUrl(img.url, '', 'inline') : displaySrc;
+        openLightbox(currentSrc, `第 ${img.index + 1} / ${imgs.length} 张` + (dimText ? ` · ${dimText}` : ''));
+      });
+      card.appendChild(thumbWrap);
+
+      const foot = document.createElement('div');
+      foot.className = 'card-foot';
+      if (dimText || img.liveVideoUrl) {
+        const meta = document.createElement('div');
+        meta.className = 'card-meta';
+        const sz = document.createElement('span');
+        sz.textContent = dimText || `图 ${img.index + 1}`;
+        meta.appendChild(sz);
+        if (img.liveVideoUrl) {
+          const liveTag = document.createElement('span');
+          liveTag.className = 'live-pill';
+          liveTag.textContent = data.platform === 'douyin' ? '动图' : data.platform === 'xiaohongshu' ? 'LIVE' : '视频';
+          meta.appendChild(liveTag);
+        }
+        foot.appendChild(meta);
+      }
+
+      const cardActions = document.createElement('div');
+      cardActions.className = 'card-actions';
+      const saveBtn = document.createElement('button');
+      saveBtn.type = 'button';
+      saveBtn.className = 'save';
+      saveBtn.textContent = '保存';
+      saveBtn.addEventListener('click', () => {
+        saveOne(fileUrl(displaySrc, imageFilename(img)), imageFilename(img));
+      });
+      cardActions.appendChild(saveBtn);
+
+      if (img.liveVideoUrl) {
+        const liveBtn = document.createElement('button');
+        liveBtn.type = 'button';
+        liveBtn.className = 'save live';
+        liveBtn.textContent = data.platform === 'douyin' ? '动图' : data.platform === 'xiaohongshu' ? 'Live' : '视频';
+        const liveName = data.platform === 'douyin'
+          ? `super-motion-${String(img.index + 1).padStart(2, '0')}.mp4`
+          : `super-live-${String(img.index + 1).padStart(2, '0')}.mp4`;
+        liveBtn.addEventListener('click', () => {
+          saveOne(fileUrl(img.liveVideoUrl, liveName), liveName);
+        });
+        cardActions.appendChild(liveBtn);
+      }
+      foot.appendChild(cardActions);
+      card.appendChild(foot);
+      grid.appendChild(card);
+    });
+    grid.classList.toggle('single', imgs.length === 1);
+    grid.classList.toggle('multi', imgs.length >= 5);
+  }
+
+  // 3. 沉底精简信息卡（作者 + 去重标题/正文 + 标签）
+  const author = $('author');
+  author.innerHTML = '';
+  if (data.author && data.author.avatar) {
+    const img = document.createElement('img');
+    img.src = data.author.avatar;
+    img.alt = '';
+    img.referrerPolicy = 'no-referrer';
+    img.addEventListener('error', () => { img.hidden = true; });
+    author.appendChild(img);
+  }
+  const name = document.createElement('span');
+  name.textContent = (data.author && data.author.name) || '未知作者';
+  author.appendChild(name);
+
+  const titleStr = String(data.title || '').trim();
+  const bodyText = String(data.body || '').trim();
+  const tagList = Array.isArray(data.tags) ? data.tags.filter(Boolean) : [];
+  const showTitle = !!titleStr && (!bodyText || (bodyText !== titleStr && bodyText.indexOf(titleStr) !== 0));
+  const hasAuthor = !!(data.author && (data.author.name || data.author.avatar));
+
+  const hasCopyText = showTitle || !!bodyText || tagList.length > 0;
+  const copySec = $('copySection');
+  copySec.hidden = !hasAuthor && !hasCopyText;
+  if (!copySec.hidden) {
+    $('copyQuickBtn').hidden = !hasCopyText;
+    $('dlTxtBtn').hidden = !hasCopyText;
+    $('title').hidden = !showTitle;
+    $('title').textContent = showTitle ? titleStr : '';
+    $('body').hidden = !bodyText;
+    $('body').textContent = bodyText;
+    const tags = $('tags');
+    tags.innerHTML = '';
+    tagList.forEach((t) => {
+      const s = document.createElement('span');
+      s.textContent = '#' + t;
+      tags.appendChild(s);
+    });
+  }
 }
 
-/** 全部下载：弹 toast，逐个顺序下载，下完关闭 toast。 */
+$('copyQuickBtn').addEventListener('click', copyCurrentText);
+$('dlTxtBtn').addEventListener('click', () => {
+  if (!current) return;
+  const blob = new Blob([copyTextOf(current)], { type: 'text/plain;charset=utf-8' });
+  triggerBlobDownload(blob, '文案.txt');
+  showToast(`已下载 文案.txt（${fmtSize(blob.size)}）`, { ms: 3000 });
+});
+
+/* ---------- 批量下载与本地 ZIP ---------- */
 async function downloadAll() {
   const imgs = (current && current.images) || [];
   if (!imgs.length) return;
@@ -455,21 +660,24 @@ async function downloadAll() {
     setToastProgress(i, imgs.length, `正在下载第 ${i + 1} 张 / 共 ${imgs.length} 张`);
     const src = img.originalUrl || img.url;
     try {
+<<<<<<< Updated upstream
       await downloadBlob(fileUrl({ url: src }, imageFilename(img)), imageFilename(img), { share: false });
+=======
+      await downloadBlob(fileUrl(src, imageFilename(img)), imageFilename(img));
+>>>>>>> Stashed changes
       okCount++;
     } catch {
       failCount++;
     }
     setToastProgress(i + 1, imgs.length, `正在下载第 ${i + 1} 张 / 共 ${imgs.length} 张`);
-    if (i < imgs.length - 1) await new Promise((r) => setTimeout(r, 600));
+    if (i < imgs.length - 1) await new Promise((r) => setTimeout(r, 500));
   }
   const msg = failCount === 0
-    ? `已开始下载 ${okCount} 张`
-    : `成功 ${okCount} 张，失败 ${failCount} 张，点单张“保存”重试`;
+    ? `已开始下载 ${okCount} 张图片`
+    : `成功 ${okCount} 张，失败 ${failCount} 张，可点单张重试`;
   showToast(msg, { progress: false, ms: 4000 });
 }
 
-/** 打包 ZIP：服务端打包一次下载。 */
 async function downloadZip() {
   const imgs = (current && current.images) || [];
   if (!imgs.length) return;
@@ -481,51 +689,38 @@ async function downloadZip() {
       files.push({ url: img.liveVideoUrl, filename: `${prefix}${String(img.index + 1).padStart(2, '0')}.mp4` });
     }
   });
-  showToast(`正在打包…`);
-  try {
-    const res = await fetch('/api/zip', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ files, zipName: 'super-download.zip' }),
-    });
-    if (!res.ok) {
-      let reason = `服务器返回 ${res.status}`;
-      try {
-        const j = await res.json();
-        if (j && j.error) reason = j.error;
-      } catch {}
-      throw new Error(reason);
+  const entries = [];
+  let failed = 0;
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i];
+    setToastProgress(i, files.length, `正在打包第 ${i + 1} / ${files.length} 个文件…`);
+    try {
+      const blob = await fetchAsBlob(fileUrl(f.url, f.filename));
+      entries.push({ filename: f.filename, data: new Uint8Array(await blob.arrayBuffer()) });
+    } catch {
+      failed++;
     }
-    const blob = await res.blob();
-    const objUrl = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = objUrl;
-    a.download = 'super-download.zip';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(objUrl), 5000);
-    showToast(`已开始下载 super-download.zip（${fmtSize(blob.size)}）`, { ms: 3500 });
-  } catch (e) {
-    showToast(`打包下载失败：${e.message}`, { ms: 5000 });
+    setToastProgress(i + 1, files.length, `正在打包第 ${i + 1} / ${files.length} 个文件…`);
   }
+  if (!entries.length) {
+    showToast('所有文件都拉取失败，打包失败，请重试一次', { progress: false, ms: 5000 });
+    return;
+  }
+  const zipBlob = buildZipBlob(entries);
+  triggerBlobDownload(zipBlob, 'super-download.zip');
+  const note = failed ? `（跳过 ${failed} 个失败文件）` : '';
+  showToast(`已开始下载 super-download.zip（${fmtSize(zipBlob.size)}）${note}`, { progress: false, ms: 4000 });
 }
 
-// ---------- 解析 ----------
-
+/* ---------- 解析 ---------- */
 async function doParse() {
   const value = inputEl.value.trim();
   if (!value) {
-    parseMsg.hidden = false;
-    parseMsg.className = 'msg';
-    parseMsg.textContent = '请先粘贴链接。';
+    showToast('请先粘贴链接', { ms: 2000 });
     return;
   }
   parseBtn.disabled = true;
   parseBtn.textContent = '解析中…';
-  parseMsg.hidden = false;
-  parseMsg.className = 'msg ok';
-  parseMsg.textContent = '正在解析…';
   try {
     const res = await fetch('/api/parse', {
       method: 'POST',
@@ -534,35 +729,41 @@ async function doParse() {
     });
     const data = await res.json();
     if (!data.ok) {
-      parseMsg.className = 'msg';
-      parseMsg.textContent = data.error || '解析失败，请重试一次。';
+      showToast(data.error || '解析失败，请重试一次', { ms: 3200 });
       return;
     }
+    hideToast();
     render(data);
     saveHistory(data);
-    go('result'); // 解析成功自动跳到结果页
-  } catch (e) {
-    parseMsg.className = 'msg';
-    parseMsg.textContent = '网络出了点问题，请检查网络后重试一次。';
+    go('result');
+  } catch {
+    showToast('网络出了点问题，请稍后重试', { ms: 3200 });
   } finally {
     parseBtn.disabled = false;
-    parseBtn.textContent = '解析';
+    parseBtn.textContent = '立即解析';
   }
 }
 
 parseBtn.addEventListener('click', doParse);
+inputEl.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !parseBtn.disabled) {
+    e.preventDefault();
+    doParse();
+  }
+});
 clearBtn.addEventListener('click', () => {
   inputEl.value = '';
-  parseMsg.hidden = true;
   inputEl.focus();
   showToast('已清空', { ms: 1500 });
 });
 $('backBtn').addEventListener('click', () => {
   inputEl.value = '';
-  parseMsg.hidden = true;
   go('home');
   inputEl.focus();
 });
+$('emptyGoHomeBtn').addEventListener('click', () => { go('home'); inputEl.focus(); });
+$('recentMoreBtn').addEventListener('click', () => go('history'));
+
 pasteBtn.addEventListener('click', async () => {
   try {
     const text = await navigator.clipboard.readText();
@@ -573,22 +774,48 @@ pasteBtn.addEventListener('click', async () => {
       showToast('剪贴板是空的', { ms: 2000 });
     }
   } catch {
-    showToast('浏览器不允许读取剪贴板，请手动粘贴', { ms: 3000 });
+    showToast('浏览器不允许读取剪贴板，请手动粘贴', { ms: 2600 });
   }
 });
 
-// ---------- 历史（独立一页，点一条直接打开它的结果页） ----------
-
+/* ---------- 历史与首页最近记录 ---------- */
 const HISTORY_KEY = 'super-download-history';
+
+function historyKeyOf(h) {
+  return (h.platform || '') + ':' + (h.noteId || '');
+}
+
+function itemMediaType(h) {
+  const d = h && h.data;
+  if (d && d.video && d.video.url && !(d.images && d.images.length)) return 'video';
+  if (d && d.noteType === 'video') return 'video';
+  return 'image';
+}
+
 function loadHistory() {
   try {
-    return JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+    const raw = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+    return Array.isArray(raw) ? raw : [];
   } catch {
     return [];
   }
 }
+
+function openHistoryEntry(h) {
+  if (!h || !h.data) return;
+  if (h.data.platform === 'bilibili' && h.data.sourceUrl) {
+    inputEl.value = h.data.sourceUrl;
+    go('home');
+    doParse();
+    return;
+  }
+  render(h.data);
+  go('result');
+}
+
 function saveHistory(data) {
-  const list = loadHistory().filter((h) => h.noteId !== data.noteId);
+  const key = historyKeyOf(data);
+  const list = loadHistory().filter((h) => historyKeyOf(h) !== key);
   list.unshift({
     noteId: data.noteId,
     platform: data.platform,
@@ -597,57 +824,139 @@ function saveHistory(data) {
     time: Date.now(),
     data,
   });
-  try {
-    localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, 30)));
-  } catch {}
+  try { localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, 30))); } catch {}
   renderHistory();
+  renderHomeWidgets();
 }
+
+function renderHomeWidgets() {
+  const list = loadHistory();
+  const count = list.length;
+  const recentCard = $('recentCard');
+  const recentList = $('recentList');
+  if (!count) {
+    recentCard.hidden = true;
+    return;
+  }
+
+  recentCard.hidden = false;
+  recentList.innerHTML = '';
+
+  list.slice(0, 2).forEach((h) => {
+    const pm = platformMeta(h.platform);
+    const row = document.createElement('div');
+    row.className = 'recent-row';
+    const mono = document.createElement('span');
+    mono.className = 'plat-mono mono-' + (h.platform || 'xiaohongshu');
+    mono.textContent = pm.mono;
+    const body = document.createElement('div');
+    body.className = 'recent-body';
+    const t = document.createElement('div');
+    t.className = 'recent-title';
+    t.textContent = h.title || '（无标题）';
+    const m = document.createElement('div');
+    m.className = 'recent-meta';
+    m.textContent = [pm.name, h.author, fmtRelativeTime(h.time)].filter(Boolean).join(' · ');
+    body.appendChild(t);
+    body.appendChild(m);
+    const arrow = document.createElement('span');
+    arrow.className = 'recent-arrow';
+    arrow.textContent = '›';
+    row.appendChild(mono);
+    row.appendChild(body);
+    row.appendChild(arrow);
+    row.addEventListener('click', () => openHistoryEntry(h));
+    recentList.appendChild(row);
+  });
+}
+
 function renderHistory() {
   const list = loadHistory();
-  $('historyEmpty').hidden = list.length > 0;
+  const hasAny = list.length > 0;
+
   const badge = $('historyBadge');
-  badge.hidden = list.length === 0;
+  badge.hidden = !hasAny;
   badge.textContent = list.length > 99 ? '99+' : String(list.length);
+  $('clearHistoryBtn').hidden = !hasAny;
+  $('historyFilterTrack').hidden = !hasAny;
+  $('historySub').textContent = hasAny ? `共 ${list.length} 条` : '';
+
+  const filtered = historyFilter === 'all' ? list : list.filter((h) => itemMediaType(h) === historyFilter);
+  const showList = filtered.length > 0;
+  $('historyEmpty').hidden = showList;
+  $('historyList').hidden = !showList;
+
+  if (!showList) {
+    $('historyEmpty').querySelector('.empty-title').textContent = !hasAny
+      ? '暂无记录'
+      : historyFilter === 'video' ? '暂无视频' : '暂无图文';
+    $('emptyGoHomeBtn').hidden = hasAny;
+  }
+
   const box = $('historyList');
   box.innerHTML = '';
-  list.forEach((h) => {
+  filtered.forEach((h) => {
+    const pm = platformMeta(h.platform);
     const item = document.createElement('div');
     item.className = 'history-item';
-    const left = document.createElement('div');
-    const t = document.createElement('span');
-    t.textContent = h.title;
-    const s = document.createElement('small');
-    s.textContent = `${platformName(h.platform)} · ${h.author} · ${new Date(h.time).toLocaleString()}`;
-    left.appendChild(t);
-    left.appendChild(s);
+
+    const mono = document.createElement('span');
+    mono.className = 'plat-mono mono-' + (h.platform || 'xiaohongshu');
+    mono.textContent = pm.mono;
+
+    const main = document.createElement('div');
+    main.className = 'history-main';
+    const t = document.createElement('div');
+    t.className = 'history-title';
+    t.textContent = h.title || '（无标题）';
+    const s = document.createElement('span');
+    s.className = 'history-meta';
+    s.textContent = [pm.name, h.author, fmtRelativeTime(h.time)].filter(Boolean).join(' · ');
+    main.appendChild(t);
+    main.appendChild(s);
+
     const del = document.createElement('button');
     del.type = 'button';
+    del.className = 'history-del';
     del.textContent = '删除';
     del.addEventListener('click', (e) => {
       e.stopPropagation();
-      const next = loadHistory().filter((x) => x.noteId !== h.noteId);
-      localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
+      const targetKey = historyKeyOf(h);
+      const next = loadHistory().filter((x) => historyKeyOf(x) !== targetKey);
+      try { localStorage.setItem(HISTORY_KEY, JSON.stringify(next)); } catch {}
       renderHistory();
+      renderHomeWidgets();
     });
-    item.appendChild(left);
+
+    item.appendChild(mono);
+    item.appendChild(main);
     item.appendChild(del);
-    item.addEventListener('click', () => {
-      // B 站直链带签名、有效期短：历史记录不直接用缓存结果，重新解析拿新直链。
-      if (h.data && h.data.platform === 'bilibili' && h.data.sourceUrl) {
-        inputEl.value = h.data.sourceUrl;
-        doParse();
-        return;
-      }
-      render(h.data);
-      go('result');
-    });
+    item.addEventListener('click', () => openHistoryEntry(h));
     box.appendChild(item);
   });
 }
+
+document.querySelectorAll('#historyFilterTrack .seg-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    historyFilter = btn.dataset.filter || 'all';
+    document.querySelectorAll('#historyFilterTrack .seg-btn').forEach((b) => {
+      b.classList.toggle('active', b === btn);
+    });
+    renderHistory();
+  });
+});
+
 $('clearHistoryBtn').addEventListener('click', () => {
   try { localStorage.removeItem(HISTORY_KEY); } catch {}
+  historyFilter = 'all';
+  document.querySelectorAll('#historyFilterTrack .seg-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.filter === 'all');
+  });
   renderHistory();
+  renderHomeWidgets();
   showToast('历史已清空', { ms: 2000 });
 });
+
+renderHomeWidgets();
 renderHistory();
 route();

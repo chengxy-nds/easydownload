@@ -1,5 +1,5 @@
 'use strict';
-/* Super 下载 · 小程序版首页：只负责解析入口，解析成功跳结果页。 */
+/* Super 下载 · 小程序版首页：解析入口 + 最近解析预览。 */
 const parse = require('../../utils/parse.js');
 const store = require('../../utils/store.js');
 const toast = require('../../utils/toast.js');
@@ -9,27 +9,54 @@ const IndexPage = Object.assign({}, toast, {
   data: {
     input: '',
     parsing: false,
-    parseMsg: '',
-    parseMsgOk: false,
+    recentList: [],
+    toast: { show: false, text: '', progress: -1 },
   },
 
   onLoad() {
-    history.updateHistoryBadge();
+    this.syncRecent();
   },
 
   onShow() {
-    // 从结果页“← 重新解析”回来时，清空输入框。
     if (store.consumeClearInput()) this.setData({ input: '' });
-    // 自定义 tabBar 不自己记选中态，tab 页每次显示时同步一次选中态和历史条数。
-    const tabBar = this.getTabBar();
-    if (tabBar) tabBar.setData({ selected: 0, historyCount: history.loadHistory().length });
+    this.syncRecent();
   },
 
   onUnload() {
     this.clearToastTimer();
   },
 
-  // ---------- 输入与解析 ----------
+  syncRecent() {
+    const list = history.loadHistory();
+    const recent = list.slice(0, 2).map((h) => {
+      const pm = history.platformMeta(h.platform);
+      const rel = history.fmtRelativeTime(h.time);
+      const bits = [pm.name, h.author, rel].filter(Boolean);
+      return {
+        key: history.historyKeyOf(h) + ':' + (h.time || ''),
+        mono: pm.mono,
+        monoClass: pm.monoClass,
+        title: h.title || '（无标题）',
+        metaText: bits.join(' · '),
+        data: h.data,
+      };
+    });
+    this.setData({ recentList: recent });
+    const tabBar = this.getTabBar();
+    if (tabBar) tabBar.setData({ selected: 0, historyCount: list.length });
+  },
+
+  onGoHistory() {
+    wx.switchTab({ url: '/pages/history/history' });
+  },
+
+  onOpenRecent(e) {
+    const idx = e.currentTarget.dataset.index;
+    const item = this.data.recentList[idx];
+    if (!item || !item.data) return;
+    store.setCurrentResult(item.data, '', { fromHistory: true });
+    wx.navigateTo({ url: '/pages/result/result' });
+  },
 
   onInput(e) {
     this.setData({ input: e.detail.value });
@@ -37,6 +64,7 @@ const IndexPage = Object.assign({}, toast, {
 
   onClear() {
     this.setData({ input: '' });
+    this.showToast('已清空', { ms: 1500 });
   },
 
   onPaste() {
@@ -50,7 +78,7 @@ const IndexPage = Object.assign({}, toast, {
         }
       },
       fail: () => {
-        this.showToast('读取剪贴板失败，请手动粘贴', { ms: 3000 });
+        this.showToast('读取剪贴板失败，请手动粘贴', { ms: 2600 });
       },
     });
   },
@@ -58,30 +86,23 @@ const IndexPage = Object.assign({}, toast, {
   async onParse() {
     const value = (this.data.input || '').trim();
     if (!value) {
-      this.setData({ parseMsg: '请先粘贴链接。', parseMsgOk: false });
+      this.showToast('请先粘贴链接', { ms: 2000 });
       return;
     }
-    // 解析中只看按钮上的“解析中…”（它已禁用），不再另起一行写“正在解析…”（多余，还会顶开布局）。
-    this.setData({ parsing: true, parseMsg: '', parseMsgOk: true });
+    this.setData({ parsing: true });
     try {
       const out = await parse.parseWithFallback(value);
       if (!out.result.ok) {
-        this.setData({
-          parseMsg: out.result.error || '解析失败，请重试一次。',
-          parseMsgOk: false,
-        });
+        this.showToast(out.result.error || '解析失败，请重试一次', { ms: 3200 });
         return;
       }
       const data = out.result;
-      store.setCurrentResult(data, out.via);
+      store.setCurrentResult(data, out.via, { fromHistory: false });
       history.saveHistory(data);
-      history.updateHistoryBadge();
+      this.syncRecent();
       wx.navigateTo({ url: '/pages/result/result' });
     } catch (e) {
-      this.setData({
-        parseMsg: '解析失败：' + (e.message || '未知错误') + '，请重试一次。',
-        parseMsgOk: false,
-      });
+      this.showToast('解析失败：' + (e.message || '未知错误'), { ms: 3200 });
     } finally {
       this.setData({ parsing: false });
     }

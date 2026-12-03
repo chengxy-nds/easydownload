@@ -1,34 +1,15 @@
 'use strict';
 /**
- * POST /api/zip  { files: [{ url, filename }] }
- * 服务端把多张原图（可含 Live 视频）打包成一个 ZIP（存储方式，不压缩，
- * 零依赖，纯 Node 实现 CRC32 + ZIP 结构），一次下载。
+ * POST /api/zip  { files: [{ url, filename }], zipName?: string }
+ * 服务端把多个白名单文件打包成一个无压缩 ZIP（纯 Node 实现 CRC32 + ZIP 结构）。
+ * 注意：Vercel Serverless 响应体受平台上限约束，网页前端默认已在本地拼装 ZIP；
+ * 本接口保留作服务端兼容能力，复用 api/_cdn.js 统一白名单与安全重定向校验。
  */
+const { hostAllowed, safeFilename, contentDisposition, safeFetch } = require('./_cdn');
 
 const MAX_FILES = 40;
 const MAX_TOTAL_BYTES = 150 * 1024 * 1024;
-
-const ALLOWED_SUFFIXES = [
-  'xhscdn.com',
-  'rednotecdn.com',
-  'xiaohongshu.com',
-  'douyin.com',
-  'douyincdn.com',
-  'douyinpic.com',
-  'douyinvod.com',
-  'zjcdn.com',
-  'bytecdn.cn',
-  'pstatp.com',
-  'snssdk.com',
-  'iesdouyin.com',
-  // 快手：视频 kwimgs.com / kwaicdn.com，封面/头像/音频 yximgs.com（2026-12-01 沙箱实测）
-  'kwimgs.com',
-  'kwaicdn.com',
-  'yximgs.com',
-];
-
-const MOBILE_UA =
-  'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1';
+const PER_FILE_TIMEOUT_MS = 25000;
 
 const CRC_TABLE = (() => {
   const t = new Int32Array(256);
@@ -46,17 +27,6 @@ function crc32(buf) {
   return (c ^ 0xffffffff) >>> 0;
 }
 
-function hostAllowed(raw) {
-  try {
-    const u = new URL(raw);
-    if (u.protocol !== 'https:') return false;
-    const host = u.hostname.toLowerCase();
-    return ALLOWED_SUFFIXES.some((s) => host === s || host.endsWith('.' + s));
-  } catch {
-    return false;
-  }
-}
-
 function buildZip(entries) {
   const localParts = [];
   const centralParts = [];
@@ -69,8 +39,8 @@ function buildZip(entries) {
     const local = Buffer.alloc(30);
     local.writeUInt32LE(0x04034b50, 0);
     local.writeUInt16LE(20, 4);
-    local.writeUInt16LE(0x0800, 6); // UTF-8 文件名
-    local.writeUInt16LE(0, 8); // 存储方式
+    local.writeUInt16LE(0x0800, 6);
+    local.writeUInt16LE(0, 8);
     local.writeUInt16LE(dosTime, 10);
     local.writeUInt16LE(dosDate, 12);
     local.writeUInt32LE(crc, 14);
@@ -129,7 +99,7 @@ module.exports = async function handler(req, res) {
       body = {};
     }
   }
-  const files = Array.isArray(body.files) ? body.files : [];
+  const files = Array.isArray(body && body.files) ? body.files : [];
   if (!files.length) return res.status(400).json({ ok: false, error: '没有要打包的文件。' });
   if (files.length > MAX_FILES) {
     return res.status(400).json({ ok: false, error: `一次最多打包 ${MAX_FILES} 个文件。` });
@@ -139,24 +109,16 @@ module.exports = async function handler(req, res) {
   let total = 0;
   const failed = [];
   for (const f of files) {
-    const url = String(f.url || '');
-    const filename = String(f.filename || 'file').replace(/[\\/:*?"<>|]/g, '_');
+    const url = String((f && f.url) || '');
+    const filename = safeFilename(f && f.filename, url);
     if (!hostAllowed(url)) {
       failed.push(filename);
       continue;
     }
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), PER_FILE_TIMEOUT_MS);
     try {
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 60000);
-      const referer = /kuaishou|kwimgs|kwaicdn|yximgs/.test(url)
-        ? 'https://www.kuaishou.com/'
-        : /douyin|bytecdn|pstatp|snssdk|iesdouyin|douyinvod|zjcdn/.test(url)
-          ? 'https://www.douyin.com/'
-          : 'https://www.xiaohongshu.com/';
-      const r = await fetch(url, {
-        signal: ctrl.signal,
-        headers: { 'User-Agent': MOBILE_UA, Referer: referer },
-      }).finally(() => clearTimeout(timer));
+      const r = await safeFetch(url, { signal: ctrl.signal });
       if (!r.ok) {
         failed.push(filename);
         continue;
@@ -169,19 +131,21 @@ module.exports = async function handler(req, res) {
       entries.push({ filename, data: buf });
     } catch {
       failed.push(filename);
+    } finally {
+      clearTimeout(timer);
     }
   }
   if (!entries.length) {
     return res.status(502).json({ ok: false, error: '所有文件都下载失败，打包不了，请重试一次。' });
   }
   const zip = buildZip(entries);
-  const name = String(body.zipName || 'super-download.zip').replace(/[\\/:*?"<>|]/g, '_');
+  const name = safeFilename((body && body.zipName) || 'super-download.zip', '');
   res.setHeader('Content-Type', 'application/zip');
   res.setHeader('Content-Length', zip.length);
-  res.setHeader(
-    'Content-Disposition',
-    `attachment; filename="${name}"; filename*=UTF-8''${encodeURIComponent(name)}`
-  );
+  res.setHeader('Content-Disposition', contentDisposition(name));
   if (failed.length) res.setHeader('X-Zip-Failed', encodeURIComponent(failed.join(',')));
   return res.status(200).send(zip);
 };
+
+module.exports.buildZip = buildZip;
+module.exports.crc32 = crc32;

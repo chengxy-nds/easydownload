@@ -1,56 +1,72 @@
 'use strict';
-/* Super 下载 · 小程序版历史页：tabBar 第二栏，点一条进它的结果页。 */
+/* Super 下载 · 小程序版历史页：iOS 分段筛选（全部/图文/视频）+ 单字圆形徽章列表。 */
 const store = require('../../utils/store.js');
 const history = require('../../utils/history.js');
 
+function mapItem(h) {
+  const pm = history.platformMeta(h.platform);
+  const rel = history.fmtRelativeTime(h.time) || h.timeText || '';
+  const bits = [pm.name, h.author, rel].filter(Boolean);
+  return {
+    key: history.historyKeyOf(h),
+    renderKey: history.historyKeyOf(h) + ':' + (h.time || ''),
+    mono: pm.mono,
+    monoClass: pm.monoClass,
+    title: h.title || '（无标题）',
+    metaText: bits.join(' · '),
+    mediaType: history.itemMediaType(h),
+    data: h.data,
+  };
+}
+
 Page({
   data: {
+    allCount: 0,
+    filter: 'all',
     history: [],
   },
 
   onShow() {
-    const list = history.loadHistory().map((h) => ({
-      noteId: h.noteId,
-      platform: h.platform,
-      platformText: history.platformName(h.platform),
-      title: h.title,
-      author: h.author,
-      timeText: h.timeText,
-      data: h.data,
-    }));
-    this.setData({ history: list });
-    // 自定义 tabBar 不自己记选中态，tab 页每次显示时同步一次选中态和历史条数。
+    this.refreshList();
+  },
+
+  refreshList() {
+    const raw = history.loadHistory();
+    const mapped = raw.map(mapItem);
+    const f = this.data.filter;
+    const visible = f === 'all' ? mapped : mapped.filter((x) => x.mediaType === f);
+    this.setData({ allCount: mapped.length, history: visible });
     const tabBar = this.getTabBar();
-    if (tabBar) tabBar.setData({ selected: 1, historyCount: list.length });
+    if (tabBar) tabBar.setData({ selected: 1, historyCount: mapped.length });
+  },
+
+  onPickFilter(e) {
+    const filter = (e.currentTarget.dataset && e.currentTarget.dataset.filter) || 'all';
+    if (filter === this.data.filter) return;
+    this.setData({ filter }, () => this.refreshList());
+  },
+
+  onGoHome() {
+    wx.switchTab({ url: '/pages/index/index' });
   },
 
   onOpenHistory(e) {
     const idx = e.currentTarget.dataset.index;
     const h = this.data.history[idx];
     if (!h || !h.data) return;
-    // 结果页打开时 B 站会重新解析拿新直链，这里直接把缓存结果放进 store。
-    store.setCurrentResult(h.data, '');
+    store.setCurrentResult(h.data, '', { fromHistory: true });
     wx.navigateTo({ url: '/pages/result/result' });
   },
 
   onDeleteHistory(e) {
-    const idx = e.currentTarget.dataset.index;
-    const next = history.deleteHistory(idx).map((h) => ({
-      noteId: h.noteId,
-      platform: h.platform,
-      platformText: history.platformName(h.platform),
-      title: h.title,
-      author: h.author,
-      timeText: h.timeText,
-      data: h.data,
-    }));
-    this.setData({ history: next });
-    history.updateHistoryBadge();
+    const targetKey = e.currentTarget.dataset.key;
+    if (!targetKey) return;
+    history.deleteHistoryByKey(targetKey);
+    this.refreshList();
   },
 
   onClearHistory() {
-    this.setData({ history: [] });
     history.clearHistory();
-    history.updateHistoryBadge();
+    this.setData({ filter: 'all' }, () => this.refreshList());
   },
 });

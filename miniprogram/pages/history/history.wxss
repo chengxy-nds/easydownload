@@ -1,12 +1,118 @@
-/* Super 下载 · 小程序版历史页样式（tabBar 第二栏，白卡列表） */
-.page { padding: 32rpx 24rpx 160rpx; background: #EDEDED; min-height: 100vh; box-sizing: border-box; }
-.history-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24rpx; }
-.page-title { font-size: 40rpx; font-weight: 600; }
-.hint { font-size: 24rpx; color: #888; }
-.history-list { background: #fff; border: 1px solid #e5e5e5; border-radius: 24rpx; padding: 4rpx 28rpx; box-sizing: border-box; }
-.history-item { display: flex; justify-content: space-between; align-items: center; padding: 24rpx 0; border-bottom: 1px solid #eee; font-size: 28rpx; }
+/* Super 下载 · 小程序版历史页样式（与 Web 端同源） */
+.page {
+  padding: 24rpx 26rpx 196rpx;
+  background: #F5F6FA;
+  min-height: 100vh;
+  box-sizing: border-box;
+}
+
+.history-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20rpx;
+  margin-bottom: 24rpx;
+  padding: 4rpx 6rpx 0;
+}
+.history-title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 14rpx;
+}
+.page-title {
+  font-size: 40rpx;
+  font-weight: 800;
+  color: #111827;
+}
+.page-sub {
+  font-size: 24rpx;
+  color: #8E95A5;
+}
+
+.filter-seg {
+  margin-bottom: 24rpx;
+}
+
+.empty-card {
+  padding: 88rpx 40rpx;
+  text-align: center;
+}
+.empty-circle {
+  width: 100rpx;
+  height: 100rpx;
+  margin: 0 auto 22rpx;
+  border-radius: 50%;
+  background: #E9FAF0;
+  color: #059669;
+  font-size: 42rpx;
+  line-height: 100rpx;
+  text-align: center;
+}
+.empty-title {
+  display: block;
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #4B5563;
+  margin-bottom: 32rpx;
+}
+button.empty-cta {
+  width: 260rpx !important;
+  margin: 0 auto !important;
+  height: 82rpx;
+  font-size: 27rpx;
+}
+
+.history-list {
+  padding: 10rpx 32rpx;
+}
+.history-item {
+  display: flex;
+  align-items: center;
+  gap: 22rpx;
+  padding: 26rpx 0;
+  border-bottom: 1px solid #F0F2F7;
+}
 .history-item:last-child { border-bottom: none; }
-.history-main { display: flex; flex-direction: column; flex: 1; }
-.history-small { color: #999; font-size: 24rpx; margin-top: 8rpx; }
-.history-del { border: none; background: none; color: #b3261e; font-size: 26rpx; padding: 0 0 0 20rpx; flex: none; white-space: nowrap; }
-.history-del::after { border: none; }
+.history-main {
+  flex: 1;
+  min-width: 0;
+}
+.history-title {
+  display: -webkit-box;
+  font-size: 27rpx;
+  font-weight: 600;
+  color: #111827;
+  line-height: 1.45;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+.history-small {
+  display: block;
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  color: #8E95A5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+button.history-del {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto !important;
+  min-height: 0;
+  margin: 0 !important;
+  border: none;
+  border-radius: 999rpx;
+  background: #F2F4F8;
+  color: #8E95A5;
+  font-size: 22rpx;
+  font-weight: 600;
+  height: 52rpx;
+  line-height: 1;
+  padding: 0 22rpx !important;
+  flex: none;
+  white-space: nowrap;
+}

@@ -1,45 +1,358 @@
-/* Super 下载 · 小程序版结果页样式（和网页版结果页同一套：状态标签 + 橙色大号数字 → 作者/标题 → 小尺寸下载动作 → 视频/图片 → 文案沉底；字体按手机端收小，文案不是重点，最小最淡） */
-.page { padding: 32rpx 24rpx 64rpx; background: #EDEDED; min-height: 100vh; box-sizing: border-box; }
-.result-top { margin-bottom: 24rpx; }
-.result { background: #fff; border: 1px solid #e5e5e5; border-radius: 24rpx; padding: 32rpx; box-sizing: border-box; }
-.result-status { display: flex; align-items: center; gap: 16rpx; margin-bottom: 4rpx; }
-.status-pill { font-size: 24rpx; font-weight: 600; color: #07C160; background: #e8f7ee; border-radius: 40rpx; padding: 6rpx 20rpx; white-space: nowrap; }
-.result-stat { display: flex; align-items: baseline; gap: 16rpx; margin: 12rpx 0 24rpx; }
-.stat-num { font-size: 68rpx; font-weight: 700; line-height: 1; color: #f59e0b; }
-.stat-label { font-size: 24rpx; color: #888; }
-.via { font-size: 24rpx; color: #888; margin-bottom: 16rpx; }
-.author { display: flex; align-items: center; margin: 0 0 12rpx; color: #555; font-size: 26rpx; }
-.avatar { width: 72rpx; height: 72rpx; border-radius: 50%; background: #eee; margin-right: 20rpx; }
-.platform-tag { font-size: 24rpx; color: #07C160; background: #e8f7ee; border-radius: 8rpx; padding: 4rpx 12rpx; margin-left: 16rpx; white-space: nowrap; }
-.h2 { display: block; font-size: 32rpx; font-weight: 600; line-height: 1.4; margin-bottom: 24rpx; }
-/* 动作行：三个按钮放同一行，全部下载占满剩余宽度，另外两个按内容收窄（之前 wrap 会叠成三行满宽大按钮） */
-.actions { display: flex; flex-wrap: nowrap; gap: 16rpx; margin-bottom: 32rpx; }
-.actions .btn.primary { flex: 1; }
-.actions .btn.ghost { flex: none; }
-.video-block { margin-bottom: 8rpx; }
-.parts-row { display: flex; align-items: center; margin-bottom: 20rpx; font-size: 26rpx; color: #555; }
-.parts-label { margin-right: 16rpx; flex: none; }
-.parts-picker { flex: 1; }
-.parts-pick { background: #fff; border: 1px solid #e5e5e5; border-radius: 16rpx; padding: 16rpx 20rpx; font-size: 26rpx; color: #1a1a1a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.player { width: 100%; border-radius: 24rpx; background: #000; max-height: 70vh; }
-.hint { font-size: 24rpx; color: #888; margin: 8rpx 0 0; }
-.grid-head { margin: 32rpx 0 20rpx; font-size: 26rpx; border-top: 1px solid #f0f0f0; padding-top: 28rpx; }
-.badge { font-size: 22rpx; border-radius: 8rpx; padding: 2rpx 10rpx; color: #fff; }
-.badge.original { background: #07C160; }
-.badge.preview { background: #999; }
-.grid { display: flex; flex-wrap: wrap; justify-content: space-between; margin-top: 20rpx; }
-.card { width: 48%; background: #fff; border: 1px solid #e5e5e5; border-radius: 24rpx; overflow: hidden; margin-bottom: 20rpx; box-sizing: border-box; }
-.card-img { width: 100%; height: 440rpx; display: block; background: #eee; }
-.grid.single .card { width: 100%; }
+/* Super 下载 · 小程序版结果页样式（媒体置顶，去噪去重） */
+.page {
+  padding: 20rpx 24rpx 120rpx;
+  background: #F5F6FA;
+  min-height: 100vh;
+  box-sizing: border-box;
+}
+
+.result-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-bottom: 20rpx;
+}
+button.nav-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto !important;
+  margin: 0 !important;
+  height: 64rpx;
+  min-height: 0;
+  line-height: 1;
+  padding: 0 26rpx !important;
+  border: none;
+  border-radius: 999rpx;
+  background: #FFFFFF;
+  box-shadow: 0 4rpx 18rpx rgba(15, 23, 42, 0.05);
+  color: #111827;
+  font-size: 24rpx;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.nav-right {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+.nav-meta {
+  font-size: 22rpx;
+  font-weight: 500;
+  color: #8E95A5;
+}
+.nav-platform {
+  display: inline-flex;
+  align-items: center;
+  gap: 10rpx;
+  padding: 10rpx 22rpx;
+  border-radius: 999rpx;
+  background: #FFFFFF;
+  box-shadow: 0 4rpx 18rpx rgba(15, 23, 42, 0.05);
+  font-size: 23rpx;
+  font-weight: 600;
+  color: #111827;
+}
+
+.result-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 22rpx;
+}
+
+/* 1. 视频主卡（大画面紧贴顶部） */
+.media-card {
+  padding: 20rpx 20rpx 24rpx;
+}
+.parts-row {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  margin-bottom: 18rpx;
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #4B5563;
+}
+.parts-label { flex: none; }
+.parts-picker { flex: 1; min-width: 0; }
+.parts-pick {
+  background: #F2F4F8;
+  border-radius: 20rpx;
+  padding: 16rpx 22rpx;
+  font-size: 24rpx;
+  color: #111827;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.player {
+  width: 100%;
+  border-radius: 26rpx;
+  background: #0F172A;
+  max-height: 68vh;
+}
+.video-actions {
+  display: flex;
+  gap: 14rpx;
+  margin-top: 20rpx;
+}
+button.btn-cta.video-primary {
+  flex: 1;
+  width: auto !important;
+  height: 88rpx;
+  border-radius: 24rpx;
+}
+button.btn-soft.video-side {
+  flex: none;
+  width: 132rpx !important;
+  height: 88rpx;
+  padding: 0 !important;
+  border-radius: 24rpx;
+  font-size: 26rpx;
+  color: #4B5563;
+}
+.hint {
+  font-size: 22rpx;
+  color: #8E95A5;
+  margin-top: 14rpx;
+  line-height: 1.5;
+}
+
+/* 2. 图片网格卡 */
+.section-card {
+  padding: 26rpx 24rpx 14rpx;
+}
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14rpx;
+  margin-bottom: 18rpx;
+}
+.img-head-left {
+  display: flex;
+  align-items: baseline;
+  gap: 12rpx;
+}
+.card-title {
+  font-size: 29rpx;
+  font-weight: 700;
+  color: #111827;
+  white-space: nowrap;
+}
+.quality-pct {
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #059669;
+}
+.img-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+}
+button.pill-action.primary-cta-pill {
+  background: linear-gradient(135deg, #07C160 0%, #05A954 100%) !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 6rpx 16rpx rgba(7, 193, 96, 0.24);
+}
+.quality-bar-wrap {
+  margin: -4rpx 0 18rpx;
+}
+.quality-bar {
+  height: 8rpx;
+  border-radius: 999rpx;
+  background: #F2F4F8;
+  overflow: hidden;
+}
+.quality-fill {
+  height: 100%;
+  border-radius: 999rpx;
+  background: linear-gradient(90deg, #07C160, #10B981);
+}
+
+.grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin-top: 8rpx;
+}
+.img-card {
+  width: 48.5%;
+  background: #F2F4F8;
+  border-radius: 26rpx;
+  overflow: hidden;
+  margin-bottom: 20rpx;
+  box-sizing: border-box;
+}
+.grid.single .img-card { width: 100%; }
+.thumb-wrap {
+  position: relative;
+  width: 100%;
+  background: #E8ECF3;
+}
+.card-img {
+  width: 100%;
+  height: 400rpx;
+  display: block;
+}
 .grid.single .card-img { height: auto; }
-.card-meta { padding: 16rpx; font-size: 22rpx; color: #666; display: flex; justify-content: space-between; align-items: center; }
-.size { white-space: nowrap; }
-.save { width: 100%; border: none; border-top: 1px solid #eee; border-radius: 0; background: #fff; padding: 0; height: 72rpx; line-height: 72rpx; font-size: 26rpx; color: #07C160; font-weight: 600; }
-.save.live { color: #c2185b; }
-.copy-block { border-top: 1px solid #f0f0f0; margin-top: 36rpx; padding-top: 28rpx; }
-.body-text { display: block; white-space: pre-wrap; word-break: break-all; font-size: 26rpx; color: #666; margin-bottom: 20rpx; }
-.tags { display: flex; flex-wrap: wrap; }
-.tag { background: #F7F7F7; border-radius: 40rpx; padding: 6rpx 20rpx; font-size: 22rpx; color: #555; margin: 0 12rpx 12rpx 0; }
-.empty { text-align: center; padding: 120rpx 0; }
-.empty-text { display: block; font-size: 28rpx; color: #888; margin-bottom: 32rpx; }
-.empty-btn { display: inline-block; width: 300rpx; flex: none; }
+.badge {
+  position: absolute;
+  top: 14rpx;
+  left: 14rpx;
+  font-size: 20rpx;
+  font-weight: 700;
+  border-radius: 999rpx;
+  padding: 4rpx 14rpx;
+  color: #FFFFFF;
+}
+.badge.original { background: rgba(7, 193, 96, 0.92); }
+.badge.preview { background: rgba(17, 24, 39, 0.56); }
+.thumb-index {
+  position: absolute;
+  top: 14rpx;
+  right: 14rpx;
+  font-size: 20rpx;
+  font-weight: 600;
+  color: #FFFFFF;
+  background: rgba(15, 23, 42, 0.5);
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+}
+.card-foot {
+  padding: 14rpx;
+}
+.card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8rpx;
+  margin-bottom: 10rpx;
+  font-size: 20rpx;
+  color: #8E95A5;
+}
+.size {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.live-pill {
+  font-size: 18rpx;
+  font-weight: 700;
+  color: #E11D48;
+  background: #FFF1F2;
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  flex: none;
+}
+.card-actions {
+  display: flex;
+  gap: 10rpx;
+}
+button.save {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  width: auto !important;
+  min-height: 0;
+  margin: 0 !important;
+  border: none;
+  border-radius: 18rpx;
+  background: #FFFFFF;
+  padding: 0 8rpx !important;
+  height: 62rpx;
+  line-height: 1;
+  font-size: 24rpx;
+  color: #059669;
+  font-weight: 700;
+  box-shadow: 0 2rpx 6rpx rgba(15, 23, 42, 0.04);
+}
+button.save.live { color: #E11D48; }
+
+/* 3. 沉底精简信息卡（作者 + 去重文案） */
+.info-card {
+  padding: 26rpx 28rpx;
+}
+.info-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+.author {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+  flex: 1;
+  min-width: 0;
+}
+.avatar {
+  width: 50rpx;
+  height: 50rpx;
+  border-radius: 50%;
+  background: #E8ECF3;
+  flex: none;
+}
+.author-name {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #374151;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.info-title {
+  display: block;
+  margin-top: 18rpx;
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #111827;
+  line-height: 1.45;
+  word-break: break-word;
+}
+.body-text {
+  display: block;
+  margin-top: 14rpx;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 24rpx;
+  line-height: 1.65;
+  color: #6B7280;
+}
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  margin-top: 16rpx;
+}
+.tag {
+  background: #F2F4F8;
+  border-radius: 999rpx;
+  padding: 6rpx 16rpx;
+  font-size: 21rpx;
+  color: #6B7280;
+}
+.via {
+  margin-top: 14rpx;
+  font-size: 20rpx;
+  color: #9CA3AF;
+}
+
+.empty {
+  text-align: center;
+  padding: 92rpx 36rpx;
+}
+.empty-text {
+  display: block;
+  font-size: 28rpx;
+  color: #8E95A5;
+  margin-bottom: 32rpx;
+}
+button.btn-cta.empty-btn {
+  width: 260rpx !important;
+  margin: 0 auto !important;
+  height: 82rpx;
+  font-size: 28rpx;
+}

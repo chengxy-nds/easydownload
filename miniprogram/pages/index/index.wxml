@@ -1,20 +1,61 @@
 <view class="page">
-  <view class="header">
-    <text class="title">Super 下载</text>
-    <text class="sub">粘贴链接，解析原图与视频，下载到本地。</text>
-  </view>
-
-  <view class="parse-card">
-    <textarea class="input" value="{{input}}" bindinput="onInput" placeholder="粘贴链接，或 App 里复制的整段分享文案" auto-height maxlength="-1" />
-    <button class="btn primary parse-main" bindtap="onParse" disabled="{{parsing}}">{{parsing ? '解析中…' : '解析'}}</button>
-    <view class="msg {{parseMsgOk ? 'ok' : ''}}" wx:if="{{parseMsg}}">{{parseMsg}}</view>
-    <view class="parse-sub-btns">
-      <button class="btn ghost small" bindtap="onClear">清空</button>
-      <button class="btn ghost small" bindtap="onPaste">粘贴</button>
+  <!-- 顶部支持平台卡 -->
+  <view class="card-surface hero-card">
+    <view class="hero-main">
+      <text class="hero-label">支持平台</text>
+      <view class="kpi-value">
+        <text class="kpi-num">9</text>
+        <text class="kpi-unit">平台</text>
+      </view>
+    </view>
+    <view class="platform-icons">
+      <view class="picon picon-1"></view>
+      <view class="picon picon-2"></view>
+      <view class="picon picon-3"></view>
+      <view class="picon picon-4"></view>
+      <view class="picon picon-5"></view>
+      <view class="picon picon-6"></view>
+      <view class="picon picon-7"></view>
+      <view class="picon picon-8"></view>
+      <view class="picon picon-9"></view>
     </view>
   </view>
 
-  <view class="footer"><text class="footer-line">仅供个人保存使用，请尊重原创，不要商用和批量搬运。</text><text class="footer-line">解析失败，换个网络或稍后再试。</text></view>
+  <!-- 解析主卡 -->
+  <view class="card-surface parse-card">
+    <view class="input-well">
+      <textarea class="input" value="{{input}}" bindinput="onInput" placeholder="粘贴分享链接或文案" auto-height maxlength="-1" />
+    </view>
+    <view class="parse-actions">
+      <button class="btn-soft parse-side primary-soft" bindtap="onPaste">粘贴</button>
+      <button class="btn-cta parse-main" bindtap="onParse" disabled="{{parsing}}">{{parsing ? '解析中…' : '立即解析'}}</button>
+      <button class="btn-soft parse-side" bindtap="onClear">清空</button>
+    </view>
+  </view>
+
+  <!-- 最近解析（仅在有记录时显示，无记录不堆废话教程） -->
+  <view class="card-surface recent-card" wx:if="{{recentList.length}}">
+    <view class="card-head">
+      <text class="card-title">最近解析</text>
+      <text class="link-more" bindtap="onGoHistory">全部 ›</text>
+    </view>
+    <view class="recent-list">
+      <block wx:for="{{recentList}}" wx:key="key">
+        <view class="recent-row" bindtap="onOpenRecent" data-index="{{index}}">
+          <view class="plat-mono {{item.monoClass}}">{{item.mono}}</view>
+          <view class="recent-body">
+            <text class="recent-title">{{item.title}}</text>
+            <text class="recent-meta">{{item.metaText}}</text>
+          </view>
+          <text class="recent-arrow">›</text>
+        </view>
+      </block>
+    </view>
+  </view>
+
+  <view class="footer">
+    <text class="footer-line">仅供个人保存使用，请尊重原创，不要商用和批量搬运。</text>
+  </view>
 
   <view class="toast" wx:if="{{toast.show}}">
     <text>{{toast.text}}</text>

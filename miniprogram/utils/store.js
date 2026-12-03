@@ -1,18 +1,23 @@
 'use strict';
 /**
  * 当前解析结果共享 store：首页解析成功后放进来，结果页读它。
- * 不用页面参数传大对象（解析结果含图片列表，超长参数不可靠）；
- * 结果页每次打开都重新读 store，不靠页面栈传值。
- * B 站直链带签名约 25 分钟过期，结果页打开时按同一规则重新解析（见结果页）。
+ * 区分新鲜解析与历史缓存，避免刚解析完 B 站进结果页立刻二次重解析。
  */
+const BILI_STALE_MS = 20 * 60 * 1000;
+
 let current = null;
 let currentVia = '';
+let currentSavedAt = 0;
+let currentFromHistory = false;
 let clearInput = false;
 
 module.exports = {
-  setCurrentResult(data, via) {
+  setCurrentResult(data, via, opts) {
+    const o = opts || {};
     current = data || null;
     currentVia = via || '';
+    currentFromHistory = !!o.fromHistory;
+    currentSavedAt = typeof o.savedAt === 'number' ? o.savedAt : Date.now();
   },
   getCurrentResult() {
     return current;
@@ -20,11 +25,18 @@ module.exports = {
   getCurrentVia() {
     return currentVia;
   },
+  /** 仅从历史页打开或距上次解析超过 20 分钟时，才在后台刷新 B 站直链。 */
+  shouldReparseBilibili() {
+    if (!current || current.platform !== 'bilibili' || !current.sourceUrl) return false;
+    if (currentFromHistory) return true;
+    return Date.now() - currentSavedAt > BILI_STALE_MS;
+  },
   clearCurrentResult() {
     current = null;
     currentVia = '';
+    currentSavedAt = 0;
+    currentFromHistory = false;
   },
-  /** 结果页“← 重新解析”回首页时，要求首页清空输入框。 */
   requestClearInput() {
     clearInput = true;
   },

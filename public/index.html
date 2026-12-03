@@ -3,29 +3,54 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Super 下载 · 小红书 / 抖音 / 快手 / 哔哩哔哩 / 微博</title>
-<meta name="description" content="粘贴链接，解析原图与视频，下载到本地。">
+<title>Super 下载 · 9 大平台原图与视频解析</title>
+<meta name="description" content="粘贴链接，解析高清原图与视频，一键下载到本地。">
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
 <main class="page">
-  <header>
-    <h1>Super 下载</h1>
-    <p class="sub">粘贴链接，解析原图与视频，下载到本地。</p>
-  </header>
-
-  <!-- 首页：只有解析入口 -->
+  <!-- ==================== 首页 ==================== -->
   <section id="view-home" class="view">
-    <section class="parse-box parse-card">
-      <textarea id="input" rows="3" placeholder="粘贴链接，或 App 里复制的整段分享文案"></textarea>
-      <button id="parseBtn" class="btn primary parse-main" type="button">解析</button>
-      <div class="parse-sub">
-        <p id="parseMsg" class="msg" hidden></p>
-        <div class="parse-sub-btns">
-          <button id="clearBtn" class="btn ghost small" type="button">清空</button>
-          <button id="pasteBtn" class="btn ghost small" type="button">粘贴</button>
+    <!-- 顶部支持平台卡 -->
+    <section class="card-surface hero-card">
+      <div class="hero-main">
+        <span class="hero-label">支持平台</span>
+        <div class="hero-kpi" id="heroKpi">
+          <div class="kpi-value"><span id="heroKpiNum">9</span><small id="heroKpiUnit">平台</small></div>
         </div>
       </div>
+      <div class="platform-icons" aria-label="支持平台图标">
+        <span class="picon picon-1"></span>
+        <span class="picon picon-2"></span>
+        <span class="picon picon-3"></span>
+        <span class="picon picon-4"></span>
+        <span class="picon picon-5"></span>
+        <span class="picon picon-6"></span>
+        <span class="picon picon-7"></span>
+        <span class="picon picon-8"></span>
+        <span class="picon picon-9"></span>
+      </div>
+    </section>
+
+    <!-- 解析主卡片 -->
+    <section class="card-surface parse-card">
+      <div class="input-well">
+        <textarea id="input" rows="4" placeholder="粘贴分享链接或文案"></textarea>
+      </div>
+      <div class="parse-actions">
+        <button id="pasteBtn" class="btn-soft parse-side primary-soft" type="button">粘贴</button>
+        <button id="parseBtn" class="btn-cta parse-main" type="button">立即解析</button>
+        <button id="clearBtn" class="btn-soft parse-side" type="button">清空</button>
+      </div>
+    </section>
+
+    <!-- 最近解析（仅在有历史时展示） -->
+    <section id="recentCard" class="card-surface recent-card" hidden>
+      <div class="card-head">
+        <span class="card-title">最近解析</span>
+        <button id="recentMoreBtn" class="link-more" type="button">全部 ›</button>
+      </div>
+      <div id="recentList" class="recent-list"></div>
     </section>
 
     <div class="ad-slot" aria-label="广告位占位">
@@ -33,82 +58,117 @@
       <p>广告位（占位）</p>
     </div>
 
-    <footer>解析失败，换个网络或稍后再试。</footer>
+    <footer class="home-footer">仅供个人保存使用</footer>
   </section>
 
-  <!-- 结果页 -->
+  <!-- ==================== 结果页（媒体置顶，去噪去重） ==================== -->
   <section id="view-result" class="view" hidden>
-    <div class="result-top">
-      <button id="backBtn" class="btn ghost small back-btn" type="button">← 重新解析</button>
+    <div class="result-nav">
+      <button id="backBtn" class="nav-back" type="button">← 重新解析</button>
+      <div class="nav-right">
+        <span id="videoMeta" class="nav-meta" hidden></span>
+        <span id="resultPlatform" class="nav-platform"></span>
+      </div>
     </div>
-    <section id="result" class="result">
-      <div class="result-status">
-        <span class="status-pill ok">解析成功</span>
-        <span id="resultPlatform" class="platform-tag"></span>
-      </div>
-      <div class="result-stat" id="resultStat">
-        <span class="stat-num" id="statNum"></span>
-        <span class="stat-label" id="statLabel"></span>
-      </div>
 
-      <div class="author" id="author"></div>
-      <h2 id="title"></h2>
-
-      <div class="actions" id="topActions"></div>
-
-      <div id="videoBlock" class="video-block" hidden>
+    <section id="result" class="result-stack">
+      <!-- 1. 主角置顶：视频卡 -->
+      <div id="videoBlock" class="card-surface media-card" hidden>
         <div id="partsRow" class="parts-row" hidden>
           <label for="partSelect">分 P</label>
           <select id="partSelect"></select>
         </div>
         <video id="videoPlayer" controls playsinline preload="metadata" referrerpolicy="no-referrer"></video>
-        <div class="row video-actions">
-          <button id="dlVideoBtn" class="btn primary" type="button">下载视频</button>
-          <button id="dlAudioBtn" class="btn ghost small" type="button" hidden>下载音频</button>
+        <div class="video-actions">
+          <button id="dlVideoBtn" class="btn-cta video-primary" type="button">下载视频</button>
+          <button id="dlAudioBtn" class="btn-soft video-side" type="button" hidden>音频</button>
+          <button id="dlVideoCoverBtn" class="btn-soft video-side" type="button" hidden>封面</button>
         </div>
         <p id="audioNote" class="hint" hidden></p>
-        <p id="videoMeta" class="hint" hidden></p>
         <p id="videoNote" class="hint" hidden></p>
         <p id="videoShareHint" class="hint" hidden>点“下载视频”后，在分享页选“存储视频”，直接存到相册</p>
       </div>
 
-      <div class="grid-head">
-        <span id="imgCount"></span>
-        <span class="legend" id="imgLegend"><i class="badge original">原图</i> 高清原图 · <i class="badge preview">预览图</i> 1080 预览</span>
+      <!-- 2. 主角置顶：图片网格卡 -->
+      <div id="imageSection" class="card-surface section-card" hidden>
+        <div class="card-head">
+          <div class="img-head-left">
+            <span id="imgCount" class="card-title"></span>
+            <span id="imgQualityPct" class="quality-pct" hidden></span>
+          </div>
+          <div id="topActions" class="img-head-actions"></div>
+        </div>
+        <div id="qualityBarWrap" class="quality-bar-wrap" hidden>
+          <div class="quality-bar"><i id="qualityBarFill"></i></div>
+        </div>
+        <p id="imageNote" class="hint" hidden></p>
+        <div id="grid" class="grid"></div>
       </div>
-      <p id="imageNote" class="hint" hidden></p>
-      <div id="grid" class="grid"></div>
 
+      <!-- 广告位占位 -->
       <div class="ad-slot" aria-label="广告位占位">
         <span class="ad-label">广告</span>
         <p>广告位（占位）</p>
       </div>
 
-      <div class="copy-block">
-        <p id="body" class="body-text"></p>
+      <!-- 3. 沉底精简信息卡（作者 + 复制 + 去重正文与话题） -->
+      <div id="copySection" class="card-surface info-card" hidden>
+        <div class="info-head">
+          <div class="author" id="author"></div>
+          <div class="info-tools">
+            <button id="copyQuickBtn" class="pill-action primary-soft" type="button">复制文案</button>
+            <button id="dlTxtBtn" class="pill-action hide-mobile" type="button">.txt</button>
+          </div>
+        </div>
+        <h2 id="title" class="info-title" hidden></h2>
+        <p id="body" class="body-text" hidden></p>
         <div id="tags" class="tags"></div>
       </div>
     </section>
   </section>
 
-  <!-- 历史页 -->
+  <!-- ==================== 历史页 ==================== -->
   <section id="view-history" class="view" hidden>
-    <div class="history-head">
-      <h2 class="page-title">解析历史</h2>
-      <button id="clearHistoryBtn" class="btn ghost small" type="button">清空历史</button>
+    <div class="history-top">
+      <div class="history-title-row">
+        <h2 class="page-title">解析历史</h2>
+        <span id="historySub" class="page-sub"></span>
+      </div>
+      <button id="clearHistoryBtn" class="pill-action danger-soft" type="button" hidden>清空</button>
     </div>
-    <p id="historyEmpty" class="hint">还没有解析记录。</p>
-    <div id="historyList" class="history-list"></div>
+
+    <!-- iOS 分段筛选栏（全部 / 图文 / 视频） -->
+    <div id="historyFilterTrack" class="seg-track filter-seg" hidden role="tablist" aria-label="按类型筛选">
+      <button class="seg-btn active" type="button" data-filter="all">全部</button>
+      <button class="seg-btn" type="button" data-filter="image">图文</button>
+      <button class="seg-btn" type="button" data-filter="video">视频</button>
+    </div>
+
+    <div id="historyEmpty" class="card-surface empty-card" hidden>
+      <div class="empty-circle">✦</div>
+      <p class="empty-title">暂无记录</p>
+      <button id="emptyGoHomeBtn" class="btn-cta empty-cta" type="button">去解析</button>
+    </div>
+
+    <div id="historyList" class="card-surface history-list" hidden></div>
   </section>
 </main>
 
+<!-- 大图预览灯箱 -->
+<div id="lightbox" class="lightbox" hidden role="dialog" aria-modal="true" aria-label="图片预览">
+  <button id="lightboxClose" class="lightbox-close" type="button" aria-label="关闭预览">×</button>
+  <img id="lightboxImg" alt="大图预览" referrerpolicy="no-referrer">
+  <div id="lightboxCaption" class="lightbox-caption"></div>
+</div>
+
+<!-- 底部导航栏 -->
 <nav class="tabbar" aria-label="底部导航">
   <a href="#/" class="tab" id="tab-home">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/></svg>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/></svg>
     <span>解析</span>
   </a>
   <a href="#/history" class="tab" id="tab-history">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><polyline points="12 7.5 12 12 15.5 13.5"/></svg>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><polyline points="12 7.5 12 12 15.5 13.8"/></svg>
     <span>历史</span>
     <i class="tab-badge" id="historyBadge" hidden></i>
   </a>

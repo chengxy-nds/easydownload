@@ -1,10 +1,50 @@
 'use strict';
 /**
- * 解析历史（本地存储）：首页保存、历史页读 / 删 / 清空、结果页换分 P 后更新。
- * 历史页是 tabBar 页，角标在这里统一维护（自定义 tabBar，没有 wx.setTabBarBadge，见 updateHistoryBadge）。
+ * 解析历史（本地存储）+ 平台视觉元数据（首页、结果页、历史页共用）。
  */
 const HISTORY_KEY = 'super-download-history';
 const HISTORY_MAX = 30;
+
+const PLATFORM_META = {
+  xiaohongshu: { name: '小红书', mono: '红', dot: 'pdot-xhs', monoClass: 'mono-xiaohongshu' },
+  douyin: { name: '抖音', mono: '抖', dot: 'pdot-dy', monoClass: 'mono-douyin' },
+  kuaishou: { name: '快手', mono: '快', dot: 'pdot-ks', monoClass: 'mono-kuaishou' },
+  bilibili: { name: '哔哩哔哩', mono: 'B', dot: 'pdot-bili', monoClass: 'mono-bilibili' },
+  weibo: { name: '微博', mono: '微', dot: 'pdot-wb', monoClass: 'mono-weibo' },
+  twitter: { name: 'X', mono: 'X', dot: 'pdot-x', monoClass: 'mono-twitter' },
+  instagram: { name: 'Instagram', mono: 'IG', dot: 'pdot-ig', monoClass: 'mono-instagram' },
+  reddit: { name: 'Reddit', mono: 'R', dot: 'pdot-rd', monoClass: 'mono-reddit' },
+  tiktok: { name: 'TikTok', mono: 'TT', dot: 'pdot-tt', monoClass: 'mono-tiktok' },
+};
+
+function platformMeta(p) {
+  return PLATFORM_META[p] || PLATFORM_META.xiaohongshu;
+}
+
+function platformName(p) {
+  return platformMeta(p).name;
+}
+
+function fmtRelativeTime(ts) {
+  if (!ts) return '';
+  const diff = Math.max(0, Date.now() - Number(ts));
+  const min = Math.floor(diff / 60000);
+  if (min < 1) return '刚刚';
+  if (min < 60) return min + ' 分钟前';
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return hr + ' 小时前';
+  const day = Math.floor(hr / 24);
+  if (day < 7) return day + ' 天前';
+  const d = new Date(ts);
+  return (d.getMonth() + 1) + '/' + d.getDate();
+}
+
+function itemMediaType(h) {
+  const d = h && h.data;
+  if (d && d.video && d.video.url && !(d.images && d.images.length)) return 'video';
+  if (d && d.noteType === 'video') return 'video';
+  return 'image';
+}
 
 function loadHistory() {
   try {
@@ -15,8 +55,13 @@ function loadHistory() {
   }
 }
 
+function historyKeyOf(h) {
+  return ((h && h.platform) || '') + ':' + ((h && h.noteId) || '');
+}
+
 function saveHistory(data) {
-  const list = loadHistory().filter((h) => h.noteId !== data.noteId);
+  const key = historyKeyOf(data);
+  const list = loadHistory().filter((h) => historyKeyOf(h) !== key);
   list.unshift({
     noteId: data.noteId,
     platform: data.platform,
@@ -29,7 +74,6 @@ function saveHistory(data) {
   try {
     wx.setStorageSync(HISTORY_KEY, list.slice(0, HISTORY_MAX));
   } catch (e) {
-    // 存储满了就只留最近 10 条再试一次，仍失败就跳过，不打断主流程。
     try {
       wx.setStorageSync(HISTORY_KEY, list.slice(0, 10));
     } catch (e2) {
@@ -37,6 +81,16 @@ function saveHistory(data) {
     }
   }
   return loadHistory();
+}
+
+function deleteHistoryByKey(targetKey) {
+  const next = loadHistory().filter((h) => historyKeyOf(h) !== targetKey);
+  try {
+    wx.setStorageSync(HISTORY_KEY, next);
+  } catch (err) {
+    // 忽略
+  }
+  return next;
 }
 
 function deleteHistory(index) {
@@ -58,7 +112,6 @@ function clearHistory() {
   return [];
 }
 
-/** 历史 tab 角标：自定义 tabBar 没有 wx.setTabBarBadge，改走当前 tab 页的 getTabBar().setData。 */
 function updateHistoryBadge() {
   const n = loadHistory().length;
   try {
@@ -71,6 +124,7 @@ function updateHistoryBadge() {
   }
 }
 
+<<<<<<< Updated upstream
 function platformName(p) {
   return p === 'douyin'
     ? '抖音'
@@ -85,13 +139,20 @@ function platformName(p) {
             : '小红书';
 }
 
+=======
+>>>>>>> Stashed changes
 module.exports = {
   HISTORY_KEY,
   HISTORY_MAX,
+  historyKeyOf,
   loadHistory,
   saveHistory,
   deleteHistory,
+  deleteHistoryByKey,
   clearHistory,
   updateHistoryBadge,
   platformName,
+  platformMeta,
+  fmtRelativeTime,
+  itemMediaType,
 };

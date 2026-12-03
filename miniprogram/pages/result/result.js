@@ -1,7 +1,5 @@
 'use strict';
-/* Super 下载 · 小程序版结果页：只负责展示一条解析结果、下载保存。
- * 结果从 utils/store.js 读，不经页面参数传大对象。
- * B 站直链带签名约 25 分钟过期：打开结果页时重新解析拿新直链，其他平台直接用缓存结果。 */
+/* Super 下载 · 小程序版结果页：媒体置顶（视频/图片主角），作者与去重文案沉底。 */
 const parse = require('../../utils/parse.js');
 const copytxt = require('../../utils/copytxt.js');
 const store = require('../../utils/store.js');
@@ -34,36 +32,16 @@ function fmtDuration(sec) {
   return h > 0 ? h + ':' + mm + ':' + ss : mm + ':' + ss;
 }
 
-/** 结果页大号数字：有图显示张数，无图显示 1 个视频（和网页版同一规则）。
- * 原图计数只对小红书有意义（只有它做高清原图探测）；其他平台的图片就是平台原尺寸，
- * 不显示“原图 0 张”（看着像解析失败）。 */
-function statOf(data) {
-  const imgs = (data && data.images) || [];
-  const orig = imgs.filter((i) => i.quality === 'original').length;
-  if (imgs.length) {
-    const origPart = data.platform === 'xiaohongshu' ? ' · 原图 ' + orig + ' 张' : '';
-    return {
-      num: String(imgs.length),
-      label: '张图片' + origPart + (data.video ? ' · 含视频' : ''),
-    };
-  }
-  return {
-    num: '1',
-    label: '个视频' + (data.video && data.video.qualityLabel ? ' · ' + data.video.qualityLabel : ''),
-  };
-}
-
-/** 视频清晰度 / 时长 / 分 P 数一行字（模板里不能调函数，先在 JS 里拼好）。 */
 function videoMetaTextOf(data) {
   if (!data) return '';
   const bits = [];
-  if (data.video && data.video.qualityLabel) bits.push(data.video.qualityLabel);
+  if (data.video && data.video.qualityLabel && data.video.qualityLabel !== 'HD') {
+    bits.push(data.video.qualityLabel);
+  }
   if (data.duration) bits.push(fmtDuration(data.duration));
-  if (data.parts && data.parts.length > 1) bits.push(data.parts.length + ' 个分 P');
   return bits.join(' · ');
 }
 
-/** B 站分 P 选择器的选项文字：P1 · 标题（09:28）。 */
 function partNamesOf(data) {
   if (!data || !data.parts) return [];
   return data.parts.map(
@@ -106,10 +84,15 @@ const ResultPage = Object.assign({}, toast, {
   data: {
     result: null,
     platformText: '',
-    statNum: '',
-    statLabel: '',
+    platformDot: '',
     imgCountText: '',
+    origPctText: '',
+    origPct: 0,
+    showImages: false,
     showQuality: false,
+    showTitle: false,
+    hasCopyText: false,
+    showInfoCard: false,
     hasLive: false,
     partNames: [],
     selectedPartIndex: 0,
@@ -122,8 +105,7 @@ const ResultPage = Object.assign({}, toast, {
     const data = store.getCurrentResult();
     if (!data) return;
     this.renderResult(data, store.getCurrentVia());
-    // B 站直链带签名约 25 分钟过期：先显示缓存结果，再后台重新解析拿新直链；失败就留着缓存结果不动。
-    if (data.platform === 'bilibili' && data.sourceUrl) this.reparseBilibili(data.sourceUrl);
+    if (store.shouldReparseBilibili()) this.reparseBilibili(data.sourceUrl);
   },
 
   onUnload() {
@@ -131,10 +113,21 @@ const ResultPage = Object.assign({}, toast, {
   },
 
   renderResult(data, via) {
-    const imgs = data.images || [];
+    const imgs = Array.isArray(data.images) ? data.images : [];
     const originalCount = imgs.filter((i) => i.quality === 'original').length;
-    const stat = statOf(data);
+    const pm = history.platformMeta(data.platform);
+    const titleStr = String(data.title || '').trim();
+    const bodyStr = String(data.body || '').trim();
+    const hasTags = Array.isArray(data.tags) && data.tags.length > 0;
+    const hasAuthor = !!(data.author && (data.author.name || data.author.avatar));
+    // 快手/抖音/微博等平台的 title 是 body 前 60 字截断，避免同一段文案重复展示两次
+    const showTitle = !!titleStr && (!bodyStr || (bodyStr !== titleStr && bodyStr.indexOf(titleStr) !== 0));
+    const hasCopyText = showTitle || !!bodyStr || hasTags;
+    const isXhsImgs = data.platform === 'xiaohongshu' && imgs.length > 0;
+    const origPct = isXhsImgs ? Math.round((originalCount / imgs.length) * 100) : 0;
+
     this.setData({
+<<<<<<< Updated upstream
       // X 的媒体地址换成服务器中转（displayDataOf），显示和下载都走中转，不用开 VPN。
       result: displayDataOf(data),
       platformText: history.platformName(data.platform),
@@ -147,11 +140,24 @@ const ResultPage = Object.assign({}, toast, {
         : '图片 0 张',
       // 原图/预览图徽标只对小红书有意义；其他平台的图片就是平台原尺寸，不贴徽标。
       showQuality: data.platform === 'xiaohongshu',
+=======
+      result: data,
+      platformText: pm.name,
+      platformDot: pm.dot,
+      imgCountText: imgs.length ? imgs.length + ' 张图片' : '',
+      origPctText: isXhsImgs ? '原图 ' + originalCount + '/' + imgs.length : '',
+      origPct,
+      showImages: imgs.length > 0 || !!data.imageNote,
+      showQuality: isXhsImgs,
+      showTitle,
+      hasCopyText,
+      showInfoCard: hasAuthor || hasCopyText,
+>>>>>>> Stashed changes
       hasLive: imgs.some((i) => i.liveVideoUrl),
       partNames: partNamesOf(data),
       selectedPartIndex: data.part ? data.part.page - 1 : 0,
       videoMetaText: videoMetaTextOf(data),
-      viaNote: via === 'vercel' ? '已改用服务器解析' : '',
+      viaNote: via === 'vercel' ? '已自动切换服务器解析' : '',
     });
   },
 
@@ -160,16 +166,13 @@ const ResultPage = Object.assign({}, toast, {
       const out = await parse.parseWithFallback(url);
       if (out.result && out.result.ok) {
         const data = out.result;
-        store.setCurrentResult(data, out.via);
+        store.setCurrentResult(data, out.via, { fromHistory: false });
         history.saveHistory(data);
         this.renderResult(data, out.via);
       }
-    } catch (e) {
-      // 重新解析失败就留着缓存结果，不打断查看。
-    }
+    } catch (e) {}
   },
 
-  /** B 站换分 P：按 ?p=N 重新解析。 */
   async onPickPart(e) {
     const idx = Number((e.detail && e.detail.value) || 0) || 0;
     const data = this.data.result;
@@ -177,18 +180,20 @@ const ResultPage = Object.assign({}, toast, {
     const part = data.parts[idx];
     const url = 'https://www.bilibili.com/video/' + data.noteId + '?p=' + part.page;
     this.setData({ selectedPartIndex: idx });
+    this.showToast('正在切换至 P' + part.page + '…');
     try {
       const out = await parse.parseWithFallback(url);
       if (out.result && out.result.ok) {
         const next = out.result;
-        store.setCurrentResult(next, out.via);
+        store.setCurrentResult(next, out.via, { fromHistory: false });
         history.saveHistory(next);
+        this.hideToast();
         this.renderResult(next, out.via);
       } else {
-        this.showToast(out.result.error || '解析失败，请重试一次。', { ms: 3000 });
+        this.showToast(out.result.error || '切换分 P 失败，请重试', { ms: 3000 });
       }
     } catch (err) {
-      this.showToast('解析失败：' + (err.message || '未知错误') + '，请重试一次。', { ms: 3000 });
+      this.showToast('解析失败：' + (err.message || '未知错误'), { ms: 3000 });
     }
   },
 
@@ -199,7 +204,6 @@ const ResultPage = Object.assign({}, toast, {
 
   // ---------- 保存到相册 ----------
 
-  /** 确保拿到相册授权；用户拒绝时给去设置的指引，绝不静默失败。 */
   ensurePhotoAuth() {
     return new Promise((resolve) => {
       wx.getSetting({
@@ -250,19 +254,33 @@ const ResultPage = Object.assign({}, toast, {
 
   fileSize(filePath) {
     return new Promise((resolve) => {
-      wx.getFileInfo({
-        filePath,
-        success: (r) => resolve(r.size || 0),
-        fail: () => resolve(0),
-      });
+      try {
+        const fsm = wx.getFileSystemManager && wx.getFileSystemManager();
+        if (fsm && typeof fsm.getFileInfo === 'function') {
+          fsm.getFileInfo({
+            filePath,
+            success: (r) => resolve(r.size || 0),
+            fail: () => resolve(0),
+          });
+          return;
+        }
+      } catch (e) {}
+      if (typeof wx.getFileInfo === 'function') {
+        wx.getFileInfo({
+          filePath,
+          success: (r) => resolve(r.size || 0),
+          fail: () => resolve(0),
+        });
+      } else {
+        resolve(0);
+      }
     });
   },
 
-  /** 下载一个文件并存进相册；每次保存都提示文件名和大小，失败写明原因。 */
   async saveToAlbum(url, filename, kind) {
     const okAuth = await this.ensurePhotoAuth();
     if (!okAuth) {
-      this.showToast('没有相册权限，已取消', { ms: 3000 });
+      this.showToast('没有相册权限，已取消', { ms: 2600 });
       return { ok: false, error: '没有相册权限' };
     }
     this.showToast('正在准备 ' + filename + '…');
@@ -286,10 +304,10 @@ const ResultPage = Object.assign({}, toast, {
           });
         });
       }
-      this.showToast('已存入相册：' + filename + (size ? '（' + fmtSize(size) + '）' : ''), { ms: 3500 });
+      this.showToast('已存相册：' + filename + (size ? '（' + fmtSize(size) + '）' : ''), { ms: 3000 });
       return { ok: true, size };
     } catch (err) {
-      this.showToast('保存失败：' + filename + '，' + (err.message || '未知原因'), { ms: 5000 });
+      this.showToast('保存失败：' + (err.message || '未知原因'), { ms: 4000 });
       return { ok: false, error: err.message };
     }
   },
@@ -302,8 +320,7 @@ const ResultPage = Object.assign({}, toast, {
   onSaveImage(e) {
     const idx = e.currentTarget.dataset.index;
     const img = this.data.result.images[idx];
-    const src = img.originalUrl || img.url;
-    this.saveToAlbum(src, this.imageFilename(img), 'image');
+    this.saveToAlbum(img.originalUrl || img.url, this.imageFilename(img), 'image');
   },
 
   onSaveLive(e) {
@@ -330,7 +347,6 @@ const ResultPage = Object.assign({}, toast, {
     this.saveToAlbum(video.url, 'video' + partNo + '.mp4', 'video');
   },
 
-  /** 音频进不了相册：下载后存到小程序本地文件，并如实说明去向。 */
   async onSaveAudio() {
     const url = this.data.result.audioUrl;
     if (!url) return;
@@ -338,36 +354,37 @@ const ResultPage = Object.assign({}, toast, {
     try {
       const tmp = await this.downloadFile(url);
       const size = await this.fileSize(tmp);
+      const fsm = wx.getFileSystemManager();
+      const targetPath = wx.env.USER_DATA_PATH + '/audio.m4a';
       const saved = await new Promise((resolve, reject) => {
-        wx.saveFile({
+        fsm.saveFile({
           tempFilePath: tmp,
-          filePath: wx.env.USER_DATA_PATH + '/audio.m4a',
-          success: (r) => resolve(r.savedFilePath),
+          filePath: targetPath,
+          success: (r) => resolve(r.savedFilePath || targetPath),
           fail: (err) => reject(new Error((err && err.errMsg) || '保存失败')),
         });
       });
-      this.showToast('音频已保存：audio.m4a（' + fmtSize(size) + '），相册只存图片和视频', { ms: 4000 });
+      this.showToast('音频已保存：audio.m4a（' + fmtSize(size) + '）', { ms: 3500 });
       return { ok: true, savedFilePath: saved, size };
     } catch (err) {
-      this.showToast('保存失败：audio.m4a，' + (err.message || '未知原因'), { ms: 5000 });
+      this.showToast('保存失败：' + (err.message || '未知原因'), { ms: 4000 });
       return { ok: false, error: err.message };
     }
   },
 
-  /** 全部下载：只保存图片，逐张顺序存进相册，带进度提示，失败跳过并计数。 */
   async onDownloadAll() {
     const imgs = (this.data.result && this.data.result.images) || [];
     if (!imgs.length) return;
     const okAuth = await this.ensurePhotoAuth();
     if (!okAuth) {
-      this.showToast('没有相册权限，已取消', { ms: 3000 });
+      this.showToast('没有相册权限，已取消', { ms: 2600 });
       return;
     }
     let okCount = 0;
     let failCount = 0;
     for (let i = 0; i < imgs.length; i++) {
       const img = imgs[i];
-      this.setToastProgress(i, imgs.length, '正在保存第 ' + (i + 1) + ' 张 / 共 ' + imgs.length + ' 张');
+      this.setToastProgress(i, imgs.length, '正在保存第 ' + (i + 1) + ' / ' + imgs.length + ' 张');
       try {
         const tmp = await this.downloadFile(img.originalUrl || img.url);
         await new Promise((resolve, reject) => {
@@ -381,46 +398,43 @@ const ResultPage = Object.assign({}, toast, {
       } catch (e) {
         failCount++;
       }
-      this.setToastProgress(i + 1, imgs.length, '正在保存第 ' + (i + 1) + ' 张 / 共 ' + imgs.length + ' 张');
-      if (i < imgs.length - 1) await new Promise((r) => setTimeout(r, 600));
+      this.setToastProgress(i + 1, imgs.length, '正在保存第 ' + (i + 1) + ' / ' + imgs.length + ' 张');
+      if (i < imgs.length - 1) await new Promise((r) => setTimeout(r, 500));
     }
     const hasLive = imgs.some((im) => im.liveVideoUrl);
     const msg =
       failCount === 0
-        ? '已存入相册 ' + okCount + ' 张' + (hasLive ? '；动图 / Live 请点单张' : '')
-        : '成功 ' + okCount + ' 张，失败 ' + failCount + ' 张，点单张“保存”重试';
-    this.showToast(msg, { ms: 4000 });
+        ? '已存相册 ' + okCount + ' 张' + (hasLive ? '，动图/视频请单张保存' : '')
+        : '成功 ' + okCount + ' 张，失败 ' + failCount + ' 张';
+    this.showToast(msg, { ms: 3500 });
   },
-
-  // ---------- 文案与预览 ----------
 
   onCopyText() {
     const data = this.data.result;
     if (!data) return;
-    const text = [data.title, data.body, (data.tags || []).map((t) => '#' + t).join(' ')]
+    const titleStr = String(data.title || '').trim();
+    const bodyStr = String(data.body || '').trim();
+    const includeTitle = !!titleStr && (!bodyStr || (bodyStr !== titleStr && bodyStr.indexOf(titleStr) !== 0));
+    const text = [includeTitle ? titleStr : '', bodyStr, (data.tags || []).map((t) => '#' + t).join(' ')]
       .filter(Boolean)
       .join('\n');
     wx.setClipboardData({
       data: text,
-      success: () => this.showToast('文案已复制', { ms: 2000 }),
-      fail: () => this.showToast('复制失败，长按文案复制', { ms: 3000 }),
+      fail: () => this.showToast('复制失败，请长按文案复制', { ms: 2600 }),
     });
   },
 
-  /**
-   * 保存文案 .txt：写到小程序本地文件后打开文档，用户在分享菜单里自行另存。
-   * 按钮按手机规则隐藏（网页端保留），方法留着，需要时恢复一行 wxml 即可。
-   */
+  /** 按钮按手机规则隐藏，方法保留供按需启用。 */
   async onSaveCopyTxt() {
     const data = this.data.result;
     if (!data) return;
     this.showToast('正在准备文案…');
     try {
       const r = await copytxt.saveCopyTxt(wx, data);
-      this.showToast('文案已保存：' + r.filename + '（' + fmtSize(r.size) + '），已打开文档', { ms: 4000 });
+      this.showToast('文案已保存：' + r.filename + '（' + fmtSize(r.size) + '）', { ms: 3500 });
       return { ok: true, filename: r.filename, size: r.size };
     } catch (err) {
-      this.showToast('保存失败：' + (err.message || '未知原因'), { ms: 5000 });
+      this.showToast('保存失败：' + (err.message || '未知原因'), { ms: 4000 });
       return { ok: false, error: err.message };
     }
   },

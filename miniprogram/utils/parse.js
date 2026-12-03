@@ -12,7 +12,22 @@
  */
 const { createParseCore } = require('./core/parse-core');
 
-const VERCEL_PARSE_URL = 'https://super-download-three.vercel.app/api/parse';
+const DEFAULT_VERCEL_PARSE_URL = 'https://super-download-three.vercel.app/api/parse';
+
+function getVercelParseUrl() {
+  try {
+    if (typeof getApp === 'function') {
+      const app = getApp();
+      if (app && app.globalData && app.globalData.vercelParseUrl) {
+        return app.globalData.vercelParseUrl;
+      }
+    }
+  } catch (e) {
+    // 非小程序运行环境（如 Node 单测）回退默认地址
+  }
+  return DEFAULT_VERCEL_PARSE_URL;
+}
+const VERCEL_PARSE_URL = DEFAULT_VERCEL_PARSE_URL;
 
 function getWx() {
   if (typeof wx !== 'undefined') return wx;
@@ -62,7 +77,7 @@ const core = createParseCore({ request: wxRequestShim, storage: wxStorage, platf
 
 /** 服务器兜底：调 Vercel 的 /api/parse（同一份解析逻辑，跑在服务器上）。 */
 async function parseViaVercel(input) {
-  const res = await core.postJson(VERCEL_PARSE_URL, { input }, 60000);
+  const res = await core.postJson(getVercelParseUrl(), { input }, 60000);
   if (res && res.data && typeof res.data === 'object') return res.data;
   return { ok: false, errorCode: 'fallback_error', error: '服务器解析没有返回有效结果。' };
 }
@@ -74,6 +89,9 @@ async function parseViaVercel(input) {
 async function parseWithFallback(input) {
   const direct = await core.parseNote(input);
   if (direct.ok) return { result: direct, via: 'direct' };
+  if (direct.errorCode === 'channels_unsupported' || direct.errorCode === 'bad_input') {
+    return { result: direct, via: 'none', directError: direct.error };
+  }
   let fb = null;
   try {
     fb = await parseViaVercel(input);

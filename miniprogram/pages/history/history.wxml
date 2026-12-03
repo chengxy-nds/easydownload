@@ -1,17 +1,34 @@
 <view class="page">
-  <view class="history-head">
-    <text class="page-title">解析历史</text>
-    <button class="btn ghost small" bindtap="onClearHistory">清空历史</button>
+  <view class="history-top">
+    <view class="history-title-row">
+      <text class="page-title">解析历史</text>
+      <text class="page-sub" wx:if="{{allCount}}">共 {{allCount}} 条</text>
+    </view>
+    <button class="pill-action danger-soft" wx:if="{{allCount > 0}}" bindtap="onClearHistory">清空</button>
   </view>
-  <text class="hint" wx:if="{{!history.length}}">还没有解析记录。</text>
-  <view class="history-list" wx:if="{{history.length}}">
-    <block wx:for="{{history}}" wx:key="noteId">
+
+  <!-- iOS 分段筛选栏 -->
+  <view class="seg-track filter-seg" wx:if="{{allCount > 0}}">
+    <view class="seg-btn {{filter === 'all' ? 'active' : ''}}" data-filter="all" bindtap="onPickFilter">全部</view>
+    <view class="seg-btn {{filter === 'image' ? 'active' : ''}}" data-filter="image" bindtap="onPickFilter">图文</view>
+    <view class="seg-btn {{filter === 'video' ? 'active' : ''}}" data-filter="video" bindtap="onPickFilter">视频</view>
+  </view>
+
+  <view class="card-surface empty-card" wx:if="{{!history.length}}">
+    <view class="empty-circle">✦</view>
+    <text class="empty-title">{{allCount ? (filter === 'video' ? '暂无视频' : '暂无图文') : '暂无记录'}}</text>
+    <button class="btn-cta empty-cta" wx:if="{{!allCount}}" bindtap="onGoHome">去解析</button>
+  </view>
+
+  <view class="card-surface history-list" wx:if="{{history.length}}">
+    <block wx:for="{{history}}" wx:key="renderKey">
       <view class="history-item" bindtap="onOpenHistory" data-index="{{index}}">
+        <view class="plat-mono {{item.monoClass}}">{{item.mono}}</view>
         <view class="history-main">
-          <text>{{item.title}}</text>
-          <text class="history-small">{{item.platformText}} · {{item.author}} · {{item.timeText}}</text>
+          <text class="history-title">{{item.title}}</text>
+          <text class="history-small">{{item.metaText}}</text>
         </view>
-        <button class="history-del" catchtap="onDeleteHistory" data-index="{{index}}">删除</button>
+        <button class="history-del" catchtap="onDeleteHistory" data-key="{{item.key}}">删除</button>
       </view>
     </block>
   </view>
