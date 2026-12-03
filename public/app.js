@@ -550,6 +550,7 @@ function render(data) {
       pic.loading = 'lazy';
       pic.referrerPolicy = 'no-referrer';
       pic.alt = `第 ${img.index + 1} 张`;
+
       pic.addEventListener('error', () => {
         if (pic.dataset.proxied) return;
         pic.dataset.proxied = '1';
