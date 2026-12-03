@@ -610,9 +610,10 @@ function render(data) {
     $('imgCount').textContent = imgs.length ? `${imgs.length} 张图片` : '图片说明';
     const isXhs = data.platform === 'xiaohongshu' && imgs.length > 0;
     const pct = isXhs ? Math.round((origTotal / imgs.length) * 100) : 0;
-    $('imgQualityPct').hidden = !isXhs;
+    // 原图 0 张时不显示比例（负面信号）；只有 ≥1 张原图时才显示正向数字，预览状态由单张角标表达。
+    $('imgQualityPct').hidden = !isXhs || origTotal === 0;
     $('imgQualityPct').textContent = isXhs ? `原图 ${origTotal}/${imgs.length}` : '';
-    $('qualityBarWrap').hidden = !isXhs;
+    $('qualityBarWrap').hidden = !isXhs || origTotal === 0;
     if (isXhs) $('qualityBarFill').style.width = pct + '%';
 
     const mkActionBtn = (label, cls, onClick) => {
@@ -1053,6 +1054,27 @@ function createEntryRow(h, prefix, tailEl) {
   const row = document.createElement('div');
   row.className = prefix === 'recent' ? 'recent-row' : 'history-item';
 
+  // 缩略图：封面 > 首图 > 视频封面；拿不到就回落到平台图标。
+  const d = h.data || {};
+  const thumbUrl =
+    d.coverUrl ||
+    (d.images && d.images[0] && (d.images[0].originalUrl || d.images[0].url)) ||
+    (d.video && d.video.coverUrl) ||
+    '';
+  const thumb = document.createElement('div');
+  thumb.className = prefix + '-thumb';
+  if (thumbUrl) {
+    const img = document.createElement('img');
+    img.loading = 'lazy';
+    img.referrerPolicy = 'no-referrer';
+    img.alt = '';
+    img.src = fileUrl(thumbUrl, '', 'inline');
+    img.addEventListener('error', () => { thumb.replaceChildren(createPlatformIcon(h.platform, 'picon-list')); });
+    thumb.appendChild(img);
+  } else {
+    thumb.appendChild(createPlatformIcon(h.platform, 'picon-list'));
+  }
+
   const body = document.createElement('div');
   body.className = prefix === 'recent' ? 'recent-body' : 'history-main';
   const title = document.createElement('div');
@@ -1067,7 +1089,7 @@ function createEntryRow(h, prefix, tailEl) {
   meta.textContent = [pm.name, h.author, fmtRelativeTime(h.time)].filter(Boolean).join(' · ');
   body.append(title, meta);
 
-  row.append(createPlatformIcon(h.platform, 'picon-list'), body, tailEl);
+  row.append(thumb, body, tailEl);
   row.addEventListener('click', () => openHistoryEntry(h));
   return row;
 }
