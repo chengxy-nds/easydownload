@@ -393,62 +393,6 @@ body {
   transform: scale(0.96);
 }
 
-/* 支持的渠道：低调单行——去盒子、去彩色，图标灰度弱化，只在悬停时恢复本色 */
-.channels-strip {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 4px 16px;
-  margin-top: 14px;
-}
-
-.channel-tile {
-  width: auto;
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 6px;
-  padding: 0;
-  border-radius: 0;
-  background: transparent;
-  border: none;
-  box-shadow: none;
-  transition: opacity .15s;
-  user-select: none;
-}
-
-.channel-tile:hover {
-  background: transparent;
-  box-shadow: none;
-  transform: none;
-  opacity: 1;
-}
-
-.channel-tile .picon {
-  width: 20px;
-  height: 20px;
-  border-radius: 5px;
-  box-shadow: none;
-  filter: grayscale(1);
-  opacity: .45;
-  transition: filter .15s, opacity .15s;
-}
-
-.channel-tile:hover .picon {
-  filter: none;
-  opacity: 1;
-}
-
-.channel-name {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--ink-3);
-  line-height: 1.25;
-  text-align: center;
-  white-space: nowrap;
-}
-
 .card-head {
   display: flex;
   align-items: center;
@@ -1479,16 +1423,27 @@ body {
   font-size: 11px;
   font-weight: 600;
   text-decoration: none;
-  transition: color .15s;
+  transition: color .18s;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .tab svg {
   width: 22px;
   height: 22px;
+  transition: transform .18s;
 }
 
+.tab:active svg {
+  transform: scale(0.88);
+}
+
+/* 原生 App 式选中态：品牌绿 + 图标加粗，一眼认出当前页 */
 .tab.active {
-  color: var(--ink);
+  color: var(--brand);
+}
+
+.tab.active svg {
+  stroke-width: 2.5;
 }
 
 .tab-badge {
@@ -1506,6 +1461,38 @@ body {
   font-weight: 700;
   line-height: 16px;
   text-align: center;
+}
+
+/* 手机端切页动效：像 App 切换组件一样淡入上滑（display 从 none 恢复时动画会重新播放） */
+@media (max-width: 859px) {
+  .view:not([hidden]) {
+    animation: viewIn .28s ease;
+  }
+
+  @keyframes viewIn {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  /* 历史页同款 App 感：标题栏吸顶 + 毛玻璃，列表滚动时标题留在顶上 */
+  #view-history .history-top {
+    position: sticky;
+    top: 49px;
+    z-index: 5;
+    margin: 0 -14px 12px;
+    padding: 10px 18px 12px;
+    background: rgba(247, 248, 250, 0.88);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--hairline);
+  }
 }
 
 /* ---------- 微信风格居中黑色半透明 Toast / Loading 蒙版 ---------- */
@@ -1964,30 +1951,6 @@ body {
     width: 100%;
     height: 44px;
     border-radius: 13px;
-  }
-
-  .channels-strip {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 6px 14px;
-    margin-top: 12px;
-  }
-
-  .channel-tile {
-    width: auto;
-    padding: 0;
-    gap: 5px;
-  }
-
-  .channel-tile .picon {
-    width: 18px;
-    height: 18px;
-    border-radius: 5px;
-  }
-
-  .channel-name {
-    font-size: 11px;
   }
 
   .recent-card,
