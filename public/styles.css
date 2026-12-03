@@ -661,7 +661,7 @@ body {
   white-space: nowrap;
 }
 
-.info-card.in-video {
+.info-card.in-media {
   background: transparent;
   border: none;
   box-shadow: none;
@@ -669,11 +669,11 @@ body {
   padding: 12px 4px 2px;
 }
 
-.info-card.in-video .info-tools {
+.info-card.in-media .info-tools {
   display: none;
 }
 
-.info-card.in-video .info-body {
+.info-card.in-media .info-body {
   margin-top: 8px;
 }
 
@@ -681,18 +681,6 @@ body {
   display: flex;
   align-items: baseline;
   gap: 8px;
-}
-
-.img-head-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.pill-action.primary-cta-pill {
-  background: linear-gradient(135deg, #07C160 0%, #05A954 100%);
-  color: #FFFFFF;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 3px 10px var(--brand-glow);
 }
 
 .info-card {
@@ -848,14 +836,30 @@ body {
   grid-template-columns: 1fr;
 }
 
+.grid.single .card {
+  background: transparent;
+  border-radius: 0;
+}
+
+.grid.single .card:hover {
+  transform: none;
+  box-shadow: none;
+}
+
 .grid.single .card .thumb-wrap {
   aspect-ratio: auto;
   max-height: 70vh;
+  border-radius: 14px;
 }
 
 .grid.single .card img {
+  max-height: 70vh;
   object-fit: contain;
   background: var(--well);
+}
+
+.grid.single .card-foot {
+  padding: 8px 2px 0;
 }
 
 @media (min-width: 600px) {
@@ -1329,7 +1333,9 @@ body {
     display: block;
   }
 
-  .media-card video {
+  .media-card video,
+  .grid.single .card .thumb-wrap,
+  .grid.single .card img {
     max-height: 56vh;
   }
 
@@ -1550,8 +1556,7 @@ body {
   }
 
   .info-tools .hide-mobile,
-  .video-actions .hide-mobile,
-  .img-head-actions .hide-mobile {
+  .video-actions .hide-mobile {
     display: none;
   }
 

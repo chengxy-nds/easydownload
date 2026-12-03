@@ -5,6 +5,9 @@ const $ = (id) => document.getElementById(id);
 const inputEl = $('input'), parseBtn = $('parseBtn'), pasteBtn = $('pasteBtn'), clearBtn = $('clearBtn');
 const toastEl = $('toast'), toastText = $('toastText'), toastBar = $('toastBar'), toastFill = $('toastFill');
 const lightboxEl = $('lightbox'), lightboxImg = $('lightboxImg'), lightboxCaption = $('lightboxCaption');
+const resultStackEl = $('result'), copySecEl = $('copySection'), copyQuickBtn = $('copyQuickBtn'), dlTxtBtn = $('dlTxtBtn');
+const infoToolsEl = copySecEl.querySelector('.info-tools');
+const videoActionsEl = $('videoBlock').querySelector('.video-actions'), imageActionsEl = $('imageActions');
 
 let current = null;
 let toastTimer = null;
@@ -421,8 +424,14 @@ function render(data) {
     platEl.appendChild(iconSpan);
   }
 
-  // 1. 视频主卡
   const vb = $('videoBlock');
+  const imgSec = $('imageSection');
+  // 每次渲染前先将共享文案节点与复制按钮安全归位，避免被容器清空误删
+  copySecEl.classList.remove('in-media');
+  if (infoToolsEl) infoToolsEl.append(copyQuickBtn, dlTxtBtn);
+  resultStackEl.appendChild(copySecEl);
+
+  // 1. 视频主卡
   const showVideoBlock = hasVideo || !!data.videoNote;
   vb.hidden = !showVideoBlock;
   if (showVideoBlock) {
@@ -472,9 +481,8 @@ function render(data) {
       coverBtn.hidden = true;
     }
 
-    const videoActions = vb.querySelector('.video-actions');
     vb.dataset.hasMediaActions = (hasVideo || data.audioUrl || showCoverBtn) ? '1' : '';
-    if (videoActions) videoActions.hidden = !hasVideo && !data.audioUrl && !showCoverBtn;
+    if (videoActionsEl) videoActionsEl.hidden = !vb.dataset.hasMediaActions;
 
     const partsRow = $('partsRow');
     const partSelect = $('partSelect');
@@ -503,9 +511,11 @@ function render(data) {
   }
 
   // 2. 图片网格卡
-  const imgSec = $('imageSection');
   const showImageSection = imgs.length > 0 || !!data.imageNote;
   imgSec.hidden = !showImageSection;
+  imageActionsEl.innerHTML = '';
+  imageActionsEl.hidden = true;
+  imgSec.dataset.hasMediaActions = '';
   if (showImageSection) {
     $('imgCount').textContent = imgs.length ? `${imgs.length} 张图片` : '图片说明';
     const isXhs = data.platform === 'xiaohongshu' && imgs.length > 0;
@@ -515,23 +525,36 @@ function render(data) {
     $('qualityBarWrap').hidden = !isXhs;
     if (isXhs) $('qualityBarFill').style.width = pct + '%';
 
-    const actions = $('topActions');
-    actions.innerHTML = '';
-    const mkPill = (label, cls, onClick) => {
+    const mkActionBtn = (label, cls, onClick) => {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'pill-action ' + cls;
+      b.className = cls;
       b.textContent = label;
       b.addEventListener('click', onClick);
-      actions.appendChild(b);
+      imageActionsEl.appendChild(b);
     };
+    const isSingleImg = imgs.length === 1;
     if (imgs.length) {
-      if (data.coverUrl && !hasVideo) {
-        const coverName = 'cover' + extOf(data.coverUrl, '.jpg');
-        mkPill('封面', '', () => saveOne(fileUrl(data.coverUrl, coverName), coverName));
+      if (isSingleImg) {
+        const only = imgs[0];
+        const onlySrc = only.originalUrl || only.url;
+        mkActionBtn('保存图片', 'btn-cta video-primary', () => saveOne(fileUrl(onlySrc, imageFilename(only)), imageFilename(only)));
+        if (only.liveVideoUrl) {
+          const liveLabel = data.platform === 'douyin' ? '动图' : data.platform === 'xiaohongshu' ? 'Live' : '视频';
+          const liveName = data.platform === 'douyin' ? 'super-motion-01.mp4' : 'super-live-01.mp4';
+          mkActionBtn(liveLabel, 'btn-soft video-side', () => saveOne(fileUrl(only.liveVideoUrl, liveName), liveName));
+        }
+      } else {
+        mkActionBtn('全部下载', 'btn-cta video-primary', downloadAll);
+        mkActionBtn('打包 ZIP', 'btn-soft video-side hide-mobile', downloadZip);
       }
-      mkPill('打包 ZIP', 'hide-mobile', downloadZip);
-      mkPill('全部下载', 'primary-cta-pill', downloadAll);
+      const coverDiffers = !isSingleImg || (data.coverUrl !== imgs[0].url && data.coverUrl !== imgs[0].originalUrl);
+      if (data.coverUrl && !hasVideo && coverDiffers) {
+        const coverName = 'cover' + extOf(data.coverUrl, '.jpg');
+        mkActionBtn('封面', 'btn-soft video-side', () => saveOne(fileUrl(data.coverUrl, coverName), coverName));
+      }
+      imgSec.dataset.hasMediaActions = '1';
+      imageActionsEl.hidden = false;
     }
 
     const imageNoteEl = $('imageNote');
@@ -567,10 +590,12 @@ function render(data) {
         thumbWrap.appendChild(badge);
       }
 
-      const idxTag = document.createElement('span');
-      idxTag.className = 'thumb-index';
-      idxTag.textContent = `${img.index + 1}/${imgs.length}`;
-      thumbWrap.appendChild(idxTag);
+      if (!isSingleImg) {
+        const idxTag = document.createElement('span');
+        idxTag.className = 'thumb-index';
+        idxTag.textContent = `${img.index + 1}/${imgs.length}`;
+        thumbWrap.appendChild(idxTag);
+      }
 
       const dimText = img.width && img.height ? `${img.width}×${img.height}` : '';
       thumbWrap.addEventListener('click', () => {
@@ -579,56 +604,62 @@ function render(data) {
       });
       card.appendChild(thumbWrap);
 
-      const foot = document.createElement('div');
-      foot.className = 'card-foot';
-      if (dimText || img.liveVideoUrl) {
-        const meta = document.createElement('div');
-        meta.className = 'card-meta';
-        const sz = document.createElement('span');
-        sz.textContent = dimText || `图 ${img.index + 1}`;
-        meta.appendChild(sz);
-        if (img.liveVideoUrl) {
-          const liveTag = document.createElement('span');
-          liveTag.className = 'live-pill';
-          liveTag.textContent = data.platform === 'douyin' ? '动图' : data.platform === 'xiaohongshu' ? 'LIVE' : '视频';
-          meta.appendChild(liveTag);
+      const showCardMeta = !!(dimText || img.liveVideoUrl);
+      const showCardActions = !isSingleImg;
+      if (showCardMeta || showCardActions) {
+        const foot = document.createElement('div');
+        foot.className = 'card-foot';
+        if (showCardMeta) {
+          const meta = document.createElement('div');
+          meta.className = 'card-meta';
+          const sz = document.createElement('span');
+          sz.textContent = dimText || `图 ${img.index + 1}`;
+          meta.appendChild(sz);
+          if (img.liveVideoUrl) {
+            const liveTag = document.createElement('span');
+            liveTag.className = 'live-pill';
+            liveTag.textContent = data.platform === 'douyin' ? '动图' : data.platform === 'xiaohongshu' ? 'LIVE' : '视频';
+            meta.appendChild(liveTag);
+          }
+          foot.appendChild(meta);
         }
-        foot.appendChild(meta);
-      }
 
-      const cardActions = document.createElement('div');
-      cardActions.className = 'card-actions';
-      const saveBtn = document.createElement('button');
-      saveBtn.type = 'button';
-      saveBtn.className = 'save';
-      saveBtn.textContent = '保存';
-      saveBtn.addEventListener('click', () => {
-        saveOne(fileUrl(displaySrc, imageFilename(img)), imageFilename(img));
-      });
-      cardActions.appendChild(saveBtn);
+        if (showCardActions) {
+          const cardActions = document.createElement('div');
+          cardActions.className = 'card-actions';
+          const saveBtn = document.createElement('button');
+          saveBtn.type = 'button';
+          saveBtn.className = 'save';
+          saveBtn.textContent = '保存';
+          saveBtn.addEventListener('click', () => {
+            saveOne(fileUrl(displaySrc, imageFilename(img)), imageFilename(img));
+          });
+          cardActions.appendChild(saveBtn);
 
-      if (img.liveVideoUrl) {
-        const liveBtn = document.createElement('button');
-        liveBtn.type = 'button';
-        liveBtn.className = 'save live';
-        liveBtn.textContent = data.platform === 'douyin' ? '动图' : data.platform === 'xiaohongshu' ? 'Live' : '视频';
-        const liveName = data.platform === 'douyin'
-          ? `super-motion-${String(img.index + 1).padStart(2, '0')}.mp4`
-          : `super-live-${String(img.index + 1).padStart(2, '0')}.mp4`;
-        liveBtn.addEventListener('click', () => {
-          saveOne(fileUrl(img.liveVideoUrl, liveName), liveName);
-        });
-        cardActions.appendChild(liveBtn);
+          if (img.liveVideoUrl) {
+            const liveBtn = document.createElement('button');
+            liveBtn.type = 'button';
+            liveBtn.className = 'save live';
+            liveBtn.textContent = data.platform === 'douyin' ? '动图' : data.platform === 'xiaohongshu' ? 'Live' : '视频';
+            const liveName = data.platform === 'douyin'
+              ? `super-motion-${String(img.index + 1).padStart(2, '0')}.mp4`
+              : `super-live-${String(img.index + 1).padStart(2, '0')}.mp4`;
+            liveBtn.addEventListener('click', () => {
+              saveOne(fileUrl(img.liveVideoUrl, liveName), liveName);
+            });
+            cardActions.appendChild(liveBtn);
+          }
+          foot.appendChild(cardActions);
+        }
+        card.appendChild(foot);
       }
-      foot.appendChild(cardActions);
-      card.appendChild(foot);
       grid.appendChild(card);
     });
-    grid.classList.toggle('single', imgs.length === 1);
+    grid.classList.toggle('single', isSingleImg);
     grid.classList.toggle('multi', imgs.length >= 5);
   }
 
-  // 3. 沉底精简信息卡（作者 + 去重标题/正文 + 标签）
+  // 3. 作者与文案（有视频或图片时直接嵌入媒体下方 + 按钮收口到底部一排；无媒体时独立成卡）
   const author = $('author');
   author.innerHTML = '';
   if (data.author && data.author.avatar) {
@@ -652,33 +683,27 @@ function render(data) {
   const hasCopyText = showTitle || !!bodyText || tagList.length > 0;
   const bodyLines = bodyText ? bodyText.split(/\r?\n/) : [];
   const canExpandCopy = bodyText.length > 52 || bodyLines.length > 2 || tagList.length > 0;
-  const copySec = $('copySection');
-  const copyQuickBtn = $('copyQuickBtn');
-  const dlTxtBtn = $('dlTxtBtn');
-  const infoTools = copySec.querySelector('.info-tools');
-  const videoActions = vb.querySelector('.video-actions');
 
   copyQuickBtn.hidden = !hasCopyText;
   dlTxtBtn.hidden = !hasCopyText;
 
-  if (showVideoBlock && videoActions) {
-    // 视频帖：作者与文案嵌入视频下方，复制文案 / .txt 与封面按钮并排一行
-    copySec.classList.add('in-video');
-    vb.insertBefore(copySec, videoActions);
+  const hostCard = showVideoBlock ? vb : showImageSection ? imgSec : null;
+  const hostActions = showVideoBlock ? videoActionsEl : showImageSection ? imageActionsEl : null;
+
+  if (hostCard && hostActions) {
+    copySecEl.classList.add('in-media');
+    hostCard.insertBefore(copySecEl, hostActions);
     copyQuickBtn.className = 'btn-soft video-side primary-soft';
     dlTxtBtn.className = 'btn-soft video-side hide-mobile';
-    videoActions.append(copyQuickBtn, dlTxtBtn);
-    videoActions.hidden = !vb.dataset.hasMediaActions && !hasCopyText;
+    hostActions.append(copyQuickBtn, dlTxtBtn);
+    hostActions.hidden = !hostCard.dataset.hasMediaActions && !hasCopyText;
   } else {
-    copySec.classList.remove('in-video');
-    $('result').appendChild(copySec);
     copyQuickBtn.className = 'pill-action primary-soft';
     dlTxtBtn.className = 'pill-action hide-mobile';
-    if (infoTools) infoTools.append(copyQuickBtn, dlTxtBtn);
   }
 
-  copySec.hidden = !hasAuthor && !hasCopyText;
-  if (!copySec.hidden) {
+  copySecEl.hidden = !hasAuthor && !hasCopyText;
+  if (!copySecEl.hidden) {
     $('copyBody').hidden = !hasCopyText;
     $('title').hidden = !showTitle;
     $('title').textContent = showTitle ? titleStr : '';
