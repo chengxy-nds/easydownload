@@ -16,7 +16,6 @@ let historyFilter = 'all';
 /* ---------- 响应式路由（桌面端双栏同屏，移动端三页切换） ---------- */
 const views = { home: $('view-home'), result: $('view-result'), history: $('view-history') };
 const tabs = { home: $('tab-home'), history: $('tab-history') };
-const resultEmptyEl = $('resultEmpty');
 const homeFooterEl = $('homeFooter');
 const desktopMQ = window.matchMedia('(min-width: 860px)');
 const isDesktop = () => desktopMQ.matches;
@@ -33,12 +32,10 @@ function showView(name) {
     views.home.hidden = false;
     views.history.hidden = false;
     views.result.hidden = !current;
-    resultEmptyEl.hidden = !!current;
     homeFooterEl.hidden = false;
     return;
   }
   Object.keys(views).forEach((k) => { views[k].hidden = k !== name; });
-  resultEmptyEl.hidden = true;
   homeFooterEl.hidden = name !== 'home';
   tabs.home.classList.toggle('active', name === 'home' || name === 'result');
   tabs.history.classList.toggle('active', name === 'history');
@@ -744,7 +741,6 @@ function render(data) {
 
   if (isDesktop()) {
     views.result.hidden = false;
-    resultEmptyEl.hidden = true;
     syncActiveHistory();
   }
 }
@@ -828,6 +824,13 @@ async function downloadZip() {
   showToast(`已开始下载 super-download.zip（${fmtSize(zipBlob.size)}）${note}`, { progress: false, ms: 4000 });
 }
 
+function afterNextPaint() {
+  return new Promise((resolve) => {
+    if (document.hidden || typeof requestAnimationFrame !== 'function') return setTimeout(resolve, 16);
+    requestAnimationFrame(() => requestAnimationFrame(resolve));
+  });
+}
+
 /* ---------- 解析 ---------- */
 async function doParse(loadingText) {
   if (parseBtn.disabled) return;
@@ -840,6 +843,7 @@ async function doParse(loadingText) {
   parseBtn.classList.add('is-loading');
   parseBtn.textContent = '解析中…';
   showLoading(typeof loadingText === 'string' && loadingText ? loadingText : '正在解析…');
+  let failedToast = false;
   try {
     const res = await fetch('/api/parse', {
       method: 'POST',
@@ -848,22 +852,23 @@ async function doParse(loadingText) {
     });
     const data = await res.json();
     if (!data.ok) {
+      failedToast = true;
       showToast(data.error || '解析失败，请重试一次', { ms: 3200 });
       return;
     }
     render(data);
     saveHistory(data);
     if (isDesktop()) {
-      hideLoading();
       views.result.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     } else {
       go('result');
-      hideLoading();
     }
+    await afterNextPaint();
   } catch {
+    failedToast = true;
     showToast('网络出了点问题，请稍后重试', { ms: 3200 });
   } finally {
-    hideLoading();
+    if (!failedToast) hideLoading();
     parseBtn.disabled = false;
     parseBtn.classList.remove('is-loading');
     parseBtn.textContent = '立即解析';

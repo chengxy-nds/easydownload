@@ -127,18 +127,45 @@ const ResultPage = Object.assign({}, toast, {
   },
 
   onLoad() {
+    this._pageReady = false;
+    this._firstRendered = false;
+    this._pageUnloaded = false;
     const data = store.getCurrentResult();
-    if (!data) return;
-    this.renderResult(data, store.getCurrentVia());
+    if (!data) {
+      this._firstRendered = true;
+      return;
+    }
+    this.renderResult(data, store.getCurrentVia(), () => {
+      this._firstRendered = true;
+      this.finishEntryLoading();
+    });
     if (store.shouldReparseBilibili()) this.reparseBilibili(data.sourceUrl);
   },
 
+  onReady() {
+    this._pageReady = true;
+    this.finishEntryLoading();
+  },
+
+  finishEntryLoading() {
+    if (!this._pageReady || !this._firstRendered || this._pageUnloaded) return;
+    const hide = () => {
+      if (!this._pageUnloaded) this.hideLoading();
+    };
+    if (typeof wx !== 'undefined' && typeof wx.nextTick === 'function') {
+      wx.nextTick(hide);
+    } else {
+      setTimeout(hide, 16);
+    }
+  },
+
   onUnload() {
+    this._pageUnloaded = true;
     this.clearToastTimer();
     this.hideLoading();
   },
 
-  renderResult(data, via) {
+  renderResult(data, via, onDone) {
     const imgs = Array.isArray(data.images) ? data.images : [];
     const coverOnly = isCoverOnlyImages(data, imgs);
     const displayImgs = coverOnly ? [] : imgs;
@@ -163,7 +190,7 @@ const ResultPage = Object.assign({}, toast, {
     }
     const showVideoCover = !!(displayResult.coverUrl && !displayImgs.length);
 
-    this.setData({
+    const payload = {
       result: displayResult,
       platformIcon: pm.icon,
       imgCountText: displayImgs.length ? displayImgs.length + ' 张图片' : '',
@@ -182,7 +209,12 @@ const ResultPage = Object.assign({}, toast, {
       selectedPartIndex: data.part ? data.part.page - 1 : 0,
       videoMetaText: videoMetaTextOf(data),
       viaNote: via === 'vercel' ? '已自动切换服务器解析' : '',
-    });
+    };
+    if (typeof onDone === 'function') {
+      this.setData(payload, onDone);
+    } else {
+      this.setData(payload);
+    }
   },
 
   async reparseBilibili(url) {
@@ -207,12 +239,11 @@ const ResultPage = Object.assign({}, toast, {
     this.showLoading('切换 P' + part.page + '…');
     try {
       const out = await parse.parseWithFallback(url);
-      this.hideLoading();
       if (out.result && out.result.ok) {
         const next = out.result;
         store.setCurrentResult(next, out.via, { fromHistory: false });
         history.saveHistory(next);
-        this.renderResult(next, out.via);
+        await new Promise((resolve) => this.renderResult(next, out.via, resolve));
       } else {
         this.showToast(out.result.error || '切换分 P 失败，请重试', { ms: 3000 });
       }

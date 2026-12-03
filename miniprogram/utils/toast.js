@@ -4,6 +4,8 @@
  * 用法：Page(Object.assign({}, require('../../utils/toast.js'), { ... }))，
  * 并在各自 onUnload 里调 this.clearToastTimer()。
  */
+let loadingOpen = false;
+
 module.exports = {
   showToast(text, opts) {
     opts = opts || {};
@@ -22,14 +24,14 @@ module.exports = {
   showLoading(title) {
     this.hideToast();
     if (typeof wx !== 'undefined' && typeof wx.showLoading === 'function') {
-      this._loadingOpen = true;
+      loadingOpen = true;
       wx.showLoading({ title: title || '加载中…', mask: true });
     }
   },
 
   hideLoading() {
-    if (!this._loadingOpen) return;
-    this._loadingOpen = false;
+    if (!loadingOpen) return;
+    loadingOpen = false;
     if (typeof wx !== 'undefined' && typeof wx.hideLoading === 'function') {
       try {
         wx.hideLoading({ fail: () => {} });

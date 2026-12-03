@@ -18,11 +18,33 @@ const IndexPage = Object.assign({}, toast, {
   },
 
   onShow() {
+    this.flushPendingSave();
+    if (this._navigatingResult) {
+      this._navigatingResult = false;
+      if (this.data.parsing) this.setData({ parsing: false });
+    }
+    if (!this.data.parsing) this.hideLoading();
     if (store.consumeClearInput()) this.setData({ input: '' });
     this.syncRecent();
   },
 
+  onHide() {
+    this.flushPendingSave();
+    if (this._navigatingResult) {
+      this._navigatingResult = false;
+      if (this.data.parsing) this.setData({ parsing: false });
+    }
+  },
+
+  flushPendingSave() {
+    if (!this._pendingSaveData) return;
+    const data = this._pendingSaveData;
+    this._pendingSaveData = null;
+    history.saveHistory(data);
+  },
+
   onUnload() {
+    this.flushPendingSave();
     this.clearToastTimer();
     this.hideLoading();
   },
@@ -93,7 +115,7 @@ const IndexPage = Object.assign({}, toast, {
     }
     this.setData({ parsing: true });
     this.showLoading('正在解析…');
-    let navigated = false;
+    let navigating = false;
     try {
       const out = await parse.parseWithFallback(value);
       if (!out.result.ok) {
@@ -103,27 +125,31 @@ const IndexPage = Object.assign({}, toast, {
       }
       const data = out.result;
       store.setCurrentResult(data, out.via, { fromHistory: false });
+      this._pendingSaveData = data;
+      this._navigatingResult = true;
+      navigating = true;
       wx.navigateTo({
         url: '/pages/result/result',
         success: () => {
-          this.setData({ input: '' });
-          history.saveHistory(data);
-          this.syncRecent();
+          store.requestClearInput();
         },
         fail: () => {
-          this.showToast('打开结果页失败，请重试', { ms: 2600 });
-        },
-        complete: () => {
+          this._pendingSaveData = null;
+          this._navigatingResult = false;
           this.hideLoading();
           this.setData({ parsing: false });
+          this.showToast('打开结果页失败，请重试', { ms: 2600 });
         },
       });
-      navigated = true;
     } catch (e) {
+      navigating = false;
+      this._pendingSaveData = null;
+      this._navigatingResult = false;
       this.hideLoading();
       this.showToast('解析失败：' + (e.message || '未知错误'), { ms: 3200 });
     } finally {
-      if (!navigated) {
+      if (!navigating) {
+        this._navigatingResult = false;
         this.hideLoading();
         this.setData({ parsing: false });
       }
