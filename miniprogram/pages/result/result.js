@@ -135,6 +135,7 @@ const ResultPage = Object.assign({}, toast, {
 
   onUnload() {
     this.clearToastTimer();
+    this.hideLoading();
   },
 
   renderResult(data, via) {
@@ -203,20 +204,23 @@ const ResultPage = Object.assign({}, toast, {
     const part = data.parts[idx];
     const url = 'https://www.bilibili.com/video/' + data.noteId + '?p=' + part.page;
     this.setData({ selectedPartIndex: idx });
-    this.showToast('正在切换至 P' + part.page + '…');
+    this.showLoading('切换 P' + part.page + '…');
     try {
       const out = await parse.parseWithFallback(url);
+      this.hideLoading();
       if (out.result && out.result.ok) {
         const next = out.result;
         store.setCurrentResult(next, out.via, { fromHistory: false });
         history.saveHistory(next);
-        this.hideToast();
         this.renderResult(next, out.via);
       } else {
         this.showToast(out.result.error || '切换分 P 失败，请重试', { ms: 3000 });
       }
     } catch (err) {
+      this.hideLoading();
       this.showToast('解析失败：' + (err.message || '未知错误'), { ms: 3000 });
+    } finally {
+      this.hideLoading();
     }
   },
 
@@ -306,7 +310,7 @@ const ResultPage = Object.assign({}, toast, {
       this.showToast('没有相册权限，已取消', { ms: 2600 });
       return { ok: false, error: '没有相册权限' };
     }
-    this.showToast('正在准备 ' + filename + '…');
+    this.showLoading('正在下载…');
     try {
       const tmp = await this.downloadFile(url);
       const size = await this.fileSize(tmp);
@@ -327,11 +331,15 @@ const ResultPage = Object.assign({}, toast, {
           });
         });
       }
+      this.hideLoading();
       this.showToast('已存相册：' + filename + (size ? '（' + fmtSize(size) + '）' : ''), { ms: 3000 });
       return { ok: true, size };
     } catch (err) {
+      this.hideLoading();
       this.showToast('保存失败：' + (err.message || '未知原因'), { ms: 4000 });
       return { ok: false, error: err.message };
+    } finally {
+      this.hideLoading();
     }
   },
 
@@ -373,7 +381,7 @@ const ResultPage = Object.assign({}, toast, {
   async onSaveAudio() {
     const url = this.data.result.audioUrl;
     if (!url) return;
-    this.showToast('正在准备 audio.m4a…');
+    this.showLoading('正在下载…');
     try {
       const tmp = await this.downloadFile(url);
       const size = await this.fileSize(tmp);
@@ -387,11 +395,15 @@ const ResultPage = Object.assign({}, toast, {
           fail: (err) => reject(new Error((err && err.errMsg) || '保存失败')),
         });
       });
+      this.hideLoading();
       this.showToast('音频已保存：audio.m4a（' + fmtSize(size) + '）', { ms: 3500 });
       return { ok: true, savedFilePath: saved, size };
     } catch (err) {
+      this.hideLoading();
       this.showToast('保存失败：' + (err.message || '未知原因'), { ms: 4000 });
       return { ok: false, error: err.message };
+    } finally {
+      this.hideLoading();
     }
   },
 

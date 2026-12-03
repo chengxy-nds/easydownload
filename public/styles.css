@@ -386,6 +386,21 @@ body {
   box-shadow: none;
 }
 
+.btn-cta.is-loading {
+  gap: 8px;
+}
+
+.btn-cta.is-loading::before {
+  content: "";
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #FFFFFF;
+  animation: toast-spin .75s linear infinite;
+  flex: none;
+}
+
 .btn-soft {
   display: inline-flex;
   align-items: center;
@@ -1254,7 +1269,14 @@ body {
   text-align: center;
 }
 
-/* ---------- 微信风格居中黑色半透明 Toast 蒙版 ---------- */
+/* ---------- 微信风格居中黑色半透明 Toast / Loading 蒙版 ---------- */
+.loading-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 89;
+  background: rgba(15, 23, 42, 0.08);
+}
+
 .toast {
   position: fixed;
   left: 50%;
@@ -1273,6 +1295,27 @@ body {
   z-index: 90;
   word-break: break-word;
   pointer-events: none;
+}
+
+.toast.has-spinner {
+  min-width: 124px;
+  padding: 20px 24px 18px;
+}
+
+.toast-spinner {
+  width: 28px;
+  height: 28px;
+  margin: 0 auto 10px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(255, 255, 255, 0.24);
+  border-top-color: #FFFFFF;
+  animation: toast-spin .8s linear infinite;
+}
+
+@keyframes toast-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .toast-bar {

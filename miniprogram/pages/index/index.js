@@ -24,6 +24,7 @@ const IndexPage = Object.assign({}, toast, {
 
   onUnload() {
     this.clearToastTimer();
+    this.hideLoading();
   },
 
   syncRecent() {
@@ -34,8 +35,7 @@ const IndexPage = Object.assign({}, toast, {
       const bits = [pm.name, h.author, rel].filter(Boolean);
       return {
         key: history.historyKeyOf(h) + ':' + (h.time || ''),
-        mono: pm.mono,
-        monoClass: pm.monoClass,
+        icon: pm.icon,
         title: h.title || '（无标题）',
         metaText: bits.join(' · '),
         data: h.data,
@@ -85,28 +85,48 @@ const IndexPage = Object.assign({}, toast, {
   },
 
   async onParse() {
+    if (this.data.parsing) return;
     const value = (this.data.input || '').trim();
     if (!value) {
       this.showToast('请先粘贴链接', { ms: 2000 });
       return;
     }
     this.setData({ parsing: true });
+    this.showLoading('正在解析…');
+    let navigated = false;
     try {
       const out = await parse.parseWithFallback(value);
       if (!out.result.ok) {
+        this.hideLoading();
         this.showToast(out.result.error || '解析失败，请重试一次', { ms: 3200 });
         return;
       }
       const data = out.result;
       store.setCurrentResult(data, out.via, { fromHistory: false });
-      history.saveHistory(data);
-      this.syncRecent();
-      this.setData({ input: '' });
-      wx.navigateTo({ url: '/pages/result/result' });
+      wx.navigateTo({
+        url: '/pages/result/result',
+        success: () => {
+          this.setData({ input: '' });
+          history.saveHistory(data);
+          this.syncRecent();
+        },
+        fail: () => {
+          this.showToast('打开结果页失败，请重试', { ms: 2600 });
+        },
+        complete: () => {
+          this.hideLoading();
+          this.setData({ parsing: false });
+        },
+      });
+      navigated = true;
     } catch (e) {
+      this.hideLoading();
       this.showToast('解析失败：' + (e.message || '未知错误'), { ms: 3200 });
     } finally {
-      this.setData({ parsing: false });
+      if (!navigated) {
+        this.hideLoading();
+        this.setData({ parsing: false });
+      }
     }
   },
 });

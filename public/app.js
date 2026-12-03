@@ -3,7 +3,7 @@
 
 const $ = (id) => document.getElementById(id);
 const inputEl = $('input'), parseBtn = $('parseBtn'), pasteBtn = $('pasteBtn'), clearBtn = $('clearBtn');
-const toastEl = $('toast'), toastText = $('toastText'), toastBar = $('toastBar'), toastFill = $('toastFill');
+const toastEl = $('toast'), toastSpinnerEl = $('toastSpinner'), loadingMaskEl = $('loadingMask'), toastText = $('toastText'), toastBar = $('toastBar'), toastFill = $('toastFill');
 const lightboxEl = $('lightbox'), lightboxImg = $('lightboxImg'), lightboxCaption = $('lightboxCaption');
 const resultStackEl = $('result'), copySecEl = $('copySection'), copyQuickBtn = $('copyQuickBtn'), dlTxtBtn = $('dlTxtBtn');
 const infoToolsEl = copySecEl.querySelector('.info-tools');
@@ -190,6 +190,10 @@ function imageFilename(img) {
 
 function showToast(text, opts = {}) {
   clearTimeout(toastTimer);
+  const loading = !!opts.loading;
+  toastSpinnerEl.hidden = !loading;
+  toastEl.classList.toggle('has-spinner', loading);
+  loadingMaskEl.hidden = !opts.mask;
   toastText.textContent = text;
   toastBar.hidden = !opts.progress;
   if (opts.progress) toastFill.style.width = (opts.progress * 100).toFixed(0) + '%';
@@ -197,8 +201,19 @@ function showToast(text, opts = {}) {
   if (opts.ms) toastTimer = setTimeout(hideToast, opts.ms);
 }
 
+function showLoading(text) {
+  showToast(text || '加载中…', { loading: true, mask: true });
+}
+
+function hideLoading() {
+  if (!toastSpinnerEl.hidden || !loadingMaskEl.hidden) hideToast();
+}
+
 function setToastProgress(done, total, text) {
   clearTimeout(toastTimer);
+  toastSpinnerEl.hidden = true;
+  toastEl.classList.remove('has-spinner');
+  loadingMaskEl.hidden = true;
   toastText.textContent = text || `正在处理第 ${done} / ${total}`;
   toastBar.hidden = false;
   toastFill.style.width = (total ? (done / total) * 100 : 0).toFixed(0) + '%';
@@ -207,6 +222,9 @@ function setToastProgress(done, total, text) {
 
 function hideToast() {
   clearTimeout(toastTimer);
+  toastSpinnerEl.hidden = true;
+  toastEl.classList.remove('has-spinner');
+  loadingMaskEl.hidden = true;
   toastEl.hidden = true;
 }
 
@@ -276,7 +294,7 @@ async function downloadBlob(url, filename, opts) {
 }
 
 async function saveOne(url, filename) {
-  showToast(`正在准备 ${filename}…`);
+  showToast(`正在准备 ${filename}…`, { loading: true });
   try {
     const r = await downloadBlob(url, filename);
     showToast(r.via === 'share' ? '已分享' : `已开始下载 ${filename}（${fmtSize(r.size)}）`, { ms: 3500 });
@@ -498,8 +516,7 @@ function render(data) {
       });
       partSelect.onchange = () => {
         inputEl.value = `https://www.bilibili.com/video/${data.noteId}?p=${partSelect.value}`;
-        showToast('正在切换分 P…');
-        doParse();
+        doParse('正在切换分 P…');
       };
     } else {
       partsRow.hidden = true;
@@ -812,14 +829,17 @@ async function downloadZip() {
 }
 
 /* ---------- 解析 ---------- */
-async function doParse() {
+async function doParse(loadingText) {
+  if (parseBtn.disabled) return;
   const value = inputEl.value.trim();
   if (!value) {
     showToast('请先粘贴链接', { ms: 2000 });
     return;
   }
   parseBtn.disabled = true;
+  parseBtn.classList.add('is-loading');
   parseBtn.textContent = '解析中…';
+  showLoading(typeof loadingText === 'string' && loadingText ? loadingText : '正在解析…');
   try {
     const res = await fetch('/api/parse', {
       method: 'POST',
@@ -831,18 +851,21 @@ async function doParse() {
       showToast(data.error || '解析失败，请重试一次', { ms: 3200 });
       return;
     }
-    hideToast();
     render(data);
     saveHistory(data);
     if (isDesktop()) {
+      hideLoading();
       views.result.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     } else {
       go('result');
+      hideLoading();
     }
   } catch {
     showToast('网络出了点问题，请稍后重试', { ms: 3200 });
   } finally {
+    hideLoading();
     parseBtn.disabled = false;
+    parseBtn.classList.remove('is-loading');
     parseBtn.textContent = '立即解析';
   }
 }

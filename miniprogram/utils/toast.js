@@ -7,6 +7,7 @@
 module.exports = {
   showToast(text, opts) {
     opts = opts || {};
+    this.hideLoading();
     if (this._toastTimer) clearTimeout(this._toastTimer);
     this.setData({
       toast: { show: true, text, progress: typeof opts.progress === 'number' ? opts.progress : -1 },
@@ -18,7 +19,26 @@ module.exports = {
     }
   },
 
+  showLoading(title) {
+    this.hideToast();
+    if (typeof wx !== 'undefined' && typeof wx.showLoading === 'function') {
+      this._loadingOpen = true;
+      wx.showLoading({ title: title || '加载中…', mask: true });
+    }
+  },
+
+  hideLoading() {
+    if (!this._loadingOpen) return;
+    this._loadingOpen = false;
+    if (typeof wx !== 'undefined' && typeof wx.hideLoading === 'function') {
+      try {
+        wx.hideLoading({ fail: () => {} });
+      } catch (e) { }
+    }
+  },
+
   setToastProgress(done, total, text) {
+    this.hideLoading();
     this.setData({
       toast: {
         show: true,

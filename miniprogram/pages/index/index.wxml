@@ -42,7 +42,7 @@
     <view class="recent-list">
       <block wx:for="{{recentList}}" wx:key="key">
         <view class="recent-row" bindtap="onOpenRecent" data-index="{{index}}">
-          <view class="plat-mono {{item.monoClass}}">{{item.mono}}</view>
+          <view class="picon picon-list {{item.icon}}"></view>
           <view class="recent-body">
             <text class="recent-title">{{item.title}}</text>
             <text class="recent-meta">{{item.metaText}}</text>
