@@ -602,9 +602,14 @@ async function parseXiaohongshu(inputUrl) {
     extractNoteIdFromHtml(html) ||
     (first.finalUrl ? extractNoteIdFromUrl(first.finalUrl) : null) ||
     extractNoteIdFromUrl(inputUrl);
+  // 状态里有没有这篇笔记的数据（noteDetailMap）。机房 IP 常拿到“只有壳、没有笔记数据”
+  // 的页：__INITIAL_STATE__ 在，但 noteDetailMap 缺失——这种情况也要换地址重试，
+  // 不能只认“有状态就算成功”（2026-12-03 黄仁勋笔记实测：200 + 有壳 + 无数据）。
+  const stateHasNote = (s, id) => !!pickNoteFromState(s, id);
 
-  // 2) 没读到状态时，用 noteId 换几个地址再试一次（404 / 空壳页都算失败，继续试）。
-  if (!state && noteId) {
+  // 2) 没读到状态、或状态里没有这篇笔记时，用 noteId 换几个地址再试一次
+  // （404 / 空壳页 / 有壳无数据都算失败，继续试）。
+  if ((!state || !stateHasNote(state, noteId)) && noteId) {
     const token = queryParam(inputUrl, 'xsec_token');
     const source = queryParam(inputUrl, 'xsec_source');
     const qs = token
@@ -625,7 +630,8 @@ async function parseXiaohongshu(inputUrl) {
         const s =
           extractBalancedJson(p.html, '__INITIAL_STATE__') ||
           extractBalancedJson(p.html, '__INITIAL_SSR_STATE__');
-        if (s) {
+        // 只接受带这篇笔记数据的状态；又一个“有壳无数据”的页不算成功，继续试下一个。
+        if (s && stateHasNote(s, noteId)) {
           state = s;
           html = p.html;
           break;
