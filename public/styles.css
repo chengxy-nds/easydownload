@@ -2173,7 +2173,15 @@ body {
   }
 
   .page {
+    display: flex;
+    flex-direction: column;
     padding: 14px 14px 96px;
+  }
+
+  /* 手机端：支持的平台图标移到输入框上边（只改手机端顺序，桌面端网格布局不动） */
+  .platform-strip {
+    order: -1;
+    margin-bottom: 12px;
   }
 
   .search-hero {
@@ -2191,7 +2199,8 @@ body {
     height: auto;
     min-height: 0;
     padding: 12px;
-    border-radius: 16px;
+    /* 圆角和最近解析卡片保持一致 */
+    border-radius: var(--radius-card);
   }
 
   .search-box .search-icon {
@@ -2237,9 +2246,19 @@ body {
     display: inline-flex;
   }
 
-  /* 手机端不再要单独的清空按钮，框内 × 已接管 */
-  .search-actions #clearBtn {
+  /* 手机端不再要单独的清空按钮，框内 × 已接管；粘贴按钮也去掉，获焦自动粘贴已接管 */
+  .search-actions #clearBtn,
+  .search-actions #pasteBtn {
     display: none !important;
+  }
+
+  /* 按钮行只剩立即解析一颗，占满整行 */
+  .search-actions .parse-fx-wrap {
+    flex: 1;
+  }
+
+  .search-actions .parse-main {
+    flex: 1;
   }
 
   /* 手机端三颗按钮一行：粘贴 / 立即解析 / 清空，解析占得宽一点 */
