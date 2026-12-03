@@ -1799,7 +1799,7 @@ body {
 
   #view-result {
     background: transparent;
-    border: 1px solid var(--card-border);
+    border: 1px solid rgba(15, 23, 42, 0.16);
     border-radius: var(--radius-card);
     box-shadow: none;
     padding: 16px 20px 20px;
@@ -1883,7 +1883,7 @@ body {
 
   .history-panel {
     background: transparent;
-    border: 1px solid var(--card-border);
+    border: 1px solid rgba(15, 23, 42, 0.16);
     border-radius: var(--radius-card);
     box-shadow: none;
     padding: 16px 14px 12px;
