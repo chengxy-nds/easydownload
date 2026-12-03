@@ -55,10 +55,14 @@ const IndexPage = Object.assign({}, toast, {
       const pm = history.platformMeta(h.platform);
       const rel = history.fmtRelativeTime(h.time);
       const bits = [pm.name, h.author, rel].filter(Boolean);
+      const rawTitle = h.title || '';
+      const cleanTitle = /<[a-z!/]/i.test(rawTitle)
+        ? parse.stripWeiboHtml((h.data && h.data.body) || rawTitle).slice(0, 60)
+        : rawTitle;
       return {
         key: history.historyKeyOf(h) + ':' + (h.time || ''),
         icon: pm.icon,
-        title: h.title || '（无标题）',
+        title: cleanTitle || '（无标题）',
         metaText: bits.join(' · '),
         data: h.data,
       };

@@ -2188,19 +2188,18 @@ function extractWeiboIdFromHtml(html) {
   return null;
 }
 
-/** mblog.text 是带标签的 HTML：<br> 换行、去标签、解实体。 */
+/** 清洗带标签的 HTML 文案：保留表情 alt、<br> 换行、去完整/截断标签、解实体。 */
 function stripWeiboHtml(s) {
   if (typeof s !== 'string') return '';
-  return s
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/p\s*>/gi, '\n')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&')
+  return decodeHtmlEntities(
+    s
+      .replace(/<img\b[^>]*\balt=["']([^"']+)["'][^>]*>/gi, '$1')
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<\/(?:p|div)\s*>/gi, '\n')
+      .replace(/<[^>]+>/g, '')
+      .replace(/<[a-z!/][^>]*$/i, '')
+  )
+    .replace(/\u00a0/g, ' ')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
@@ -2351,15 +2350,17 @@ function parseWeiboShowData(showJson) {
   return { ok: true, mblog: parseWeiboMblog(mblog, 0) };
 }
 
-/** 纯函数：解析 m.weibo.cn/statuses/extend 返回，取 data.longTextContent。 */
+/** 纯函数：解析 m.weibo.cn/statuses/extend 返回，取 data.longTextContent 并清洗 HTML 标签。 */
 function parseWeiboExtendData(extendJson) {
   if (!extendJson || typeof extendJson !== 'object') return null;
   const d = extendJson.data || {};
-  if (typeof d.longTextContent === 'string' && d.longTextContent) return d.longTextContent;
-  if (typeof extendJson.longTextContent === 'string' && extendJson.longTextContent) {
-    return extendJson.longTextContent;
-  }
-  return null;
+  const raw =
+    (typeof d.longTextContent === 'string' && d.longTextContent) ||
+    (typeof extendJson.longTextContent === 'string' && extendJson.longTextContent) ||
+    '';
+  if (!raw) return null;
+  const cleaned = stripWeiboHtml(raw);
+  return cleaned || null;
 }
 
 /**
@@ -3525,6 +3526,178 @@ function parseInstagramEmbedHtml(html, shortcode, sourceUrl) {
   };
 }
 
+const IG_CRAWLER_UA = 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)';
+
+function pickIgBestImage(item) {
+  const cands = item && item.image_versions2 && Array.isArray(item.image_versions2.candidates)
+    ? item.image_versions2.candidates
+    : [];
+  let best = null;
+  let bestArea = -1;
+  for (let i = 0; i < cands.length; i++) {
+    const c = cands[i];
+    if (!c || !c.url) continue;
+    const area = (Number(c.width) || 0) * (Number(c.height) || 0);
+    if (area > bestArea) {
+      bestArea = area;
+      best = c;
+    }
+  }
+  if (best) return { url: decodeEntities(best.url), width: best.width || null, height: best.height || null };
+  if (item && item.display_uri) {
+    return { url: decodeEntities(item.display_uri), width: item.original_width || null, height: item.original_height || null };
+  }
+  return null;
+}
+
+function pickIgBestVideo(versions) {
+  if (!Array.isArray(versions) || !versions.length) return null;
+  let best = null;
+  let bestArea = -1;
+  for (let i = 0; i < versions.length; i++) {
+    const v = versions[i];
+    if (!v || !v.url) continue;
+    const area = (Number(v.width) || 0) * (Number(v.height) || 0);
+    if (!best || area > bestArea) {
+      bestArea = area;
+      best = v;
+    }
+  }
+  return best ? { url: decodeEntities(best.url), width: best.width || 0, height: best.height || 0 } : null;
+}
+
+/** 纯函数：解析 Instagram SSR 页面内嵌的 Polaris 媒体节点（video_versions / image_versions2 / carousel_media）。 */
+function parseInstagramPolarisMedia(media, shortcode, sourceUrl) {
+  if (!media || typeof media !== 'object') return null;
+  const owner = media.user || {};
+  const body = (media.caption && typeof media.caption.text === 'string' ? media.caption.text : '') || '';
+  const carousel = Array.isArray(media.carousel_media) ? media.carousel_media : [];
+  const images = [];
+  let video = null;
+  const duration = Math.round(Number(media.video_duration) || 0);
+
+  if (carousel.length) {
+    for (let i = 0; i < carousel.length; i++) {
+      const slide = carousel[i];
+      if (!slide || typeof slide !== 'object') continue;
+      const img = pickIgBestImage(slide);
+      const vid = pickIgBestVideo(slide.video_versions);
+      if (!img && !vid) continue;
+      images.push({
+        index: images.length,
+        url: (img && img.url) || vid.url,
+        width: (img && img.width) || slide.original_width || null,
+        height: (img && img.height) || slide.original_height || null,
+        liveVideoUrl: vid ? vid.url : null,
+        quality: 'original',
+        originalUrl: img ? img.url : null,
+      });
+    }
+  } else {
+    const vid = pickIgBestVideo(media.video_versions);
+    const img = pickIgBestImage(media);
+    if (vid) {
+      const minSide = Math.min(
+        vid.width || media.original_width || 0,
+        vid.height || media.original_height || 0
+      );
+      video = {
+        url: vid.url,
+        coverUrl: img ? img.url : null,
+        qualityLabel: heightQualityLabel(minSide) || 'HD',
+      };
+    } else if (img) {
+      images.push({
+        index: 0,
+        url: img.url,
+        width: img.width || media.original_width || null,
+        height: img.height || media.original_height || null,
+        liveVideoUrl: null,
+        quality: 'original',
+        originalUrl: img.url,
+      });
+    }
+  }
+
+  if (!images.length && !video) return null;
+  return {
+    ok: true,
+    platform: 'instagram',
+    noteType: video && !images.length ? 'video' : 'image',
+    noteId: String(media.code || shortcode || ''),
+    sourceUrl: sourceUrl || 'https://www.instagram.com/p/' + shortcode + '/',
+    title: body.slice(0, 60) || (owner.username ? '@' + owner.username + ' 的 Instagram' : ''),
+    author: {
+      name: owner.full_name || owner.username || '',
+      avatar: owner.profile_pic_url ? decodeEntities(owner.profile_pic_url) : '',
+      id: String(owner.pk || owner.id || owner.username || ''),
+    },
+    body,
+    tags: extractHashtags(body),
+    coverUrl: (video && video.coverUrl) || (images[0] ? images[0].url : null),
+    images,
+    video,
+    duration,
+    audioUrl: null,
+    audioNote: video ? '音频已在视频里，请直接下载视频。' : null,
+    videoNote: null,
+    imageNote: null,
+  };
+}
+
+function findInstagramPolarisMedia(obj, shortcode, depth) {
+  if (!obj || typeof obj !== 'object' || depth > 25) return null;
+  if (Array.isArray(obj)) {
+    let fallback = null;
+    for (let i = 0; i < obj.length; i++) {
+      const hit = findInstagramPolarisMedia(obj[i], shortcode, depth + 1);
+      if (hit) {
+        if (!shortcode || hit.code === shortcode) return hit;
+        if (!fallback) fallback = hit;
+      }
+    }
+    return fallback;
+  }
+  const hasMedia =
+    (Array.isArray(obj.video_versions) && obj.video_versions.length > 0) ||
+    (Array.isArray(obj.carousel_media) && obj.carousel_media.length > 0) ||
+    (obj.image_versions2 && Array.isArray(obj.image_versions2.candidates) && obj.image_versions2.candidates.length > 0);
+  if (hasMedia && (obj.code || obj.pk || obj.media_type)) {
+    return obj;
+  }
+  const keys = Object.keys(obj);
+  let fallback = null;
+  for (let i = 0; i < keys.length; i++) {
+    const hit = findInstagramPolarisMedia(obj[keys[i]], shortcode, depth + 1);
+    if (hit) {
+      if (!shortcode || hit.code === shortcode) return hit;
+      if (!fallback) fallback = hit;
+    }
+  }
+  return fallback;
+}
+
+/** 纯函数：解析 Instagram 规范页 SSR <script type="application/json"> 中的 Polaris 媒体数据。 */
+function parseInstagramSsrHtml(html, shortcode, sourceUrl) {
+  if (!html) return null;
+  const re = /<script[^>]*type="application\/json"[^>]*>([\s\S]*?)<\/script>/gi;
+  let m;
+  while ((m = re.exec(html)) !== null) {
+    const raw = m[1];
+    if (!raw || (raw.indexOf('video_versions') === -1 && raw.indexOf('carousel_media') === -1 && raw.indexOf('image_versions2') === -1)) {
+      continue;
+    }
+    const json = safeJsonParse(raw);
+    if (!json) continue;
+    const media = findInstagramPolarisMedia(json, shortcode, 0);
+    if (media) {
+      const parsed = parseInstagramPolarisMedia(media, shortcode, sourceUrl);
+      if (parsed) return parsed;
+    }
+  }
+  return null;
+}
+
 /** 纯函数：OpenGraph 兜底提取公开 Instagram 页面。 */
 function parseInstagramOgHtml(html, shortcode, sourceUrl) {
   if (!html) return null;
@@ -3567,14 +3740,33 @@ async function parseInstagram(inputUrl) {
     };
   }
   const canonical = 'https://www.instagram.com/' + info.kind + '/' + info.shortcode + '/';
+  let sawLoginWall = false;
 
-  // 1) 官方公开嵌入页（免登录即可展示公开帖与轮播）
+  // 1) 规范页 SSR 抓取（使用爬虫 UA 获取完整内嵌 Polaris 媒体 JSON，含视频/图集/作者/文案）
+  let ogFallback = null;
+  try {
+    const r0 = await getText(canonical, 'https://www.instagram.com/', FETCH_TIMEOUT_MS, {
+      'User-Agent': IG_CRAWLER_UA,
+      Accept: 'text/html,*/*;q=0.8',
+    });
+    if (r0.finalUrl && /\/accounts\/login/i.test(r0.finalUrl)) sawLoginWall = true;
+    if (r0.status === 200 && r0.text) {
+      const ssrHit = parseInstagramSsrHtml(r0.text, info.shortcode, canonical);
+      if (ssrHit) return ssrHit;
+      ogFallback = parseInstagramOgHtml(r0.text, info.shortcode, canonical);
+      if (/\/accounts\/login|LoginForm/i.test(r0.text)) sawLoginWall = true;
+    }
+  } catch (e) {
+    // 进入下一路
+  }
+
+  // 2) 官方公开嵌入页（免登录展示公开帖与轮播，使用爬虫 UA 避免 SPA 空壳）
   try {
     const r = await getText(
       canonical + 'embed/captioned/',
       'https://www.instagram.com/',
       FETCH_TIMEOUT_MS,
-      { 'User-Agent': DESKTOP_UA, Accept: 'text/html,*/*;q=0.8', 'Accept-Language': 'en-US,en;q=0.9' }
+      { 'User-Agent': IG_CRAWLER_UA, Accept: 'text/html,*/*;q=0.8', 'Accept-Language': 'en-US,en;q=0.9' }
     );
     if (r.status === 200 && r.text) {
       const hit = parseInstagramEmbedHtml(r.text, info.shortcode, canonical);
@@ -3584,7 +3776,7 @@ async function parseInstagram(inputUrl) {
     // 进入下一路
   }
 
-  // 2) Instagram 公开 Web GraphQL 帖子查询
+  // 3) Instagram 公开 Web GraphQL 帖子查询
   try {
     const form =
       'variables=' +
@@ -3611,22 +3803,7 @@ async function parseInstagram(inputUrl) {
     // 进入 OpenGraph 兜底
   }
 
-  // 3) 规范页 OpenGraph 兜底，识别登录墙并如实反馈
-  let sawLoginWall = false;
-  try {
-    const r3 = await getText(canonical, 'https://www.instagram.com/', FETCH_TIMEOUT_MS, {
-      'User-Agent': DESKTOP_UA,
-      Accept: 'text/html,*/*;q=0.8',
-    });
-    if (r3.finalUrl && /\/accounts\/login/i.test(r3.finalUrl)) sawLoginWall = true;
-    if (r3.status === 200 && r3.text) {
-      const hit = parseInstagramOgHtml(r3.text, info.shortcode, canonical);
-      if (hit) return hit;
-      if (/\/accounts\/login|LoginForm/i.test(r3.text)) sawLoginWall = true;
-    }
-  } catch (e) {
-    // 忽略
-  }
+  if (ogFallback) return ogFallback;
 
   if (sawLoginWall) {
     return {
@@ -4172,6 +4349,8 @@ async function parseNote(input) {
     isWeixinChannelsUrl,
     extractInstagramInfoFromUrl,
     parseInstagramMediaNode,
+    parseInstagramPolarisMedia,
+    parseInstagramSsrHtml,
     parseInstagramEmbedHtml,
     parseInstagramOgHtml,
     extractRedditInfoFromUrl,

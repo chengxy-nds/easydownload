@@ -366,10 +366,31 @@ function buildZipBlob(entries) {
   return new Blob([...localParts, ...centralParts, end], { type: 'application/zip' });
 }
 
+function cleanHtmlText(s) {
+  if (typeof s !== 'string' || !/<[a-z!/]/i.test(s)) return String(s || '');
+  const pre = s
+    .replace(/<img\b[^>]*\balt=["']([^"']+)["'][^>]*>/gi, '$1')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(?:p|div)\s*>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/<[a-z!/][^>]*$/i, '');
+  const tmp = document.createElement('textarea');
+  tmp.innerHTML = pre;
+  return tmp.value.replace(/\u00a0/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+function normalizedTextOf(data) {
+  if (!data) return { titleStr: '', bodyText: '' };
+  const rawBody = String(data.body || '');
+  const rawTitle = String(data.title || '');
+  const bodyText = cleanHtmlText(rawBody).trim();
+  const titleStr = (/<[a-z!/]/i.test(rawTitle) && bodyText ? bodyText.slice(0, 60) : cleanHtmlText(rawTitle)).trim();
+  return { titleStr, bodyText };
+}
+
 function copyTextOf(data) {
   if (!data) return '';
-  const titleStr = String(data.title || '').trim();
-  const bodyStr = String(data.body || '').trim();
+  const { titleStr, bodyText: bodyStr } = normalizedTextOf(data);
   const includeTitle = !!titleStr && (!bodyStr || (bodyStr !== titleStr && bodyStr.indexOf(titleStr) !== 0));
   return [includeTitle ? titleStr : '', bodyStr, (data.tags || []).map((t) => '#' + t).join(' ')].filter(Boolean).join('\n');
 }
@@ -688,8 +709,7 @@ function render(data) {
   name.textContent = (data.author && data.author.name) || '未知作者';
   author.appendChild(name);
 
-  const titleStr = String(data.title || '').trim();
-  const bodyText = String(data.body || '').trim();
+  const { titleStr, bodyText } = normalizedTextOf(data);
   const tagList = Array.isArray(data.tags) ? data.tags.filter(Boolean) : [];
   const showTitle = !!titleStr && (!bodyText || (bodyText !== titleStr && bodyText.indexOf(titleStr) !== 0));
   const hasAuthor = !!(data.author && (data.author.name || data.author.avatar));
@@ -977,7 +997,11 @@ function createEntryRow(h, prefix, tailEl) {
   body.className = prefix === 'recent' ? 'recent-body' : 'history-main';
   const title = document.createElement('div');
   title.className = prefix + '-title';
-  title.textContent = h.title || '（无标题）';
+  const rawRowTitle = h.title || '';
+  const cleanRowTitle = /<[a-z!/]/i.test(rawRowTitle)
+    ? cleanHtmlText((h.data && h.data.body) || rawRowTitle).slice(0, 60)
+    : rawRowTitle;
+  title.textContent = cleanRowTitle || '（无标题）';
   const meta = document.createElement('div');
   meta.className = prefix + '-meta';
   meta.textContent = [pm.name, h.author, fmtRelativeTime(h.time)].filter(Boolean).join(' · ');

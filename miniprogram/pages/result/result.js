@@ -69,6 +69,15 @@ function displayDataOf(data) {
   if (!data) return data;
   const forceProxy = !!PROXIED_PLATFORMS[data.platform];
   const d = Object.assign({}, data);
+  const rawBody = typeof d.body === 'string' ? d.body : '';
+  const rawTitle = typeof d.title === 'string' ? d.title : '';
+  const bodyHasHtml = /<[a-z!/]/i.test(rawBody);
+  const titleHasHtml = /<[a-z!/]/i.test(rawTitle);
+  if (bodyHasHtml) d.body = parse.stripWeiboHtml(rawBody);
+  if (titleHasHtml) {
+    // 旧缓存里被 60 字截断的半截 HTML 标题直接改用清洗后的正文前缀，避免残留孤立符号
+    d.title = d.body ? d.body.slice(0, 60) : parse.stripWeiboHtml(rawTitle);
+  }
   if (d.video && d.video.url) {
     d.video = Object.assign({}, d.video, { url: normalizeMediaUrl(d.video.url, forceProxy) });
     if (d.video.coverUrl) d.video.coverUrl = normalizeMediaUrl(d.video.coverUrl, forceProxy);
@@ -171,8 +180,9 @@ const ResultPage = Object.assign({}, toast, {
     const displayImgs = coverOnly ? [] : imgs;
     const originalCount = displayImgs.filter((i) => i.quality === 'original').length;
     const pm = history.platformMeta(data.platform);
-    const titleStr = String(data.title || '').trim();
-    const bodyStr = String(data.body || '').trim();
+    const displayResult = displayDataOf(data);
+    const titleStr = String(displayResult.title || '').trim();
+    const bodyStr = String(displayResult.body || '').trim();
     const hasTags = Array.isArray(data.tags) && data.tags.length > 0;
     const hasAuthor = !!(data.author && (data.author.name || data.author.avatar));
     // 快手/抖音/微博等平台的 title 是 body 前 60 字截断，避免同一段文案重复展示两次
@@ -182,7 +192,6 @@ const ResultPage = Object.assign({}, toast, {
     const canExpandCopy = bodyStr.length > 52 || bodyLines.length > 2 || hasTags;
     const isXhsImgs = data.platform === 'xiaohongshu' && displayImgs.length > 0;
     const origPct = isXhsImgs ? Math.round((originalCount / displayImgs.length) * 100) : 0;
-    const displayResult = displayDataOf(data);
     if (coverOnly) {
       const bestCover = (imgs[0] && (imgs[0].originalUrl || imgs[0].url)) || data.coverUrl;
       if (bestCover) displayResult.coverUrl = normalizeMediaUrl(bestCover, !!PROXIED_PLATFORMS[data.platform]);

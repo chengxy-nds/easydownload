@@ -501,6 +501,11 @@ async function main() {
   check('Instagram 遇登录墙诚实返回 ig_login_required', igLogin.ok === false && igLogin.errorCode === 'ig_login_required', JSON.stringify(igLogin));
   const igBad = await intlCore.parseNote('https://www.instagram.com/nasa/');
   check('Instagram 主页链接返回 bad_link', igBad.ok === false && igBad.errorCode === 'bad_link');
+  const igSsrHtml = '<script type="application/json">{"require":[["ScheduledServerJS","handle",null,[{"media":{"code":"Dgc24DAhRGk","pk":"404334","media_type":2,"original_width":720,"original_height":1280,"user":{"username":"bloomiify__art","full_name":"Bloomify Art","pk":"399","profile_pic_url":"https://scontent.cdninstagram.com/av.jpg"},"caption":{"text":"DIY plaster #DIY"},"image_versions2":{"candidates":[{"width":540,"height":960,"url":"https://scontent.cdninstagram.com/cover.jpg"}]},"video_versions":[{"type":101,"url":"https://scontent.cdninstagram.com/reel.mp4"}]}}]]]}</script>';
+  const igSsr = intlCore.parseInstagramSsrHtml(igSsrHtml, 'Dgc24DAhRGk', 'https://www.instagram.com/reel/Dgc24DAhRGk/');
+  check('Instagram SSR Polaris JSON 正确提取 Reel 视频、封面、作者与标签', !!igSsr && igSsr.ok === true && igSsr.noteType === 'video' && igSsr.video.url === 'https://scontent.cdninstagram.com/reel.mp4' && igSsr.video.qualityLabel === '720P' && igSsr.author.name === 'Bloomify Art' && igSsr.tags[0] === 'DIY', JSON.stringify(igSsr));
+  const wbLong = intlCore.parseWeiboExtendData({ data: { longTextContent: '【<a href="https://m.weibo.cn/search?q=1"><span class="surl-text">#测试话题#</span></a>】正文<br />第二行<span class="url-icon"><img alt="[微笑]" src="https://face.png"></span> <a href="https://video.weibo.com/show?fid=1"><span class="url-icon"><img src="https://icon.png"></span><span class="surl-text">某台微博视频</span></a>' } });
+  check('微博长文 longTextContent 清洗 HTML 标签并保留换行与表情', wbLong === '【#测试话题#】正文\n第二行[微笑] 某台微博视频', JSON.stringify(wbLong));
 
   // Reddit 校验
   const rdGal = await intlCore.parseNote('https://www.reddit.com/r/pics/comments/rdgal1/autumn_gallery/');
