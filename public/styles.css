@@ -673,6 +673,23 @@ body {
   box-shadow: 0 4px 12px rgba(5, 150, 105, 0.22), 0 8px 20px -6px rgba(5, 150, 105, 0.4);
 }
 
+/* StarBorder 特效（立即解析按钮，桌面端）：按钮本身的绿底/白字/边框不动，
+   只加一个隔离层（让画布的光晕画在按钮背景之上、文字之下），画布向外扩 48px
+   承接光晕溢出，本身不接收指针事件。画布只在桌面端由 star-border.js 创建。 */
+.star-border-btn {
+  isolation: isolate;
+}
+
+.star-border__light {
+  position: absolute;
+  top: -48px;
+  left: -48px;
+  z-index: -1;
+  width: calc(100% + 96px);
+  height: calc(100% + 96px);
+  pointer-events: none;
+}
+
 /* ---------- 首页最近动态卡 ---------- */
 .recent-card {
   margin-bottom: 14px;
