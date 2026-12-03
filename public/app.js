@@ -28,12 +28,24 @@ function currentRoute() {
   return 'home';
 }
 
+/* 桌面端空状态：第一次进来（没历史、没结果）只留一个大输入框；
+   解析过一次后，才显示历史栏和结果区 */
+function syncDesktopEmptyState() {
+  if (!isDesktop()) return;
+  const hasHistory = loadHistory().length > 0;
+  const hasResult = !!current;
+  views.history.hidden = !hasHistory;
+  views.result.hidden = !hasResult;
+  // 有历史但没选中结果时，显示空结果占位（点历史可打开）；都没就全藏，只留输入框
+  resultEmptyEl.hidden = hasResult || !hasHistory;
+  const pageEl = document.querySelector('.page');
+  if (pageEl) pageEl.classList.toggle('is-empty', !hasHistory && !hasResult);
+}
+
 function showView(name) {
   if (isDesktop()) {
     views.home.hidden = false;
-    views.history.hidden = false;
-    views.result.hidden = !current;
-    resultEmptyEl.hidden = !!current;
+    syncDesktopEmptyState();
     homeFooterEl.hidden = false;
     return;
   }
@@ -180,6 +192,9 @@ const inputLinkIconEl = $('inputLinkIcon');
 const inputPlatformBadgeEl = $('inputPlatformBadge');
 
 function updateInputPlatform() {
+  // 清空图标只有输入有内容时才显示（桌面端一体式输入框）
+  const barRow = document.querySelector('.search-bar-row');
+  if (barRow) barRow.classList.toggle('has-content', inputEl.value.trim().length > 0);
   const plat = detectPlatformInText(inputEl.value);
   if (!plat) {
     inputPlatformWrapEl.classList.remove('is-detected');
@@ -1280,6 +1295,7 @@ function renderHistory() {
     item.dataset.key = key;
     box.appendChild(item);
   });
+  syncDesktopEmptyState();
 }
 
 document.querySelectorAll('#historyFilterTrack .seg-btn').forEach((btn) => {

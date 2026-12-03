@@ -1682,7 +1682,96 @@ body {
   }
 
   .search-hero {
-    margin: 4px auto 8px;
+    max-width: 860px;
+    margin: 48px auto 8px;
+  }
+
+  /* 空状态（第一次进来，没历史没结果）：只留一个大输入框，页面不再分两栏 */
+  .page.is-empty {
+    display: block;
+  }
+
+  .page.is-empty .search-hero {
+    margin-top: 140px;
+  }
+
+  .page.is-empty .home-footer {
+    margin-top: 48px;
+  }
+
+  /* 桌面端一体式大输入框：输入框 + 解析按钮 + 粘贴/清空图标都在一个大胶囊里 */
+  .search-bar-row {
+    height: 64px;
+    padding: 6px 8px 6px 22px;
+    gap: 8px;
+    background: #FFFFFF;
+    border: 1px solid rgba(15, 23, 42, 0.06);
+    border-radius: 999px;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05), 0 16px 40px -8px rgba(15, 23, 42, 0.14);
+    transition: border-color .2s, box-shadow .2s;
+  }
+
+  .search-bar-row:focus-within {
+    border-color: rgba(5, 150, 105, 0.35);
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05), 0 16px 40px -8px rgba(15, 23, 42, 0.16), 0 0 0 3px rgba(5, 150, 105, 0.1);
+  }
+
+  .search-box {
+    height: auto;
+    border: none;
+    background: transparent;
+    box-shadow: none;
+    padding: 0;
+  }
+
+  .search-box:hover {
+    box-shadow: none;
+  }
+
+  .search-box:focus-within {
+    border-color: transparent;
+    box-shadow: none;
+  }
+
+  .search-box textarea {
+    height: 44px;
+    font-size: 16px;
+    line-height: 44px;
+  }
+
+  /* 桌面端粘贴/清空是框内图标：粘贴常驻，清空只有输入有内容时才显示 */
+  .search-actions .action-secondary {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 50%;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .search-actions .action-secondary:hover {
+    background: var(--well);
+    border-color: rgba(15, 23, 42, 0.07);
+  }
+
+  .search-actions .action-secondary span {
+    display: none;
+  }
+
+  .search-actions #clearBtn {
+    display: none;
+  }
+
+  .search-bar-row.has-content .search-actions #clearBtn {
+    display: inline-flex;
+  }
+
+  .search-actions .parse-main {
+    height: 50px;
+    padding: 0 28px;
+    border-radius: 999px;
+    font-size: 15.5px;
   }
 
   .recent-card,
