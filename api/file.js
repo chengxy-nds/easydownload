@@ -1,7 +1,7 @@
 'use strict';
 /**
  * GET /api/file?url=<encoded>&filename=<name>&mode=download|inline
- * 把小红书 / 抖音 / 快手 / 哔哩哔哩 / 微博 CDN 上的原文件经服务端转发回来。
+ * 把小红书 / 抖音 / 快手 / 哔哩哔哩 / 微博 / X CDN 上的原文件经服务端转发回来。
  * mode=download（默认）：Content-Disposition: attachment，浏览器直接下载到本地。
  * mode=inline：仅用于页内预览图片，不触发下载。
  * 只允许已知平台的 CDN 域名，防止被当成任意代理。
@@ -35,6 +35,8 @@ const ALLOWED_SUFFIXES = [
   // 微博：图片 wx*.sinaimg.cn，视频 *.video.weibocdn.com，头像 tva*.sinaimg.cn
   'sinaimg.cn',
   'weibocdn.com',
+  // X：视频 video.twimg.com，图片/封面/头像 pbs.twimg.com（2026-12-03 沙箱实测）
+  'twimg.com',
 ];
 
 const MOBILE_UA =

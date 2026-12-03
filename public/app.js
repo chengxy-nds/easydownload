@@ -143,7 +143,7 @@ function imageFilename(img) {
 }
 
 function platformName(p) {
-  return p === 'douyin' ? '抖音' : p === 'kuaishou' ? '快手' : p === 'bilibili' ? '哔哩哔哩' : p === 'weibo' ? '微博' : '小红书';
+  return p === 'douyin' ? '抖音' : p === 'kuaishou' ? '快手' : p === 'bilibili' ? '哔哩哔哩' : p === 'weibo' ? '微博' : p === 'x' ? 'X' : '小红书';
 }
 
 function fmtDuration(sec) {

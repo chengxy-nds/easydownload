@@ -80,7 +80,9 @@ function platformName(p) {
         ? '哔哩哔哩'
         : p === 'weibo'
           ? '微博'
-          : '小红书';
+          : p === 'x'
+            ? 'X'
+            : '小红书';
 }
 
 module.exports = {

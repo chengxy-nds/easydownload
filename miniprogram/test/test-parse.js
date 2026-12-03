@@ -280,6 +280,121 @@ const BILI_VIEW_FAULT = {
 // 网页端靠 finalUrl 能解（见下面的 webCore 用例）。
 const BILI_SHORT_412_HTML =
   '<!DOCTYPE html>\n<html lang="zh-cn">\n<head>\n<meta http-equiv="Content-Type" content="text/html; charset=utf-8">\n<title>412</title>\n</head>\n<body><h1>412 Precondition Failed</h1></body></html>';
+
+// ---------- X ----------
+// X 推文页 mock：按真实页面结构缩写——推文数据是转义后的 JSON（\" \/），头像在服务端直出的 <img> 里。
+function xPageHtml(tweet, avatarUrl) {
+  const escaped = JSON.stringify(tweet).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\//g, '\\/');
+  return (
+    '<!DOCTYPE html><html><head><title>X</title></head><body>' +
+    '<img src="' +
+    (avatarUrl || '') +
+    '" />' +
+    '<div id="root">' +
+    escaped +
+    '</div></body></html>'
+  );
+}
+
+const X_VIDEO_TWEET = {
+  user: {
+    legacy: { name: '薯条🍟', screen_name: 'HwZqsy02' },
+    profile_bio: { description: '探索ai' },
+    profile_image_shape: 'Circle',
+    rest_id: '2020142004420898819',
+  },
+  counts: { favorite_count: 16, quote_count: 0, reply_count: 16, retweet_count: 0 },
+  details: {
+    created_at_ms: 1795868778000,
+    display_text_range: [0, 7],
+    full_text: '这一幕太治愈了 https://t.co/seHPTrS5cq',
+    hashtag_entities: [],
+  },
+  // 真实页面里 entities.media 是截断过的（只有 expanded_url，没有直链和 video_info），
+  // 完整媒体对象在 media_entities2 里；解析必须跳过前者取后者。
+  entities: { media: [{ expanded_url: 'https://x.com/HwZqsy02/status/2126653913348854135/video/1' }] },
+  lang: 'zh',
+  media_entities2: [
+    {
+      __typename: 'ApiMediaEntity',
+      additional_media_info: { monetizable: false },
+      expanded_url: 'https://x.com/HwZqsy02/status/2126653913348854135/video/1',
+      ext_media_availability: { status: 'Available' },
+      id_str: '2126653797334392832',
+      indices: [8, 31],
+      media_url_https: 'https://pbs.twimg.com/amplify_video_thumb/2126653797334392832/img/CyBwPaLsaJ1B-vmL.jpg',
+      original_info: { height: 1920, width: 1080 },
+      type: 'video',
+      video_info: {
+        duration_millis: 17711,
+        variants: [
+          {
+            content_type: 'application/x-mpegURL',
+            url: 'https://video.twimg.com/amplify_video/2126653797334392832/pl/_7Lm613jabymNk4S.m3u8?tag=29',
+          },
+          {
+            bitrate: 632000,
+            content_type: 'video/mp4',
+            url: 'https://video.twimg.com/amplify_video/2126653797334392832/vid/avc1/320x568/yb_ij6q-oS7rvhcc.mp4?tag=29',
+          },
+          {
+            bitrate: 10368000,
+            content_type: 'video/mp4',
+            url: 'https://video.twimg.com/amplify_video/2126653797334392832/vid/avc1/1080x1920/Qe6oMgrIBg_eg4IV.mp4?tag=29',
+          },
+        ],
+      },
+    },
+  ],
+  mention_entities: [],
+  rest_id: '2126653913348854135',
+  url_entities: [],
+  views: { count: '1122' },
+};
+const X_VIDEO_HTML = xPageHtml(
+  X_VIDEO_TWEET,
+  'https://pbs.twimg.com/profile_images/2104501375929651200/RzduAm37_normal.png'
+);
+
+const X_PHOTO_TWEET = {
+  user: {
+    legacy: { name: '测试用户', screen_name: 'testuser' },
+    rest_id: '1000000000000000001',
+  },
+  counts: { favorite_count: 3, quote_count: 0, reply_count: 1, retweet_count: 0 },
+  details: {
+    display_text_range: [0, 9],
+    full_text: '两张风景照 #风景 https://t.co/xxxx123456',
+    hashtag_entities: [{ text: '风景', indices: [10, 13] }],
+  },
+  entities: {
+    media: [
+      { expanded_url: 'https://x.com/testuser/status/2126653913348854136/photo/1' },
+      { expanded_url: 'https://x.com/testuser/status/2126653913348854136/photo/2' },
+    ],
+  },
+  media_entities2: [
+    {
+      media_url_https: 'https://pbs.twimg.com/media/AAA111.jpg',
+      original_info: { height: 1200, width: 1800 },
+      type: 'photo',
+    },
+    {
+      media_url_https: 'https://pbs.twimg.com/media/BBB222.jpg',
+      original_info: { height: 900, width: 1600 },
+      type: 'photo',
+    },
+  ],
+  mention_entities: [],
+  rest_id: '2126653913348854136',
+};
+const X_PHOTO_HTML = xPageHtml(
+  X_PHOTO_TWEET,
+  'https://pbs.twimg.com/profile_images/1000000000000000001/Av_normal.png'
+);
+
+const X_EMPTY_HTML =
+  '<!DOCTYPE html><html><head><title>X</title></head><body><div>Something went wrong</div></body></html>';
 // 网络失败重试用例：view 第 1 次请求失败、第 2 次成功。
 const BILI_VIEW_NETFAIL = {
   code: 0,
@@ -717,6 +832,23 @@ global.wx = {
     // （手机直连拿不到 finalUrl，所以短链解不出 BV，见 bili_shortlink_unresolved 用例）。
     if (url.indexOf('b23.tv/EetHvFl') !== -1) {
       done({ statusCode: 412, data: BILI_SHORT_412_HTML, header: {} });
+      return;
+    }
+    // X：推文页（视频 / 图文 / 空页 / 429）。
+    if (url.indexOf('x.com/i/status/2126653913348854135') !== -1) {
+      done({ statusCode: 200, data: X_VIDEO_HTML, header: {} });
+      return;
+    }
+    if (url.indexOf('x.com/i/status/2126653913348854136') !== -1) {
+      done({ statusCode: 200, data: X_PHOTO_HTML, header: {} });
+      return;
+    }
+    if (url.indexOf('x.com/i/status/2126653913348854137') !== -1) {
+      done({ statusCode: 200, data: X_EMPTY_HTML, header: {} });
+      return;
+    }
+    if (url.indexOf('x.com/i/status/2126653913348854138') !== -1) {
+      done({ statusCode: 429, data: 'Rate limit exceeded', header: {} });
       return;
     }
     // buvid3 注册（spi）：每次调用返回不同的 b_3（第 1 次 A…、第 2 次 B…），供重试用例区分。
@@ -1970,6 +2102,86 @@ async function main() {
 
   const wbBadFlow = await parse.parseNote('https://weibo.com/1234567890/home');
   check('全流程：微博用户主页链接返回 bad_link', !!wbBadFlow && wbBadFlow.ok === false && wbBadFlow.errorCode === 'bad_link');
+
+  console.log('--- X ---');
+  const xVideo = await parse.parseNote(
+    'https://x.com/hwzqsy02/status/2126653913348854135?a=8uRWFZ7fmt9FaLh2Zfc&s=46'
+  );
+  check(
+    'X 视频推文解析成功、平台 x、noteId 是推文编号',
+    !!xVideo && xVideo.ok === true && xVideo.platform === 'x' && xVideo.noteId === '2126653913348854135',
+    JSON.stringify(xVideo && { ok: xVideo.ok, platform: xVideo.platform, noteId: xVideo.noteId })
+  );
+  check(
+    'X 视频取码率最高的 MP4 直链（1080x1920）、封面是 amplify_video_thumb',
+    !!xVideo &&
+      xVideo.video &&
+      xVideo.video.url ===
+        'https://video.twimg.com/amplify_video/2126653797334392832/vid/avc1/1080x1920/Qe6oMgrIBg_eg4IV.mp4?tag=29' &&
+      xVideo.video.coverUrl ===
+        'https://pbs.twimg.com/amplify_video_thumb/2126653797334392832/img/CyBwPaLsaJ1B-vmL.jpg',
+    JSON.stringify(xVideo && xVideo.video)
+  );
+  check(
+    'X 正文按 display_text_range 截取、t.co 链接已去掉',
+    !!xVideo && xVideo.body === '这一幕太治愈了' && xVideo.title === '这一幕太治愈了',
+    JSON.stringify(xVideo && { body: xVideo.body, title: xVideo.title })
+  );
+  check(
+    'X 作者是 薯条🍟 / HwZqsy02、头像是 _400x400',
+    !!xVideo &&
+      xVideo.author &&
+      xVideo.author.name === '薯条🍟' &&
+      xVideo.author.id === '2020142004420898819' &&
+      xVideo.author.avatar === 'https://pbs.twimg.com/profile_images/2104501375929651200/RzduAm37_400x400.png',
+    JSON.stringify(xVideo && xVideo.author)
+  );
+  check(
+    'X 视频时长 18 秒（17711ms 四舍五入）、清晰度标签 1080×1920',
+    !!xVideo && xVideo.duration === 18 && xVideo.video && xVideo.video.qualityLabel === '1080×1920',
+    JSON.stringify(xVideo && { duration: xVideo.duration, qualityLabel: xVideo.video && xVideo.video.qualityLabel })
+  );
+  const xPhoto = await parse.parseNote('https://x.com/testuser/status/2126653913348854136');
+  check(
+    'X 图文推文 2 张图、原图地址带 :orig、尺寸取自 original_info',
+    !!xPhoto &&
+      xPhoto.ok === true &&
+      xPhoto.noteType === 'image' &&
+      xPhoto.images.length === 2 &&
+      xPhoto.images[0].originalUrl === 'https://pbs.twimg.com/media/AAA111.jpg:orig' &&
+      xPhoto.images[0].width === 1800 &&
+      xPhoto.images[0].height === 1200,
+    JSON.stringify(xPhoto && xPhoto.images)
+  );
+  check(
+    'X 图文正文保留 #风景、tags 提取正确',
+    !!xPhoto && xPhoto.body === '两张风景照 #风景' && JSON.stringify(xPhoto.tags) === JSON.stringify(['风景']),
+    JSON.stringify(xPhoto && { body: xPhoto.body, tags: xPhoto.tags })
+  );
+  const xTwitter = await parse.parseNote('https://twitter.com/hwzqsy02/status/2126653913348854135');
+  check(
+    'twitter.com 链接也走 X 解析',
+    !!xTwitter && xTwitter.ok === true && xTwitter.platform === 'x' && xTwitter.noteId === '2126653913348854135',
+    JSON.stringify(xTwitter && { ok: xTwitter.ok, platform: xTwitter.platform })
+  );
+  const xEmpty = await parse.parseNote('https://x.com/testuser/status/2126653913348854137');
+  check(
+    'X 空页（无推文数据）返回 x_unavailable',
+    !!xEmpty && xEmpty.ok === false && xEmpty.errorCode === 'x_unavailable',
+    JSON.stringify(xEmpty)
+  );
+  const xRate = await parse.parseNote('https://x.com/testuser/status/2126653913348854138');
+  check(
+    'X 429 返回 x_rate_limited',
+    !!xRate && xRate.ok === false && xRate.errorCode === 'x_rate_limited',
+    JSON.stringify(xRate)
+  );
+  const xBad = await parse.parseNote('https://x.com/home');
+  check(
+    'X 无推文编号的链接返回 bad_link',
+    !!xBad && xBad.ok === false && xBad.errorCode === 'bad_link',
+    JSON.stringify(xBad)
+  );
 
   const fbFlow = await parse.parseWithFallback('https://v.douyin.com/oW_HDMIMSPU/');
   check(

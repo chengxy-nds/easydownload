@@ -114,7 +114,8 @@ module.exports = async function handler(req, res) {
   const isXhs = /xiaohongshu\.com|rednote\.com|xhslink\.cn|xhslink\.com/.test(url);
   const isBilibili = /b23\.tv|bilibili\.com/.test(url);
   const isWeibo = core.isWeiboUrl(url);
-  if (!isDouyin && !isXhs && !isKuaishou && !isBilibili && !isWeibo) {
+  const isX = /x\.com|twitter\.com/.test(url);
+  if (!isDouyin && !isXhs && !isKuaishou && !isBilibili && !isWeibo && !isX) {
     return res.status(400).json({
       ok: false,
       errorCode: 'bad_link',
@@ -122,15 +123,17 @@ module.exports = async function handler(req, res) {
     });
   }
   try {
-    const result = isWeibo
-      ? await core.parseWeibo(url)
-      : isKuaishou
-        ? await core.parseKuaishou(url)
-        : isBilibili
-          ? await core.parseBilibili(url)
-          : isDouyin
-            ? await core.parseDouyin(url)
-            : await core.parseXiaohongshu(url);
+    const result = isX
+      ? await core.parseX(url)
+      : isWeibo
+        ? await core.parseWeibo(url)
+        : isKuaishou
+          ? await core.parseKuaishou(url)
+          : isBilibili
+            ? await core.parseBilibili(url)
+            : isDouyin
+              ? await core.parseDouyin(url)
+              : await core.parseXiaohongshu(url);
     return res.status(200).json(result);
   } catch (e) {
     return res.status(200).json({

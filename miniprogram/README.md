@@ -91,6 +91,8 @@ https://passport.weibo.com
 https://video.weibo.com
 https://t.cn
 https://mapp.api.weibo.cn
+https://x.com
+https://twitter.com
 https://super-download-three.vercel.app
 ```
 
@@ -128,6 +130,8 @@ https://wx3.sinaimg.cn
 https://wx4.sinaimg.cn
 https://tva1.sinaimg.cn
 https://f.video.weibocdn.com
+https://video.twimg.com
+https://pbs.twimg.com
 ```
 
 快手视频 / 封面 / 音频的子域名按实际出现的补加（微信不允许通配符；上面只列了 2026-12-01 沙箱实测出现过的几个，`p23.a.yximgs.com`、`p5.a.yximgs.com` 等同理）。
