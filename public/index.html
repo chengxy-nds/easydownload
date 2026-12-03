@@ -188,8 +188,26 @@
   <!-- 大图预览灯箱 -->
   <div id="lightbox" class="lightbox" hidden role="dialog" aria-modal="true" aria-label="图片预览">
     <button id="lightboxClose" class="lightbox-close" type="button" aria-label="关闭预览">×</button>
+    <button id="lightboxPrev" class="lightbox-nav lightbox-prev" type="button" aria-label="上一张">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M15 18l-6-6 6-6" />
+      </svg>
+    </button>
+    <button id="lightboxNext" class="lightbox-nav lightbox-next" type="button" aria-label="下一张">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M9 6l6 6-6 6" />
+      </svg>
+    </button>
     <img id="lightboxImg" alt="大图预览" referrerpolicy="no-referrer">
     <div id="lightboxCaption" class="lightbox-caption"></div>
+    <button id="lightboxDownload" class="lightbox-download" type="button">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+        <path d="M7 10l5 5 5-5" />
+        <path d="M12 15V3" />
+      </svg>
+      <span>下载本张</span>
+    </button>
   </div>
 
   <!-- 底部导航栏 -->

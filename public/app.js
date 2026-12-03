@@ -458,19 +458,91 @@ function copyCurrentText() {
   );
 }
 
-/* ---------- 灯箱 ---------- */
-function openLightbox(src, caption) {
-  lightboxImg.src = src;
-  lightboxCaption.textContent = caption || '';
+/* ---------- 灯箱（可左右滑动/点箭头翻看，预览内可下载本张） ---------- */
+let lightboxList = [];
+let lightboxIdx = 0;
+
+function lightboxSrcOf(img) {
+  return img.originalUrl || img.url;
+}
+
+function showLightboxImage(idx) {
+  if (!lightboxList.length) return;
+  // 到头/到尾就停住，不循环（和相册翻到头的手感一致）
+  lightboxIdx = Math.max(0, Math.min(lightboxList.length - 1, idx));
+  const img = lightboxList[lightboxIdx];
+  const dimText = img.width && img.height ? `${img.width}×${img.height}` : '';
+  lightboxImg.dataset.proxied = '';
+  lightboxImg.onerror = () => {
+    if (lightboxImg.dataset.proxied) return;
+    lightboxImg.dataset.proxied = '1';
+    lightboxImg.src = fileUrl(img.url, '', 'inline');
+  };
+  lightboxImg.src = lightboxSrcOf(img);
+  lightboxCaption.textContent = `第 ${lightboxIdx + 1} / ${lightboxList.length} 张` + (dimText ? ` · ${dimText}` : '');
+  const multi = lightboxList.length > 1;
+  $('lightboxPrev').hidden = !multi;
+  $('lightboxNext').hidden = !multi;
+  $('lightboxPrev').disabled = lightboxIdx === 0;
+  $('lightboxNext').disabled = lightboxIdx === lightboxList.length - 1;
+  $('lightboxDownload').hidden = false;
+}
+
+function openLightbox(src, caption, list, index) {
+  // 兼容旧调用：只传了 src/caption 时，按单张处理
+  if (Array.isArray(list) && list.length) {
+    lightboxList = list;
+    lightboxIdx = typeof index === 'number' ? index : 0;
+    showLightboxImage(lightboxIdx);
+  } else {
+    lightboxList = [];
+    lightboxIdx = 0;
+    lightboxImg.dataset.proxied = '';
+    lightboxImg.onerror = null;
+    lightboxImg.src = src;
+    lightboxCaption.textContent = caption || '';
+    $('lightboxPrev').hidden = true;
+    $('lightboxNext').hidden = true;
+    $('lightboxDownload').hidden = true;
+  }
   lightboxEl.hidden = false;
 }
 function closeLightbox() {
   lightboxEl.hidden = true;
   lightboxImg.removeAttribute('src');
+  lightboxList = [];
+  lightboxIdx = 0;
 }
 $('lightboxClose').addEventListener('click', closeLightbox);
+$('lightboxPrev').addEventListener('click', (e) => { e.stopPropagation(); showLightboxImage(lightboxIdx - 1); });
+$('lightboxNext').addEventListener('click', (e) => { e.stopPropagation(); showLightboxImage(lightboxIdx + 1); });
+$('lightboxDownload').addEventListener('click', (e) => {
+  e.stopPropagation();
+  const img = lightboxList[lightboxIdx];
+  if (!img) return;
+  const src = lightboxImg.dataset.proxied ? fileUrl(img.url, '', 'inline') : lightboxSrcOf(img);
+  saveOne(fileUrl(src, imageFilename(img)), imageFilename(img));
+});
 lightboxEl.addEventListener('click', (e) => { if (e.target === lightboxEl) closeLightbox(); });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !lightboxEl.hidden) closeLightbox(); });
+document.addEventListener('keydown', (e) => {
+  if (lightboxEl.hidden) return;
+  if (e.key === 'Escape') closeLightbox();
+  if (e.key === 'ArrowLeft') showLightboxImage(lightboxIdx - 1);
+  if (e.key === 'ArrowRight') showLightboxImage(lightboxIdx + 1);
+});
+// 手机端左右滑动翻看
+let lightboxTouchX = null;
+lightboxEl.addEventListener('touchstart', (e) => {
+  if (e.touches.length === 1) lightboxTouchX = e.touches[0].clientX;
+}, { passive: true });
+lightboxEl.addEventListener('touchend', (e) => {
+  if (lightboxTouchX === null) return;
+  const dx = e.changedTouches[0].clientX - lightboxTouchX;
+  lightboxTouchX = null;
+  if (Math.abs(dx) < 50) return;
+  if (dx < 0) showLightboxImage(lightboxIdx + 1);
+  else showLightboxImage(lightboxIdx - 1);
+}, { passive: true });
 
 function isCoverOnlyImages(data, imgs) {
   if (!data || !(data.video && data.video.url) || imgs.length !== 1) return false;
@@ -702,8 +774,7 @@ function render(data) {
 
       const dimText = img.width && img.height ? `${img.width}×${img.height}` : '';
       thumbWrap.addEventListener('click', () => {
-        const currentSrc = pic.dataset.proxied ? fileUrl(img.url, '', 'inline') : displaySrc;
-        openLightbox(currentSrc, `第 ${img.index + 1} / ${imgs.length} 张` + (dimText ? ` · ${dimText}` : ''));
+        openLightbox('', '', imgs, img.index);
       });
       card.appendChild(thumbWrap);
 
