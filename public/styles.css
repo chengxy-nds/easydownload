@@ -2244,4 +2244,18 @@ body {
   .body-text {
     font-size: 13px;
   }
+
+  /* 历史页字号收敛：标题 22px→18px，正文 14px→15px、辅助 12px→12.5px，层级差距更均匀 */
+  .history-col .page-title {
+    font-size: 18px;
+    font-weight: 700;
+  }
+
+  .history-col .history-title {
+    font-size: 15px;
+  }
+
+  .history-col .history-meta {
+    font-size: 12.5px;
+  }
 }

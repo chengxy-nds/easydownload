@@ -18,6 +18,7 @@ const views = { home: $('view-home'), result: $('view-result'), history: $('view
 const tabs = { home: $('tab-home'), history: $('tab-history') };
 const resultEmptyEl = $('resultEmpty');
 const homeFooterEl = $('homeFooter');
+const platformStripEl = $('platformStrip');
 const desktopMQ = window.matchMedia('(min-width: 860px)');
 const isDesktop = () => desktopMQ.matches;
 
@@ -47,11 +48,14 @@ function showView(name) {
     views.home.hidden = false;
     syncDesktopEmptyState();
     homeFooterEl.hidden = false;
+    if (platformStripEl) platformStripEl.hidden = false;
     return;
   }
   Object.keys(views).forEach((k) => { views[k].hidden = k !== name; });
   resultEmptyEl.hidden = true;
   homeFooterEl.hidden = name !== 'home';
+  // 平台图标只在首页有意义，历史/结果页藏起来
+  if (platformStripEl) platformStripEl.hidden = name !== 'home';
   tabs.home.classList.toggle('active', name === 'home' || name === 'result');
   tabs.history.classList.toggle('active', name === 'history');
   window.scrollTo({ top: 0 });
