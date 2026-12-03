@@ -70,6 +70,10 @@ const PLATFORM_CDN = [
     referer: 'https://h5.pipix.com/',
     suffixes: ['ppxvod.com', 'byteimg.com'],
   },
+  {
+    referer: 'https://m.toutiao.com/',
+    suffixes: ['toutiaovod.com', 'toutiaoimg.com'],
+  },
 ];
 
 const ALLOWED_SUFFIXES = PLATFORM_CDN.reduce((acc, g) => acc.concat(g.suffixes), []);

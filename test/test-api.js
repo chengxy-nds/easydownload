@@ -176,6 +176,13 @@ async function main() {
   check('皮皮虾 CDN 白名单放行 ppxvod', cdn.hostAllowed('https://v26-cdn-tos.ppxvod.com/x/test.mp4') === true);
   check('皮皮虾 CDN 白名单放行 byteimg', cdn.hostAllowed('https://p6-ppx-sign.byteimg.com/tos-cn-p-0076/x.jpeg') === true);
   check('皮皮虾 CDN Referer 是 h5.pipix.com', cdn.refererFor('https://v26-cdn-tos.ppxvod.com/x/test.mp4') === 'https://h5.pipix.com/');
+  check('detectPlatform 识别今日头条短链', core.detectPlatform('https://m.toutiao.com/is/XBcQh92et8E/') === 'toutiao');
+  check('detectPlatform 识别今日头条视频长链', core.detectPlatform('https://m.toutiao.com/video/7711944642048148022/') === 'toutiao');
+  check('isToutiaoUrl 拒绝抖音链接', core.isToutiaoUrl('https://v.douyin.com/P8U6fPHgRn8/') === false);
+  check('头条 video 长链取 gid', core.extractToutiaoGidFromUrl('https://m.toutiao.com/video/7711944642048148022/?app=news_article') === '7711944642048148022');
+  check('头条 CDN 白名单放行 toutiaovod', cdn.hostAllowed('https://v5-tt.toutiaovod.com/x/test.mp4') === true);
+  check('头条 CDN 白名单放行 toutiaoimg', cdn.hostAllowed('https://p3-sign.toutiaoimg.com/tos-cn-i-e874c6/x.jpeg') === true);
+  check('头条 CDN Referer 是 m.toutiao.com', cdn.refererFor('https://v5-tt.toutiaovod.com/x/test.mp4') === 'https://m.toutiao.com/');
 
   const vp8l = core.parseImageSize(webpVp8lHeader(1920, 1080));
   check('parseImageSize 正确解析无损 WebP (VP8L) 宽高', !!vp8l && vp8l.width === 1920 && vp8l.height === 1080 && vp8l.format === 'webp', JSON.stringify(vp8l));

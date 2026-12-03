@@ -94,6 +94,9 @@ https://mapp.api.weibo.cn
 https://x.com
 https://twitter.com
 https://h5.pipix.com
+https://m.toutiao.com
+https://www.toutiao.com
+https://vod.bytedanceapi.com
 https://easydownload.xiaofucode.com
 ```
 
@@ -138,6 +141,10 @@ https://v3-cdn-tos.ppxvod.com
 https://p6-ppx-sign.byteimg.com
 https://p3-ppx-sign.byteimg.com
 https://p9-ppx-sign.byteimg.com
+https://v5-tt.toutiaovod.com
+https://v3-tt.toutiaovod.com
+https://p3-sign.toutiaoimg.com
+https://sf6-cdn-tos.toutiaostatic.com
 https://easydownload.xiaofucode.com
 ```
 
@@ -148,6 +155,8 @@ X 的图片 / 视频在小程序里不走直连（国内打不开），改走 Ve
 B 站视频直链的子域名也按实际出现的补加（`upos-*` 镜像域名很多，上面只列了 2026-12-01 沙箱实测出现过的两个；封面 `i0/i1/i2.hdslb.com` 同理，按报错里出现的域名补加）。
 
 皮皮虾视频（ppxvod.com）与封面/头像（byteimg.com）的子域名也按实际出现的补加（上面只列了 2026-12-04 沙箱实测出现过的 `v26/v3-cdn-tos.ppxvod.com`、`p3/p6/p9-ppx-sign.byteimg.com`；`v*`、`p*` 的其他子域名按报错里出现的域名补加）。
+
+今日头条视频（toutiaovod.com）与封面/头像（toutiaoimg.com、toutiaostatic.com）的子域名也按实际出现的补加（上面只列了 2026-12-04 沙箱实测出现过的 `v5-tt.toutiaovod.com`、`p3-sign.toutiaoimg.com`、`sf6-cdn-tos.toutiaostatic.com`；`v*`、`p*`、`sf*` 的其他子域名按报错里出现的域名补加）。头条的播放凭证接口 `vod.bytedanceapi.com` 也要进 request 白名单。
 
 微博图片 / 视频的子域名也按实际出现的补加（上面只列了 2026-12-01 沙箱实测出现过的 `wx1–wx4.sinaimg.cn`、`tva1.sinaimg.cn`、`f.video.weibocdn.com`；`wx*`、`tva*`、`*.video.weibocdn.com` 的其他子域名按报错里出现的补加）。另外注意两点：小程序里 `wx.request` 的 `Cookie` / `User-Agent` 可能被微信改写或忽略，微博直连不一定每次都通，不通时自动走 Vercel 服务器兜底——但服务器兜底要有微博解析能力才行，需等下一次部署后才生效；部署前小程序端只有直连这一条路。
 

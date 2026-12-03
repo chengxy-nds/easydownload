@@ -287,6 +287,46 @@ const PPX_NO_VIDEO_INNER = {
 const PPX_NO_VIDEO_HTML =
   '<html><head><script>' + encodeURIComponent(JSON.stringify(PPX_NO_VIDEO_INNER)) + '</script></head><body></body></html>';
 
+// ---------- 今日头条（RENDER_DATA 的 URL 编码 JSON；2026-12-04 实测形态） ----------
+const TT_INNER = {
+  sessionConfig: { groupId: '7711944642048148022', itemId: '7711944642048148022' },
+  articleInfo: {
+    gid: '7711944642048148022',
+    title: '甲亢哥很有意思',
+    videoId: 'v03d16g10004dc359h7og65ophehfgh0',
+    videoDuration: 18,
+    posterUrl: 'https://p3-sign.toutiaoimg.com/tos-cn-i-e874c6/cover123~tplv-tt-large.image',
+    mediaUser: {
+      screenName: '你好同志',
+      id: 3476000886762900,
+      avatarUrl: 'https://sf6-cdn-tos.toutiaostatic.com/img/user-avatar/avatar123~300x300.image',
+    },
+    playAuthTokenV2: Buffer.from(JSON.stringify({ GetPlayInfoToken: 'Action=GetPlayInfo&Version=2019-03-15&video_id=v03d16g10004dc359h7og65ophehfgh0' })).toString('base64'),
+  },
+};
+const TT_HTML =
+  '<html><head><script id="RENDER_DATA" type="application/json">' + encodeURIComponent(JSON.stringify(TT_INNER)) + '</script></head><body></body></html>';
+// 无视频的文章（videoId 缺失）。
+const TT_NO_VIDEO_INNER = {
+  articleInfo: {
+    gid: '7711944642048148022',
+    title: '一篇图文',
+    mediaUser: { screenName: '图文作者', id: 111 },
+    posterUrl: 'https://p3-sign.toutiaoimg.com/cover.jpg',
+  },
+};
+const TT_NO_VIDEO_HTML =
+  '<html><head><script id="RENDER_DATA" type="application/json">' + encodeURIComponent(JSON.stringify(TT_NO_VIDEO_INNER)) + '</script></head><body></body></html>';
+// vod 接口返回的 PlayInfoList（实测形态：720p 与 480p，Logo 为空=干净）。
+const TT_PLAYINFO = [
+  { Definition: '480p', Format: 'mp4', Codec: 'h264', Width: 480, Height: 480, Size: 1027219, Logo: '', MainPlayUrl: 'https://v5-tt.toutiaovod.com/480/test.mp4', BackupPlayUrl: '' },
+  { Definition: '720p', Format: 'mp4', Codec: 'h264', Width: 720, Height: 720, Size: 1935735, Logo: '', MainPlayUrl: 'https://v5-tt.toutiaovod.com/720/test.mp4', BackupPlayUrl: '' },
+  { Definition: '1080p', Format: 'hls', Codec: 'h264', Width: 1080, Height: 1080, Size: 3000000, Logo: '', MainPlayUrl: 'https://v5-tt.toutiaovod.com/1080/test.m3u8', BackupPlayUrl: '' },
+];
+const TT_PLAYINFO_XIGUA = [
+  { Definition: '720p', Format: 'mp4', Codec: 'h264', Width: 720, Height: 720, Size: 2000000, Logo: 'xigua', MainPlayUrl: 'https://v5-tt.toutiaovod.com/720/xigua.mp4', BackupPlayUrl: '' },
+];
+
 // 未转义的内嵌 JSON（实测分享页就是这种形态）。
 const KS_HTML_PLAIN =
   '<html><body><script>window.__DATA__ = ' + JSON.stringify(KS_INNER) + ';</script></body></html>';
@@ -1397,6 +1437,55 @@ async function main() {
     !!ppxNoVideo && ppxNoVideo.found === false && ppxNoVideo.noMediaReason === 'video_unsupported',
     JSON.stringify(ppxNoVideo)
   );
+
+  console.log('--- 今日头条（纯数据） ---');
+  check('头条识别 m.toutiao.com 短链', parse.isToutiaoUrl('https://m.toutiao.com/is/XBcQh92et8E/') === true);
+  check('头条识别 m.toutiao.com/video 长链', parse.isToutiaoUrl('https://m.toutiao.com/video/7711944642048148022/') === true);
+  check('头条识别 www.toutiao.com/article 长链', parse.isToutiaoUrl('https://www.toutiao.com/article/7711944642048148022/') === true);
+  check('抖音链接不认成头条', parse.isToutiaoUrl('https://v.douyin.com/P8U6fPHgRn8/') === false);
+  check(
+    '头条 video 长链取 gid',
+    parse.extractToutiaoGidFromUrl('https://m.toutiao.com/video/7711944642048148022/?app=news_article') === '7711944642048148022'
+  );
+  check(
+    '头条 article 长链取 gid',
+    parse.extractToutiaoGidFromUrl('https://www.toutiao.com/article/7711944642048148022/') === '7711944642048148022'
+  );
+  check('头条短链本身无 gid（靠跳转）', parse.extractToutiaoGidFromUrl('https://m.toutiao.com/is/XBcQh92et8E/') === '');
+  const ttPage = parse.extractToutiaoPageJson(TT_HTML);
+  check('头条 RENDER_DATA 解出 articleInfo', !!ttPage && !!ttPage.articleInfo && ttPage.articleInfo.videoId === 'v03d16g10004dc359h7og65ophehfgh0');
+  check('头条普通 HTML 解不出 JSON', parse.extractToutiaoPageJson('<html><body>hello</body></html>') === null);
+  const tt = parse.extractToutiaoData(TT_HTML);
+  check('头条作品页解析成功', !!tt && tt.found === true, JSON.stringify(tt && tt.noMediaReason));
+  check('头条 videoId 取自 articleInfo', tt && tt.videoId === 'v03d16g10004dc359h7og65ophehfgh0', tt && tt.videoId);
+  check('头条标题取自 title', tt && tt.title === '甲亢哥很有意思', tt && tt.title);
+  check('头条作者取自 mediaUser.screenName', tt && tt.authorName === '你好同志', tt && tt.authorName);
+  check('头条作者 id 取自 mediaUser.id', tt && tt.authorId === '3476000886762900', tt && tt.authorId);
+  check(
+    '头条封面取自 posterUrl',
+    tt && tt.coverUrl === 'https://p3-sign.toutiaoimg.com/tos-cn-i-e874c6/cover123~tplv-tt-large.image',
+    tt && tt.coverUrl
+  );
+  check('头条 playToken 取自 playAuthTokenV2', !!tt && !!tt.playToken);
+  check(
+    '头条 playToken base64 解出 GetPlayInfoToken',
+    parse.decodeToutiaoPlayToken(tt.playToken) === 'Action=GetPlayInfo&Version=2019-03-15&video_id=v03d16g10004dc359h7og65ophehfgh0',
+    parse.decodeToutiaoPlayToken(tt.playToken)
+  );
+  check('头条坏 token 解出空串', parse.decodeToutiaoPlayToken('!!!not-base64!!!') === '');
+  const ttBest = parse.pickToutiaoBestMp4(TT_PLAYINFO);
+  check('头条取 mp4 里 Definition 最高的 720p', !!ttBest && ttBest.url === 'https://v5-tt.toutiaovod.com/720/test.mp4' && ttBest.definition === '720p', ttBest && (ttBest.url + ' / ' + ttBest.definition));
+  check('头条 1080p 的 hls 不参与 mp4 挑选', !!ttBest && ttBest.url.indexOf('.m3u8') === -1);
+  check('头条干净视频 Logo 为空', !!ttBest && ttBest.logo === '', ttBest && JSON.stringify(ttBest.logo));
+  const ttBestXigua = parse.pickToutiaoBestMp4(TT_PLAYINFO_XIGUA);
+  check('头条西瓜来源视频 Logo 记为 xigua', !!ttBestXigua && ttBestXigua.logo === 'xigua', ttBestXigua && JSON.stringify(ttBestXigua.logo));
+  check('头条空列表挑不出地址', parse.pickToutiaoBestMp4([]) === null);
+  const ttFinished = parse.finishToutiao(Object.assign({}, tt, { videoUrl: ttBest.url, videoLogo: ttBest.logo }), '7711944642048148022', 'https://m.toutiao.com/is/XBcQh92et8E/');
+  check('头条 finish 平台是 toutiao', ttFinished && ttFinished.platform === 'toutiao');
+  check('头条 finish noteType=video', ttFinished && ttFinished.noteType === 'video');
+  check('头条 finish video.url 是挑出的地址', ttFinished && ttFinished.video && ttFinished.video.url === ttBest.url);
+  const ttNoVideo = parse.extractToutiaoData(TT_NO_VIDEO_HTML);
+  check('头条无 videoId 时 videoId 为 null', !!ttNoVideo && ttNoVideo.found === true && ttNoVideo.videoId === null, JSON.stringify(ttNoVideo));
 
   console.log('--- 哔哩哔哩（纯数据） ---');
   check('B 站长链提取 BV 号', parse.extractBvidFromUrl('https://www.bilibili.com/video/BV13v411v7Zo') === 'BV13v411v7Zo');

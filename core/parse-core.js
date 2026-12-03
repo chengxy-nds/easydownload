@@ -74,6 +74,7 @@ const PLATFORM_HOSTS = {
   weibo: ['weibo.com', 'weibo.cn', 't.cn'],
   kuaishou: ['kuaishou.com', 'chenzhongtech.com', 'gifshow.com'],
   pipixia: ['pipix.com'],
+  toutiao: ['toutiao.com'],
   bilibili: ['b23.tv', 'bilibili.com'],
   douyin: ['douyin.com', 'iesdouyin.com'],
   xiaohongshu: ['xiaohongshu.com', 'rednote.com', 'xhslink.cn', 'xhslink.com'],
@@ -1764,6 +1765,220 @@ async function parsePipixia(inputUrl) {
     errorCode: 'note_unavailable',
     error: '皮皮虾没读到这条作品，链接可能失效或被拦截，换个网络或稍后再试。',
   };
+}
+
+// ---------- 今日头条 ----------
+// 今日头条（ByteDance 系；与皮皮虾同类“取移动分享页、解内嵌 URL 编码 JSON”的做法）：
+// - 分享短链 https://m.toutiao.com/is/<code> 302 到 https://m.toutiao.com/video/<gid>/
+//   （视频）或 /article/<gid>/（文章）；直接粘贴长链也可以。gid 就是作品 id。
+// - 移动页 HTML 里有 <script id="RENDER_DATA" type="application/json">，内容是 URL 编码的
+//   JSON（以 %7B 开头），decodeURIComponent 后顶层有 articleInfo：title、videoId、
+//   videoDuration、posterUrl、mediaUser（screenName/id/avatarUrl）、playAuthTokenV2。
+//   注意：桌面版 www.toutiao.com/article/<id> 返回 72KB 的 JS 反爬壳（_$jsvmprt），
+//   没有数据——必须用移动端 m.toutiao.com（默认请求头就是移动 UA）。
+// - 视频地址不在页面里，要拿 playAuthTokenV2（base64 的 JSON，含 GetPlayInfoToken，
+//   已是预签名的 AWS4 查询串，~24h 有效）去调 GET https://vod.bytedanceapi.com/?<token>，
+//   返回 Result.Data.PlayInfoList，每条有 Definition/Format/Codec/Size/Width/Height/
+//   MainPlayUrl/BackupPlayUrl/Logo。取 Format=mp4 里 Definition 最高的；Logo 为 "" 表示
+//   干净，为 "xigua" 表示带西瓜视频水印（转自西瓜的视频）——要把 Logo 记下来，别假装干净。
+// - 2026-12-04 实测（甲亢哥视频 7711944642048148022）：720p MP4（720×720，1,935,735 字节，
+//   h264+aac，18.55s），0s/5s/15s 三帧都干净，无平台水印；封面 posterUrl 可直接下载。
+// - 图文/纯文章（无 videoId）暂不支持，返回明确原因，不编内容。
+
+function isToutiaoUrl(url) {
+  return hostMatches(url, PLATFORM_HOSTS.toutiao);
+}
+
+function extractToutiaoGidFromUrl(url) {
+  const m = String(url || '').match(/\/(?:video|article)\/(\d+)/);
+  return m ? m[1] : '';
+}
+
+/** 从移动页 HTML 里解出 RENDER_DATA 的 URL 编码 JSON（顶层含 articleInfo 的那一段）。 */
+function extractToutiaoPageJson(html) {
+  if (!html) return null;
+  const re = /<script[^>]*id=["']RENDER_DATA["'][^>]*>([\s\S]*?)<\/script>/i;
+  const m = re.exec(html);
+  if (!m) return null;
+  const body = (m[1] || '').trim();
+  if (!body || body.slice(0, 3).toLowerCase() !== '%7b') return null;
+  let decoded = null;
+  try {
+    decoded = decodeURIComponent(body);
+  } catch (e) {
+    return null;
+  }
+  if (!decoded || decoded.charCodeAt(0) !== 123) return null;
+  try {
+    const data = JSON.parse(decoded);
+    if (data && data.articleInfo) return data;
+  } catch (e) {
+    // 不是 JSON
+  }
+  return null;
+}
+
+function toutiaoEmptyResult() {
+  return {
+    found: false, videoId: null, title: '', caption: '', authorName: '',
+    authorAvatar: '', authorId: '', coverUrl: null, playToken: null,
+    noMediaReason: null,
+  };
+}
+
+/** 纯函数：从移动页 HTML 提取今日头条作品数据（不含视频流地址，流地址要另调 vod 接口）。 */
+function extractToutiaoData(html) {
+  if (!html) return toutiaoEmptyResult();
+  const data = extractToutiaoPageJson(html);
+  if (!data) return toutiaoEmptyResult();
+  const a = data.articleInfo;
+  if (!a || typeof a !== 'object') return toutiaoEmptyResult();
+  const author = a.mediaUser || {};
+  return {
+    found: true,
+    videoId: typeof a.videoId === 'string' && a.videoId ? a.videoId : null,
+    title: typeof a.title === 'string' ? a.title : '',
+    caption: typeof a.title === 'string' ? a.title : '',
+    authorName: author.screenName || '',
+    authorAvatar: typeof author.avatarUrl === 'string' ? author.avatarUrl : '',
+    authorId: author.id != null ? String(author.id) : '',
+    coverUrl: typeof a.posterUrl === 'string' && a.posterUrl ? a.posterUrl : null,
+    playToken: typeof a.playAuthTokenV2 === 'string' && a.playAuthTokenV2 ? a.playAuthTokenV2 : null,
+    noMediaReason: null,
+  };
+}
+
+/** playAuthTokenV2 是 base64 的 JSON，解出里面的 GetPlayInfoToken（已预签名的查询串）。 */
+function decodeToutiaoPlayToken(playAuthTokenV2) {
+  if (!playAuthTokenV2) return '';
+  try {
+    const json = Buffer.from(playAuthTokenV2, 'base64').toString('utf8');
+    const obj = JSON.parse(json);
+    return typeof obj.GetPlayInfoToken === 'string' ? obj.GetPlayInfoToken : '';
+  } catch (e) {
+    return '';
+  }
+}
+
+/** 从 PlayInfoList 里取 Format=mp4 中 Definition 最高的（"720p"→720）。返回 {url, logo, definition, width, height, size}。 */
+function pickToutiaoBestMp4(playInfoList) {
+  if (!Array.isArray(playInfoList)) return null;
+  let best = null;
+  let bestDef = -1;
+  for (let i = 0; i < playInfoList.length; i++) {
+    const e = playInfoList[i];
+    if (!e || typeof e !== 'object') continue;
+    if (String(e.Format || '').toLowerCase() !== 'mp4') continue;
+    const def = parseInt(String(e.Definition || '').replace(/[^0-9]/g, ''), 10);
+    if (isNaN(def)) continue;
+    const url = (typeof e.MainPlayUrl === 'string' && e.MainPlayUrl)
+      || (typeof e.BackupPlayUrl === 'string' && e.BackupPlayUrl) || '';
+    if (!url) continue;
+    if (def > bestDef) {
+      bestDef = def;
+      best = {
+        url,
+        logo: typeof e.Logo === 'string' ? e.Logo : '',
+        definition: e.Definition || '',
+        width: e.Width || 0,
+        height: e.Height || 0,
+        size: e.Size || 0,
+      };
+    }
+  }
+  return best;
+}
+
+function finishToutiao(n, noteId, resolved) {
+  return {
+    ok: true,
+    platform: 'toutiao',
+    noteType: 'video',
+    noteId: noteId || '',
+    sourceUrl: resolved || '',
+    title: (n.caption || '').slice(0, 60),
+    author: { name: n.authorName, avatar: n.authorAvatar, id: n.authorId },
+    body: n.caption,
+    tags: [],
+    coverUrl: n.coverUrl,
+    images: [],
+    video: n.videoUrl ? { url: n.videoUrl, coverUrl: n.coverUrl, logo: n.videoLogo || '' } : null,
+    audioUrl: null,
+    audioNote: '音乐在视频文件里。',
+    imageNote: null,
+  };
+}
+
+async function parseToutiao(inputUrl) {
+  // 1) 直接请求输入链接：短链在请求层跟随跳转到移动视频/文章页，直接解析返回的 HTML。
+  let html = '';
+  let firstFinalUrl = null;
+  try {
+    const r = await getText(inputUrl, 'https://m.toutiao.com/');
+    if (r.status === 200) html = r.text;
+    firstFinalUrl = r.finalUrl || null;
+  } catch (e) {
+    html = '';
+  }
+  let data = html ? extractToutiaoData(html) : null;
+  // 2) 没拿到 articleInfo 时，用 gid 再请求一次移动视频页。
+  const gid = extractToutiaoGidFromUrl(firstFinalUrl || inputUrl);
+  if ((!data || !data.found) && gid) {
+    try {
+      const r2 = await getText('https://m.toutiao.com/video/' + gid + '/', 'https://m.toutiao.com/');
+      if (r2.status === 200 && r2.text) {
+        const d2 = extractToutiaoData(r2.text);
+        if (d2.found) data = d2;
+      }
+    } catch (e) {
+      // 请求失败也如实走到底部的统一报错，不在这里编内容。
+    }
+  }
+  if (!data || !data.found) {
+    if (!gid) {
+      return { ok: false, errorCode: 'bad_link', error: '没找到今日头条作品 ID，请粘贴 App 里复制的完整分享链接。' };
+    }
+    return {
+      ok: false,
+      errorCode: 'note_unavailable',
+      error: '今日头条没读到这条作品，链接可能失效或被拦截，换个网络或稍后再试。',
+    };
+  }
+  if (!data.videoId) {
+    return { ok: false, errorCode: 'video_unsupported', error: '这条今日头条不是视频（图文/文章暂不支持），请换一条视频链接。' };
+  }
+  // 3) 用 playAuthTokenV2 调 vod 接口拿播放地址。
+  const token = decodeToutiaoPlayToken(data.playToken);
+  if (!token) {
+    return {
+      ok: false,
+      errorCode: 'note_unavailable',
+      error: '今日头条没拿到视频播放凭证，换个网络或稍后再试。',
+    };
+  }
+  try {
+    const r3 = await getJson('https://vod.bytedanceapi.com/?' + token, {}, 20000);
+    const list = r3 && r3.data && r3.data.Result && r3.data.Result.Data && r3.data.Result.Data.PlayInfoList;
+    const best = pickToutiaoBestMp4(list);
+    if (!best) {
+      return {
+        ok: false,
+        errorCode: 'note_unavailable',
+        error: '今日头条没拿到可下载的视频地址，换个网络或稍后再试。',
+      };
+    }
+    return finishToutiao(
+      Object.assign({}, data, { videoUrl: best.url, videoLogo: best.logo }),
+      gid || '',
+      inputUrl
+    );
+  } catch (e) {
+    return {
+      ok: false,
+      errorCode: 'note_unavailable',
+      error: '今日头条视频地址请求失败，换个网络或稍后再试。',
+    };
+  }
 }
 
 // ---------- 哔哩哔哩 ----------
@@ -4478,6 +4693,7 @@ function detectPlatform(url) {
   if (isWeiboUrl(u)) return 'weibo';
   if (isKuaishouUrl(u)) return 'kuaishou';
   if (isPipixiaUrl(u)) return 'pipixia';
+  if (isToutiaoUrl(u)) return 'toutiao';
   if (hostMatches(u, PLATFORM_HOSTS.bilibili)) return 'bilibili';
   if (hostMatches(u, PLATFORM_HOSTS.douyin)) return 'douyin';
   if (hostMatches(u, PLATFORM_HOSTS.xiaohongshu)) return 'xiaohongshu';
@@ -4516,6 +4732,7 @@ async function parseNote(input) {
     if (target === 'weibo') return await parseWeibo(url);
     if (target === 'kuaishou') return await parseKuaishou(url);
     if (target === 'pipixia') return await parsePipixia(url);
+    if (target === 'toutiao') return await parseToutiao(url);
     if (target === 'bilibili') return await parseBilibili(url);
     if (target === 'douyin') return await parseDouyin(url);
     if (target === 'xiaohongshu') return await parseXiaohongshu(url);
@@ -4623,6 +4840,14 @@ async function parseNote(input) {
     extractPipixiaItemIdFromUrl,
     findPipixiaVideoUrl,
     isPipixiaUrl,
+    parseToutiao,
+    finishToutiao,
+    extractToutiaoData,
+    extractToutiaoPageJson,
+    extractToutiaoGidFromUrl,
+    decodeToutiaoPlayToken,
+    pickToutiaoBestMp4,
+    isToutiaoUrl,
     extractKuaishouIdFromUrl,
     extractKuaishouIdFromHtml,
     unescapeEmbeddedText,

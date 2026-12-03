@@ -16,6 +16,7 @@ const PLATFORM_META = {
   reddit: { name: 'Reddit', mono: 'R', monoClass: 'mono-reddit', icon: 'picon-8' },
   tiktok: { name: 'TikTok', mono: 'TT', monoClass: 'mono-tiktok', icon: 'picon-9' },
   pipixia: { name: '皮皮虾', mono: '皮', monoClass: 'mono-pipixia', icon: 'picon-10' },
+  toutiao: { name: '今日头条', mono: '头', monoClass: 'mono-toutiao', icon: 'picon-11' },
 };
 
 function platformMeta(p) {
