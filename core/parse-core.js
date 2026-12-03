@@ -191,6 +191,26 @@ function defaultHeaders(referer) {
   };
 }
 
+/** 小红书设备标识 webId（UUID v4）。小红书靠它认设备：没有 webId 的请求只拿到空壳页。 */
+function makeWebId() {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+  });
+}
+
+/** 小红书请求头：比默认头多带 webId Cookie + 浏览器指纹头，尽量像真实浏览器。 */
+function xhsHeaders(referer, webId) {
+  const h = defaultHeaders(referer);
+  h.Cookie = 'webId=' + (webId || makeWebId());
+  h['Sec-Fetch-Dest'] = 'document';
+  h['Sec-Fetch-Mode'] = 'navigate';
+  h['Sec-Fetch-Site'] = 'none';
+  h['Sec-Fetch-User'] = '?1';
+  h['Upgrade-Insecure-Requests'] = '1';
+  return h;
+}
+
 /** GET 文本（页面 HTML），返回 { status, text, finalUrl, cookies }。headers 传了就用传的，否则用默认头。redirect 传 'manual' 时不跟随跳转（网页端 fetch；小程序端忽略）。 */
 async function getText(url, referer, timeoutMs, headers, redirect) {
   const res = await request({
@@ -222,11 +242,11 @@ async function getJson(url, headers, timeoutMs) {
 }
 
 /** POST JSON，返回 { status, data, finalUrl, cookies }。 */
-async function postJson(url, data, timeoutMs) {
+async function postJson(url, data, timeoutMs, headers) {
   const res = await request({
     url,
     method: 'POST',
-    header: { 'Content-Type': 'application/json' },
+    header: Object.assign({ 'Content-Type': 'application/json' }, headers || {}),
     data,
     dataType: 'json',
     timeout: timeoutMs || 60000,
@@ -576,12 +596,41 @@ function extractXhsNote(state, noteId, sourceUrl) {
   };
 }
 
-async function fetchXhsPage(url) {
+async function fetchXhsPage(url, webId) {
   try {
-    const r = await getText(url, 'https://www.xiaohongshu.com/');
+    const r = await getText(url, 'https://www.xiaohongshu.com/', undefined, xhsHeaders('https://www.xiaohongshu.com/', webId));
     return { status: r.status, html: r.status === 200 ? r.text : r.text, finalUrl: r.finalUrl || null };
   } catch (e) {
     return { status: 0, html: '', finalUrl: null, error: e.message };
+  }
+}
+
+/** 小红书 feed API 兜底：页面 HTML 拿不到笔记数据时，直接问数据接口。
+ *  POST https://edith.xiaohongshu.com/api/sns/web/v1/feed { source_note_id }
+ *  成功时 data.items[0].note 就是笔记对象（和 noteDetailMap 里的一致）。
+ *  机房 IP 下常回 406（需签名/风控），手机真实网络下可能通；拿不到就返回 null。 */
+async function fetchXhsNoteViaFeed(noteId, webId) {
+  if (!noteId) return null;
+  try {
+    const res = await postJson(
+      'https://edith.xiaohongshu.com/api/sns/web/v1/feed',
+      { source_note_id: noteId, image_formats: ['jpg', 'webp', 'avif'] },
+      12000,
+      {
+        'User-Agent': MOBILE_UA,
+        Referer: 'https://www.xiaohongshu.com/',
+        Origin: 'https://www.xiaohongshu.com',
+        Accept: 'application/json, text/plain, */*',
+        Cookie: 'webId=' + (webId || makeWebId()),
+      }
+    );
+    const items = res && res.data && res.data.data && res.data.data.items;
+    const first = Array.isArray(items) && items[0];
+    const note = first && (first.note || first);
+    if (note && (note.note_id || note.id)) return note;
+    return null;
+  } catch (e) {
+    return null;
   }
 }
 
@@ -591,8 +640,10 @@ function queryParam(url, name) {
 }
 
 async function parseXiaohongshu(inputUrl) {
+  // 同一次解析共用一个 webId（设备标识），让服务器认作同一台设备。
+  const webId = makeWebId();
   // 1) 直接请求输入链接：短链（xhslink.cn）会在请求层跟随跳转到最终笔记页。
-  const first = await fetchXhsPage(inputUrl);
+  const first = await fetchXhsPage(inputUrl, webId);
   let html = first.status === 200 ? first.html : '';
   let state = html
     ? extractBalancedJson(html, '__INITIAL_STATE__') ||
@@ -625,7 +676,7 @@ async function parseXiaohongshu(inputUrl) {
     for (let i = 0; i < attempts.length; i++) {
       if (attempts[i] === inputUrl) continue;
       await sleep(600);
-      const p = await fetchXhsPage(attempts[i]);
+      const p = await fetchXhsPage(attempts[i], webId);
       if (p.status === 200 && p.html && p.html.length >= 2000) {
         const s =
           extractBalancedJson(p.html, '__INITIAL_STATE__') ||
@@ -641,14 +692,28 @@ async function parseXiaohongshu(inputUrl) {
   }
 
   if (!state) {
-    return {
-      ok: false,
-      errorCode: 'note_unavailable',
-      error:
-        '小红书没打开这篇笔记：可能已删除、私密、链接过期或被拦截。换个网络或稍后再试。',
-    };
+    // 3) 页面通道没拿到数据时，改走 feed 数据接口（页面 JS 背后调的就是它）。
+    //    接口常因签名/风控回 406，拿不到就如实报失败，不编数据。
+    const feedNote = await fetchXhsNoteViaFeed(noteId, webId);
+    if (feedNote) {
+      state = { note: { noteDetailMap: { [noteId]: { note: feedNote } } } };
+    } else {
+      return {
+        ok: false,
+        errorCode: 'note_unavailable',
+        error:
+          '小红书没打开这篇笔记：可能已删除、私密、链接过期或被拦截。换个网络或稍后再试。',
+      };
+    }
   }
-  const base = extractXhsNote(state, noteId, inputUrl);
+  let base = extractXhsNote(state, noteId, inputUrl);
+  if (!base && noteId) {
+    // 状态里没有这篇笔记时，也试一次 feed 接口。
+    const feedNote = await fetchXhsNoteViaFeed(noteId, webId);
+    if (feedNote) {
+      base = extractXhsNote({ note: { noteDetailMap: { [noteId]: { note: feedNote } } } }, noteId, inputUrl);
+    }
+  }
   if (!base) {
     return {
       ok: false,
