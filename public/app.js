@@ -603,6 +603,18 @@ function render(data) {
   // 2. 图片网格卡
   const showImageSection = imgs.length > 0 || !!data.imageNote;
   imgSec.hidden = !showImageSection;
+
+  // 返回箭头和平台图标放进当前首张可见卡片的头部（不悬在卡片外）
+  const _backBtn = $('backBtn');
+  const _platEl = $('resultPlatform');
+  let _headTarget = null;
+  if (showVideoBlock) _headTarget = vb.querySelector('.result-card-head');
+  else if (showImageSection) _headTarget = imgSec.querySelector('.result-card-head');
+  else _headTarget = $('copySection').querySelector('.info-head');
+  if (_headTarget && _backBtn) {
+    _headTarget.prepend(_backBtn);
+    if (_platEl) _headTarget.appendChild(_platEl);
+  }
   imageActionsEl.innerHTML = '';
   imageActionsEl.hidden = true;
   imgSec.dataset.hasMediaActions = '';

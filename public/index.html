@@ -110,20 +110,12 @@
     <!-- ==================== 右侧主展示区：解析结果（移动端独立页） ==================== -->
     <div class="result-col">
       <section id="view-result" class="view" hidden>
-        <div class="result-nav">
-          <button id="backBtn" class="nav-back" type="button" aria-label="返回重新解析" title="重新解析">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M19 12H5" />
-              <path d="M11 6l-6 6 6 6" />
-            </svg>
-          </button>
-          <span class="result-section-title">解析结果</span>
-          <span id="resultPlatform" class="nav-platform"></span>
-        </div>
-
         <section id="result" class="result-stack">
           <!-- 1. 主角置顶：视频卡 -->
           <div id="videoBlock" class="card-surface media-card" hidden>
+            <div class="card-head result-card-head">
+              <span class="card-title">视频</span>
+            </div>
             <div id="partsRow" class="parts-row" hidden>
               <label for="partSelect">分 P</label>
               <select id="partSelect"></select>
@@ -140,11 +132,18 @@
 
           <!-- 2. 主角置顶：图片网格卡 -->
           <div id="imageSection" class="card-surface section-card" hidden>
-            <div class="card-head">
+            <div class="card-head result-card-head">
+              <button id="backBtn" class="nav-back" type="button" aria-label="返回重新解析" title="重新解析">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M19 12H5" />
+                  <path d="M11 6l-6 6 6 6" />
+                </svg>
+              </button>
               <div class="img-head-left">
                 <span id="imgCount" class="card-title"></span>
                 <span id="imgQualityPct" class="quality-pct" hidden></span>
               </div>
+              <span id="resultPlatform" class="nav-platform"></span>
             </div>
             <div id="qualityBarWrap" class="quality-bar-wrap" hidden>
               <div class="quality-bar"><i id="qualityBarFill"></i></div>

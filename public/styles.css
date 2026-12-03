@@ -720,39 +720,42 @@ body {
 }
 
 /* ==================== 结果页 ==================== */
-.result-nav {
+/* 卡片内头部：返回箭头在左、标题居中、平台图标在右，都在卡片里面，不悬在卡片外 */
+.result-card-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin-bottom: 12px;
+  gap: 10px;
+}
+
+.result-card-head .card-title,
+.result-card-head .img-head-left {
+  flex: 1;
+  min-width: 0;
 }
 
 .nav-back {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   padding: 0;
-  border: 1px solid var(--card-border);
+  border: 1px solid rgba(15, 23, 42, 0.08);
   border-radius: 50%;
-  background: var(--surface);
-  box-shadow: var(--shadow-card);
+  background: var(--well);
   color: var(--ink);
   cursor: pointer;
   flex: none;
+  transition: background-color .15s, transform .1s;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .nav-back:hover {
-  background: #FAFBFD;
+  background: #EDF0F5;
 }
 
-.result-section-title {
-  display: none;
-  font-size: 14.5px;
-  font-weight: 600;
-  color: var(--ink);
-  letter-spacing: -0.01em;
+.nav-back:active {
+  transform: scale(0.92);
 }
 
 .nav-platform {
@@ -761,11 +764,11 @@ body {
   gap: 8px;
   height: 32px;
   padding: 0 11px 0 7px;
-  border: 1px solid var(--card-border);
+  border: 1px solid rgba(15, 23, 42, 0.07);
   border-radius: 999px;
-  background: var(--surface);
-  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
+  background: var(--well);
   white-space: nowrap;
+  flex: none;
 }
 
 .nav-platform.icon-only {
