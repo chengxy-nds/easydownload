@@ -673,6 +673,11 @@ function parseDouyinNoteData(data, awemeId, resolved) {
   const images = (Array.isArray(first.images) ? first.images : [])
     .map((im, i) => douyinImageEntry(im, i))
     .filter(Boolean);
+  // 图文路径只负责有图的帖子：视频帖（有 video.play_addr 但没图）在这里拿不到视频地址，
+  // 返回 null 让调用方走视频路径（RENDER_DATA / videoInfoRes / 带 ttwid 的干净分享页），
+  // 否则会把“只有文案、没有视频”的半截结果当成成功，短路掉后面的路
+  // （2026-12-03 火山版视频实测：落地页 _ROUTER_DATA 里有文案没视频地址，结果 video:null）。
+  if (!images.length && first.video && first.video.play_addr) return null;
   if (!images.length && !first.desc) return null;
   const author = first.author || {};
   const music = first.music || {};
@@ -698,7 +703,14 @@ function parseDouyinNoteData(data, awemeId, resolved) {
 /** 纯函数：从 RENDER_DATA / __INIT_PROPS__ 解析视频帖。 */
 function parseDouyinVideoData(data, awemeId, resolved) {
   const detail = deepFind(data, (o) => o && o.aweme_detail && typeof o.aweme_detail === 'object');
-  const found = detail ? detail.aweme_detail : deepFind(data, (o) => o && o.play_addr && o.author);
+  let found = detail ? detail.aweme_detail : deepFind(data, (o) => o && o.play_addr && o.author);
+  // videoInfoRes 是 item_list 形态：条目直接挂 video.play_addr，没有 aweme_detail 键，
+  // 上面的 deepFind 找不到；用 findNoteItem 按 aweme_id 找
+  // （2026-12-03 火山版视频实测：干净分享页 videoInfoRes 里只有 item_list，没有 aweme_detail）。
+  if (!found && awemeId) {
+    const item = findNoteItem(data, awemeId);
+    if (item && item.video && item.video.play_addr) found = item;
+  }
   if (!found) return null;
   const n = awemeFromDetail(found);
   if (!n.videoUrl && !(n.images && n.images.length)) return null;
