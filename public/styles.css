@@ -340,19 +340,20 @@ body {
   gap: 10px;
   padding: 0 10px 0 18px;
   background: #FFFFFF;
-  border: 1px solid rgba(15, 23, 42, 0.045);
+  border: 1px solid transparent;
   border-radius: 999px;
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04), 0 10px 28px -4px rgba(15, 23, 42, 0.09);
+  /* Google 式分层柔和阴影：紧致的一层 + 弥散的一层，不用生硬边框定边 */
+  box-shadow: 0 1px 2px rgba(60, 64, 67, .10), 0 1px 3px 1px rgba(60, 64, 67, .06), 0 4px 12px rgba(60, 64, 67, .08);
   transition: border-color .2s, box-shadow .2s;
 }
 
 .search-box:hover {
-  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.05), 0 14px 34px -4px rgba(15, 23, 42, 0.12);
+  box-shadow: 0 1px 3px rgba(60, 64, 67, .12), 0 2px 6px 2px rgba(60, 64, 67, .08), 0 8px 20px rgba(60, 64, 67, .08);
 }
 
 .search-box:focus-within {
-  border-color: rgba(5, 150, 105, 0.30);
-  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.05), 0 14px 34px -4px rgba(15, 23, 42, 0.12), 0 0 0 2px rgba(5, 150, 105, 0.08);
+  border-color: transparent;
+  box-shadow: 0 1px 3px rgba(60, 64, 67, .12), 0 4px 12px rgba(60, 64, 67, .08), 0 0 0 4px rgba(5, 150, 105, .10);
 }
 
 .search-icon {
@@ -411,7 +412,7 @@ body {
   gap: 5px;
   height: 46px;
   padding: 0 18px;
-  border: 1px solid rgba(15, 23, 42, 0.09);
+  border: 1px solid transparent;
   border-radius: 13px;
   background: #FFFFFF;
   color: var(--ink-2);
@@ -420,20 +421,21 @@ body {
   font-family: inherit;
   cursor: pointer;
   white-space: nowrap;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 4px 12px -6px rgba(15, 23, 42, 0.12);
+  box-shadow: 0 1px 2px rgba(60, 64, 67, .10), 0 2px 6px rgba(60, 64, 67, .07);
   transition: background-color .15s, border-color .15s, box-shadow .15s, color .15s, transform .1s;
   -webkit-tap-highlight-color: transparent;
 }
 
 .action-btn:hover {
   background: var(--well);
-  border-color: rgba(15, 23, 42, 0.14);
+  border-color: transparent;
   color: var(--ink);
+  box-shadow: 0 1px 3px rgba(60, 64, 67, .12), 0 4px 10px rgba(60, 64, 67, .09);
 }
 
 .action-btn:active {
   transform: scale(0.97);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  box-shadow: 0 1px 2px rgba(60, 64, 67, .08);
 }
 
 .action-btn svg {
@@ -509,7 +511,7 @@ body {
   justify-content: center;
   width: 100%;
   height: 38px;
-  border: 1px solid #047857;
+  border: none;
   border-radius: 8px;
   background: #059669;
   color: #FFFFFF;
@@ -518,14 +520,15 @@ body {
   font-family: inherit;
   letter-spacing: 0.01em;
   cursor: pointer;
-  box-shadow: 0 1px 2px rgba(5, 150, 105, 0.25);
+  /* Google 式分层柔和阴影：绿调的三层柔和投影，无硬边框 */
+  box-shadow: 0 1px 2px rgba(5, 150, 105, .28), 0 2px 6px rgba(5, 150, 105, .16), 0 6px 16px -4px rgba(5, 150, 105, .20);
   transition: background-color .15s, box-shadow .15s, transform .1s, opacity .15s;
 }
 
 .btn-cta:hover:not(:disabled) {
   background: #047857;
-  border-color: #047857;
-  box-shadow: 0 3px 8px -2px rgba(5, 150, 105, 0.35);
+  border-color: transparent;
+  box-shadow: 0 2px 4px rgba(5, 150, 105, .30), 0 4px 10px rgba(5, 150, 105, .20), 0 10px 24px -6px rgba(5, 150, 105, .22);
 }
 
 .btn-cta:active:not(:disabled) {
@@ -559,7 +562,7 @@ body {
   justify-content: center;
   height: 36px;
   padding: 0 14px;
-  border: 1px solid rgba(15, 23, 42, 0.09);
+  border: 1px solid transparent;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.72);
   backdrop-filter: blur(10px) saturate(140%);
@@ -570,7 +573,7 @@ body {
   font-family: inherit;
   cursor: pointer;
   white-space: nowrap;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 1px 2px rgba(15, 23, 42, 0.04);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 1px 2px rgba(60, 64, 67, .10), 0 2px 6px rgba(60, 64, 67, .07);
   transition: background-color .15s, border-color .15s, transform .1s;
 }
 
@@ -1750,15 +1753,16 @@ body {
     padding: 6px 8px 6px 22px;
     gap: 8px;
     background: #FFFFFF;
-    border: 1px solid rgba(15, 23, 42, 0.06);
+    border: 1px solid transparent;
     border-radius: 999px;
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05), 0 16px 40px -8px rgba(15, 23, 42, 0.14);
+    /* Google 式分层柔和阴影：紧致的一层 + 弥散的一层 + 远处的一层 */
+    box-shadow: 0 1px 2px rgba(60, 64, 67, .10), 0 2px 6px 2px rgba(60, 64, 67, .06), 0 8px 24px rgba(60, 64, 67, .08);
     transition: border-color .2s, box-shadow .2s;
   }
 
   .search-bar-row:focus-within {
-    border-color: rgba(5, 150, 105, 0.35);
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05), 0 16px 40px -8px rgba(15, 23, 42, 0.16), 0 0 0 3px rgba(5, 150, 105, 0.1);
+    border-color: transparent;
+    box-shadow: 0 1px 2px rgba(60, 64, 67, .10), 0 4px 12px rgba(60, 64, 67, .08), 0 8px 24px rgba(60, 64, 67, .08), 0 0 0 4px rgba(5, 150, 105, .10);
   }
 
   .search-box {
