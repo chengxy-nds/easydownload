@@ -148,10 +148,11 @@ body {
 }
 
 .seg-btn.active {
-  background: var(--surface);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(248, 250, 252, 0.88) 100%);
   color: var(--ink);
   font-weight: 600;
-  box-shadow: var(--shadow-seg);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 2px 6px rgba(15, 23, 42, 0.07), 0 1px 1px rgba(15, 23, 42, 0.04);
 }
 
 .seg-pill-badge {
@@ -298,11 +299,13 @@ body {
   align-items: center;
   gap: 10px;
   padding: 6px 8px 6px 16px;
-  background: var(--surface);
-  border: 1px solid rgba(15, 23, 42, 0.09);
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  border: 1px solid rgba(15, 23, 42, 0.08);
   border-radius: 16px;
-  box-shadow: 0 4px 18px -4px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.03);
-  transition: border-color .18s, box-shadow .18s;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 4px 18px -4px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.03);
+  transition: border-color .18s, box-shadow .18s, background-color .18s;
 }
 
 .search-box:focus-within {
@@ -314,36 +317,38 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  width: 22px;
+  height: 22px;
   color: var(--ink-3);
   flex: none;
+}
+
+.search-icon.is-detected #inputLinkIcon {
+  display: none !important;
 }
 
 .search-box:focus-within .search-icon {
   color: var(--brand);
 }
 
-.search-box textarea {
+.search-box input {
   flex: 1;
   min-width: 0;
   height: 36px;
-  min-height: 36px;
-  max-height: 88px;
   border: none;
-  padding: 7px 0;
+  padding: 0;
   font-size: 15px;
   font-family: inherit;
-  line-height: 22px;
-  resize: none;
+  line-height: 36px;
   background: transparent;
   color: var(--ink);
-  overflow-y: auto;
 }
 
-.search-box textarea:focus {
+.search-box input:focus {
   outline: none;
 }
 
-.search-box textarea::placeholder {
+.search-box input::placeholder {
   color: var(--ink-3);
 }
 
@@ -359,9 +364,9 @@ body {
   align-items: center;
   gap: 4px;
   height: 32px;
-  padding: 0 9px;
-  border: none;
-  border-radius: 9px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
   background: transparent;
   color: var(--ink-2);
   font-size: 12.5px;
@@ -369,16 +374,18 @@ body {
   font-family: inherit;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color .15s, color .15s;
+  transition: background-color .15s, border-color .15s, box-shadow .15s, color .15s, transform .1s;
 }
 
 .icon-chip:hover {
-  background: rgba(15, 23, 42, 0.055);
+  background: rgba(241, 245, 249, 0.85);
+  border-color: rgba(15, 23, 42, 0.07);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 3px rgba(15, 23, 42, 0.05);
   color: var(--ink);
 }
 
 .icon-chip:active {
-  transform: scale(0.97);
+  transform: scale(0.96);
 }
 
 /* 支持的渠道（Edge 捷径风：图标 + 名称） */
@@ -445,67 +452,91 @@ body {
 }
 
 .pill-action {
-  border: none;
+  border: 1px solid rgba(15, 23, 42, 0.08);
   border-radius: 999px;
   padding: 6px 13px;
   font-size: 12px;
   font-weight: 600;
   font-family: inherit;
-  background: var(--well);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(241, 245, 249, 0.85) 100%);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   color: var(--ink-2);
   cursor: pointer;
-  transition: background-color .15s, transform .1s;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 2px 6px -2px rgba(15, 23, 42, 0.08);
+  transition: background .15s, border-color .15s, box-shadow .15s, transform .1s;
 }
 
 .pill-action:hover {
-  background: #E6EAF2;
+  background: linear-gradient(180deg, #FFFFFF 0%, #EDF2F7 100%);
+  box-shadow: inset 0 1px 0 #FFFFFF, 0 4px 10px -2px rgba(15, 23, 42, 0.10);
 }
 
 .pill-action:active {
-  transform: scale(0.97);
+  transform: translateY(0.5px) scale(0.97);
 }
 
 .pill-action.primary-soft {
-  background: var(--brand-soft);
+  background: linear-gradient(180deg, rgba(236, 253, 245, 0.95) 0%, rgba(209, 250, 229, 0.85) 100%);
+  border-color: rgba(5, 150, 105, 0.16);
   color: var(--brand-deep);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 2px 6px -2px rgba(5, 150, 105, 0.14);
 }
 
 .pill-action.primary-soft:hover {
-  background: #D8F5E5;
+  background: linear-gradient(180deg, #ECFDF5 0%, #D1FAE5 100%);
 }
 
 .pill-action.danger-soft {
-  background: var(--danger-soft);
+  background: linear-gradient(180deg, rgba(254, 242, 242, 0.95) 0%, rgba(254, 226, 226, 0.85) 100%);
+  border-color: rgba(220, 38, 38, 0.14);
   color: var(--danger);
 }
 
-/* 收束型主按钮（深翡翠绿，与搜索框并排） */
+/* 液体玻璃质感主按钮（通透扁平 + 顶部高光棱线 + 柔和悬浮立体感） */
 .btn-cta {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 100%;
   height: 44px;
-  border: none;
-  border-radius: 10px;
-  background: linear-gradient(180deg, #10B981 0%, #059669 100%);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 12px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0) 56%),
+    linear-gradient(180deg, rgba(16, 185, 129, 0.94) 0%, rgba(5, 150, 105, 0.96) 100%);
+  backdrop-filter: blur(12px) saturate(160%);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
   color: #FFFFFF;
   font-size: 14.5px;
   font-weight: 600;
   font-family: inherit;
   letter-spacing: 0.01em;
   cursor: pointer;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 1px 3px rgba(5, 150, 105, 0.26);
-  transition: filter .15s, transform .1s, box-shadow .18s, opacity .15s;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    inset 0 -1px 0 rgba(4, 120, 87, 0.25),
+    0 6px 16px -4px rgba(5, 150, 105, 0.36),
+    0 2px 4px -1px rgba(5, 150, 105, 0.18);
+  transition: filter .16s, transform .12s, box-shadow .18s, opacity .15s;
 }
 
 .btn-cta:hover:not(:disabled) {
-  filter: brightness(0.97);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 4px 12px rgba(5, 150, 105, 0.28);
+  filter: brightness(1.03);
+  transform: translateY(-0.5px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.52),
+    inset 0 -1px 0 rgba(4, 120, 87, 0.28),
+    0 10px 22px -5px rgba(5, 150, 105, 0.42),
+    0 3px 6px -1px rgba(5, 150, 105, 0.20);
 }
 
 .btn-cta:active:not(:disabled) {
-  transform: scale(0.985);
+  transform: translateY(0.5px) scale(0.985);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 2px 8px -2px rgba(5, 150, 105, 0.32);
 }
 
 .btn-cta:disabled {
@@ -535,24 +566,41 @@ body {
   justify-content: center;
   height: 40px;
   padding: 0 15px;
-  border: none;
-  border-radius: 10px;
-  background: var(--well);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  border-radius: 12px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.88) 0%, rgba(241, 245, 249, 0.78) 100%);
+  backdrop-filter: blur(10px) saturate(150%);
+  -webkit-backdrop-filter: blur(10px) saturate(150%);
   color: var(--ink);
   font-size: 13px;
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color .15s, transform .1s;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 2px 8px -2px rgba(15, 23, 42, 0.07);
+  transition: background .15s, box-shadow .15s, transform .1s;
 }
 
 .btn-soft:hover {
-  background: #E7EBF3;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.98) 0%, rgba(238, 242, 247, 0.9) 100%);
+  box-shadow: inset 0 1px 0 #FFFFFF, 0 4px 12px -2px rgba(15, 23, 42, 0.10);
 }
 
 .btn-soft:active {
-  transform: scale(0.98);
+  transform: translateY(0.5px) scale(0.98);
+}
+
+.btn-soft.primary-soft {
+  background: linear-gradient(180deg, rgba(236, 253, 245, 0.94) 0%, rgba(209, 250, 229, 0.84) 100%);
+  border-color: rgba(5, 150, 105, 0.16);
+  color: var(--brand-deep);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 2px 8px -2px rgba(5, 150, 105, 0.14);
+}
+
+.btn-soft.primary-soft:hover {
+  background: linear-gradient(180deg, #ECFDF5 0%, #D1FAE5 100%);
+  box-shadow: inset 0 1px 0 #FFFFFF, 0 4px 12px -2px rgba(5, 150, 105, 0.20);
 }
 
 .btn-ghost {
@@ -1109,22 +1157,30 @@ body {
 
 .save {
   flex: 1;
-  border: none;
+  border: 1px solid rgba(15, 23, 42, 0.07);
   border-radius: 10px;
-  background: var(--surface);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(248, 250, 252, 0.86) 100%);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   color: var(--brand-deep);
   font-size: 12px;
   font-weight: 700;
   font-family: inherit;
   padding: 8px 4px;
   cursor: pointer;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
-  transition: background-color .15s, color .15s;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 2px 6px -2px rgba(15, 23, 42, 0.08);
+  transition: background .15s, border-color .15s, box-shadow .15s, color .15s, transform .1s;
 }
 
 .save:hover {
-  background: var(--brand);
+  background: linear-gradient(180deg, rgba(16, 185, 129, 0.95) 0%, rgba(5, 150, 105, 0.98) 100%);
+  border-color: rgba(255, 255, 255, 0.25);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 4px 12px -3px rgba(5, 150, 105, 0.35);
   color: #FFFFFF;
+}
+
+.save:active {
+  transform: translateY(0.5px) scale(0.98);
 }
 
 .save.live {
@@ -1132,7 +1188,9 @@ body {
 }
 
 .save.live:hover {
-  background: var(--rose);
+  background: linear-gradient(180deg, rgba(244, 63, 94, 0.95) 0%, rgba(225, 29, 72, 0.98) 100%);
+  border-color: rgba(255, 255, 255, 0.25);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 4px 12px -3px rgba(225, 29, 72, 0.35);
   color: #FFFFFF;
 }
 
@@ -1818,7 +1876,7 @@ body {
     border-radius: 14px;
   }
 
-  .search-box textarea {
+  .search-box input {
     font-size: 16px;
   }
 

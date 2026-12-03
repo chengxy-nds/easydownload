@@ -182,16 +182,22 @@ const inputPlatformBadgeEl = $('inputPlatformBadge');
 function updateInputPlatform() {
   const plat = detectPlatformInText(inputEl.value);
   if (!plat) {
+    inputPlatformWrapEl.classList.remove('is-detected');
     inputLinkIconEl.hidden = false;
+    inputLinkIconEl.style.display = '';
     inputPlatformBadgeEl.hidden = true;
+    inputPlatformBadgeEl.style.display = 'none';
     inputPlatformBadgeEl.className = 'picon picon-input';
     inputPlatformWrapEl.removeAttribute('title');
     return;
   }
   const pm = platformMeta(plat);
+  inputPlatformWrapEl.classList.add('is-detected');
   inputLinkIconEl.hidden = true;
+  inputLinkIconEl.style.display = 'none';
   inputPlatformBadgeEl.className = `picon picon-input ${pm.icon}`;
   inputPlatformBadgeEl.hidden = false;
+  inputPlatformBadgeEl.style.display = '';
   inputPlatformWrapEl.title = `已识别：${pm.name}`;
 }
 
