@@ -499,7 +499,7 @@
   }
 
   // Auto-attach to the header brand mark, desktop and mobile.
-  // White star orbiting the 36px green mark; radius 8 matches the mark.
+  // White star orbiting the 28px green mark; radius 6 matches the mark.
   function init() {
     var mark = document.querySelector('.brand-mark');
     if (!mark) return;
@@ -508,7 +508,7 @@
       trailColor: '#ffffff',
       duration: 4,
       thickness: 1,
-      radius: 8,
+      radius: 6,
       trailLength: 0.3,
       stars: 1,
       glow: 0.6,
