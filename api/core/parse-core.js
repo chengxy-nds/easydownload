@@ -285,7 +285,40 @@ function extractUrls(text) {
   return found.map((u) => u.replace(/[.,;!?]+$/, ''));
 }
 
-/** 在 HTML 里找到 marker 后用大括号配对取出完整 JSON。 */
+/** 将 JS 对象字面量中字符串外的裸 undefined 替换为 null，供 JSON.parse 使用。 */
+function sanitizeJsUndefined(raw) {
+  let out = '';
+  let inStr = false;
+  let esc = false;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (inStr) {
+      out += ch;
+      if (esc) esc = false;
+      else if (ch === '\\') esc = true;
+      else if (ch === '"') inStr = false;
+      continue;
+    }
+    if (ch === '"') {
+      inStr = true;
+      out += ch;
+      continue;
+    }
+    if (ch === 'u' && raw.slice(i, i + 9) === 'undefined') {
+      const prev = i > 0 ? raw[i - 1] : '';
+      const next = raw[i + 9] || '';
+      if (!/[A-Za-z0-9_$]/.test(prev) && !/[A-Za-z0-9_$]/.test(next)) {
+        out += 'null';
+        i += 8;
+        continue;
+      }
+    }
+    out += ch;
+  }
+  return out;
+}
+
+/** 在 HTML 里找到 marker 后用大括号配对取出完整 JSON（兼容小红书 __INITIAL_STATE__ 中的裸 undefined）。 */
 function extractBalancedJson(html, marker) {
   const start = html.indexOf(marker);
   if (start < 0) return null;
@@ -307,10 +340,15 @@ function extractBalancedJson(html, marker) {
     else if (ch === '}') {
       depth--;
       if (depth === 0) {
+        const slice = html.slice(brace, i + 1);
         try {
-          return JSON.parse(html.slice(brace, i + 1));
+          return JSON.parse(slice);
         } catch (e) {
-          return null;
+          try {
+            return JSON.parse(sanitizeJsUndefined(slice));
+          } catch (e2) {
+            return null;
+          }
         }
       }
     }
@@ -514,22 +552,52 @@ function extractNoteIdFromUrl(url) {
   return m ? m[1] : null;
 }
 
+function toHttpsUrl(u) {
+  if (typeof u !== 'string' || !u) return u;
+  return u.replace(/^http:\/\//i, 'https://');
+}
+
+function isNonEmptyXhsNote(note) {
+  if (!note || typeof note !== 'object') return false;
+  return !!(
+    note.title ||
+    note.desc ||
+    (Array.isArray(note.imageList) && note.imageList.length) ||
+    note.video
+  );
+}
+
 function pickNoteFromState(state, noteId) {
-  const map = state && state.note && state.note.noteDetailMap;
-  if (!map) return null;
-  if (noteId && map[noteId] && map[noteId].note) return map[noteId].note;
-  const first = Object.values(map)[0];
-  return first && first.note ? first.note : null;
+  if (!state || typeof state !== 'object') return null;
+  const map = state.note && state.note.noteDetailMap;
+  if (map && typeof map === 'object') {
+    if (noteId && map[noteId] && isNonEmptyXhsNote(map[noteId].note)) return map[noteId].note;
+    const entries = Object.values(map);
+    for (let i = 0; i < entries.length; i++) {
+      if (entries[i] && isNonEmptyXhsNote(entries[i].note)) return entries[i].note;
+    }
+  }
+  // 移动端 H5 SSR 页面把笔记直接放在 state.noteData.data.noteData
+  const h5Note = state.noteData && state.noteData.data && state.noteData.data.noteData;
+  if (isNonEmptyXhsNote(h5Note)) return h5Note;
+  const preloadNote = state.noteData && state.noteData.normalNotePreloadData;
+  if (isNonEmptyXhsNote(preloadNote)) return preloadNote;
+  return null;
 }
 
 function findLiveVideoUrl(item) {
+  if (item && item.stream && typeof item.stream === 'object') {
+    const pick = (arr) => (Array.isArray(arr) && arr.length ? arr[0].masterUrl || arr[0].url : null);
+    const direct = pick(item.stream.h264) || pick(item.stream.h265) || pick(item.stream.h266) || pick(item.stream.av1);
+    if (direct) return toHttpsUrl(decodeEntities(direct));
+  }
   const strings = collectStrings(item);
   for (let i = 0; i < strings.length; i++) {
     const s = strings[i];
     const m = s.match(/https?:\/\/[^\s"'\\]+sns-video[^\s"'\\]*\.mp4[^\s"'\\]*/);
-    if (m) return decodeEntities(m[0]);
+    if (m) return toHttpsUrl(decodeEntities(m[0]));
     const m2 = s.match(/https?:\/\/sns-video-v\d+\.xhscdn\.com\/[^\s"'\\]+/);
-    if (m2) return decodeEntities(m2[0]);
+    if (m2) return toHttpsUrl(decodeEntities(m2[0]));
   }
   return null;
 }
@@ -537,7 +605,7 @@ function findLiveVideoUrl(item) {
 function normalizeXhsImage(item, index) {
   const raw =
     item.urlDefault || item.url || item.urlPre || (item.infoList && item.infoList[0] && item.infoList[0].url) || '';
-  const url = decodeEntities(raw);
+  const url = toHttpsUrl(decodeEntities(raw));
   const width = item.width || (item.infoList && item.infoList[0] && item.infoList[0].width) || null;
   const height = item.height || (item.infoList && item.infoList[0] && item.infoList[0].height) || null;
   return {
@@ -561,12 +629,16 @@ function extractXhsNote(state, noteId, sourceUrl) {
   );
   let video = null;
   const stream = note.video && note.video.media && note.video.media.stream;
-  if (stream) {
-    const pick = (arr) => (Array.isArray(arr) && arr.length ? arr[0].masterUrl || arr[0].url : null);
-    const vUrl = pick(stream.h264) || pick(stream.h265) || pick(stream.h266) || null;
-    if (vUrl) {
-      video = { url: decodeEntities(vUrl), coverUrl: images[0] ? images[0].url : null };
+  const pickStream = (arr) => (Array.isArray(arr) && arr.length ? arr[0].masterUrl || arr[0].url : null);
+  let vUrl = stream ? pickStream(stream.h264) || pickStream(stream.h265) || pickStream(stream.h266) || pickStream(stream.av1) : null;
+  if (!vUrl && note.video) {
+    if (typeof note.video.url === 'string' && note.video.url) vUrl = note.video.url;
+    else if (note.video.consumer && note.video.consumer.originVideoKey) {
+      vUrl = 'https://sns-video-bd.xhscdn.com/' + String(note.video.consumer.originVideoKey).replace(/^\/+/, '');
     }
+  }
+  if (vUrl) {
+    video = { url: toHttpsUrl(decodeEntities(vUrl)), coverUrl: images[0] ? images[0].url : null };
   }
   const cover =
     (note.cover && (note.cover.urlDefault || note.cover.url)) ||
@@ -574,19 +646,20 @@ function extractXhsNote(state, noteId, sourceUrl) {
   return {
     ok: true,
     platform: 'xiaohongshu',
-    noteId: noteId || '',
+    noteType: video && !images.length ? 'video' : 'image',
+    noteId: noteId || note.noteId || note.id || '',
     sourceUrl: sourceUrl || '',
     title: note.title || '',
     author: {
       name: user.nickname || user.nickName || '',
-      avatar: decodeEntities(user.avatar || user.avatarUrl || ''),
+      avatar: toHttpsUrl(decodeEntities(user.avatar || user.avatarUrl || '')),
       id: user.userId || user.id || '',
     },
     body: note.desc || '',
     tags: (Array.isArray(note.tagList) ? note.tagList : [])
       .map((t) => t.name || t.tagName || '')
       .filter(Boolean),
-    coverUrl: cover ? decodeEntities(cover) : null,
+    coverUrl: cover ? toHttpsUrl(decodeEntities(cover)) : null,
     images,
     video,
     audioUrl: null,
@@ -661,8 +734,8 @@ async function parseXiaohongshu(inputUrl) {
   // 2) 没读到状态、或状态里没有这篇笔记时，用 noteId 换几个地址再试一次
   // （404 / 空壳页 / 有壳无数据都算失败，继续试）。
   if ((!state || !stateHasNote(state, noteId)) && noteId) {
-    const token = queryParam(inputUrl, 'xsec_token');
-    const source = queryParam(inputUrl, 'xsec_source');
+    const token = queryParam(first.finalUrl, 'xsec_token') || queryParam(inputUrl, 'xsec_token');
+    const source = queryParam(first.finalUrl, 'xsec_source') || queryParam(inputUrl, 'xsec_source');
     const qs = token
       ? '?xsec_token=' + encodeURIComponent(token) +
         (source ? '&xsec_source=' + encodeURIComponent(source) : '')

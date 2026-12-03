@@ -534,6 +534,25 @@ async function main() {
   );
   check('抖音 _ROUTER_DATA 视频帖正确提取无水印 play 视频地址', !!dyRouterVideo && dyRouterVideo.ok === true && dyRouterVideo.noteType === 'video' && dyRouterVideo.video && dyRouterVideo.video.url === 'https://aweme.snssdk.com/aweme/v1/play/?video_id=v123', JSON.stringify(dyRouterVideo));
 
+  // 小红书移动端 H5 SSR（含裸 undefined + state.noteData.data.noteData + http 链接升级 https）回归校验
+  const xhsH5Html = '<script>window.__INITIAL_STATE__={"global":{"setsList":undefined},"noteData":{"data":{"noteData":{"noteId":"6b03cb56000000002a02843b","title":"北京圣诞季","desc":"保留字符串里的:undefined文案","user":{"nickName":"会玩儿","userId":"u9","avatar":"http://sns-avatar-qc.xhscdn.com/a.jpg"},"tagList":[{"name":"圣诞"}],"imageList":[{"url":"http://sns-webpic-qc.xhscdn.com/notes_pre_post/abc!h5_1080jpg","width":3406,"height":4541,"stream":{"h264":[{"masterUrl":"http://sns-video-v6.xhscdn.com/live.mp4?sign=1"}]}}]}}}}</script>';
+  const xhsH5State = intlCore.extractBalancedJson(xhsH5Html, '__INITIAL_STATE__');
+  const xhsH5Note = xhsH5State && intlCore.extractXhsNote(xhsH5State, '6b03cb56000000002a02843b', 'https://xhslink.cn/o/8qrcTwq4tpK');
+  check(
+    '小红书 __INITIAL_STATE__ 含裸 undefined 时成功解析且不破坏字符串内容',
+    !!xhsH5Note && xhsH5Note.ok === true && xhsH5Note.title === '北京圣诞季' && xhsH5Note.body === '保留字符串里的:undefined文案',
+    JSON.stringify(xhsH5Note)
+  );
+  check(
+    '小红书移动端 noteData 路径提取图片/Live视频且 http 自动升 https',
+    !!xhsH5Note &&
+      xhsH5Note.images.length === 1 &&
+      xhsH5Note.images[0].url === 'https://sns-webpic-qc.xhscdn.com/notes_pre_post/abc!h5_1080jpg' &&
+      xhsH5Note.images[0].liveVideoUrl === 'https://sns-video-v6.xhscdn.com/live.mp4?sign=1' &&
+      xhsH5Note.author.avatar === 'https://sns-avatar-qc.xhscdn.com/a.jpg',
+    JSON.stringify(xhsH5Note && { images: xhsH5Note.images, author: xhsH5Note.author })
+  );
+
   console.log('---');
   console.log('通过 ' + passes + ' 项，失败 ' + failures + ' 项');
   process.exit(failures ? 1 : 0);
