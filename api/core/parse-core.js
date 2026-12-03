@@ -1563,12 +1563,17 @@ async function parseKuaishou(inputUrl) {
 // - 作品页 HTML 里有一段 URL 编码的 JSON（<script> 内纯文本，以 %7B 开头），
 //   decodeURIComponent 后是 { sessionConfig, ppxItemDetail, ... }；
 //   主作品在 ppxItemDetail.item：文案在 content（video.text 同值），作者在 author，
-//   封面在 cover.url_list[0].url（video.cover_image 同源），
-//   视频只在 video.video_download.url_list（video_high/mid/low/fallback 常为 null）。
-// - 注意：video_download 流右下角带一个小的「皮皮虾 APP」角标水印（烧录进画面，
-//   2026-12-04 实测 5s/15s 两帧都有）；没有无水印流——与 B 站同类情况，下载即带角标，
-//   不要对外宣称无水印。视频本身是标准 MP4（h264+aac），可直接下载/播放。
-// - 图文/纯文字作品（无 video_download）暂不支持，返回明确原因，不编内容。
+//   封面在 cover.url_list[0].url（video.cover_image 同源）。
+// - 视频流（2026-12-04 实测，同一 video_id）：主作品的 video 对象里只有
+//   video_download 有地址（772×708，definition 4），video_high/mid/low/fallback 全是 null；
+//   但同一 video_id 在评论/神评论的 video 对象里有 video_high（588×540，definition 3）。
+//   关键区别：video_download 右下角带「皮皮虾 APP」角标水印（烧录进画面，0s 在左上角、
+//   5s/15s 在右下角，是移动水印）；video_high 在 0s/5s/15s/30s 四帧里都没有水印，是干净流。
+//   所以要优先取 video_high（干净，即使分辨率低一档），video_download 只当兜底。
+//   主作品 video 对象里 video_high 常为 null，必须在整段 JSON 里按 video_id 找
+//   （评论/神评论里同一 video_id 的 video 对象），不能只读主作品的 video 字段——
+//   只读主作品就会误以为只有带水印的 video_download（2026-12-04 的教训）。
+// - 图文/纯文字作品（无任何视频流）暂不支持，返回明确原因，不编内容。
 
 function isPipixiaUrl(url) {
   return hostMatches(url, PLATFORM_HOSTS.pipixia);
@@ -1615,6 +1620,46 @@ function ppxFirstUrl(obj) {
   return '';
 }
 
+/**
+ * 在整段页面 JSON 里按 video_id 找干净的播放流。
+ * 主作品的 video 对象里 video_high 常为 null，但同一 video_id 在评论/神评论的
+ * video 对象里往往有 video_high。按干净程度优先：video_high（已验证无水印）>
+ * video_mid > video_low > video_fallback（均为播放流，推测干净，未逐个验证）>
+ * video_download（带移动水印，只当兜底）。返回 { url, quality }，找不到返回 null。
+ */
+function findPipixiaVideoUrl(data, videoId) {
+  if (!data || typeof data !== 'object' || !videoId) return null;
+  const qualities = ['video_high', 'video_mid', 'video_low', 'video_fallback', 'video_download'];
+  const found = {};
+  const seen = new Set();
+  function walk(node) {
+    if (!node || typeof node !== 'object' || seen.has(node)) return;
+    seen.add(node);
+    if (Array.isArray(node)) {
+      for (let i = 0; i < node.length; i++) walk(node[i]);
+      return;
+    }
+    // 形如 video 对象：带 video_id 且带若干质量字段。
+    if (node.video_id === videoId) {
+      for (let i = 0; i < qualities.length; i++) {
+        const q = qualities[i];
+        if (!found[q]) {
+          const u = ppxFirstUrl(node[q]);
+          if (u) found[q] = u;
+        }
+      }
+    }
+    const keys = Object.keys(node);
+    for (let i = 0; i < keys.length; i++) walk(node[keys[i]]);
+  }
+  walk(data);
+  for (let i = 0; i < qualities.length; i++) {
+    const q = qualities[i];
+    if (found[q]) return { url: found[q], quality: q };
+  }
+  return null;
+}
+
 function ppxEmptyResult() {
   return {
     found: false, videoUrl: null, caption: '', authorName: '',
@@ -1636,7 +1681,11 @@ function extractPipixiaData(html) {
   const authorAvatar = ppxFirstUrl(author.avatar) || '';
   const coverUrl = ppxFirstUrl(item.cover) || ppxFirstUrl(item.video && item.video.cover_image) || null;
   const video = item.video || {};
-  const videoUrl = ppxFirstUrl(video.video_download) || null;
+  // 优先取干净的播放流（video_high 已验证无水印）；只在整段 JSON 里都找不到时
+  // 才用主作品 video_download（带移动水印）兜底。
+  const picked = findPipixiaVideoUrl(data, video.video_id || '');
+  const videoUrl = (picked && picked.url) || ppxFirstUrl(video.video_download) || null;
+  const videoQuality = (picked && picked.quality) || (videoUrl ? 'video_download' : '');
   if (!videoUrl) {
     // 无视频流：大概率是图文/纯文字作品，暂不支持。
     return Object.assign(ppxEmptyResult(), {
@@ -1646,7 +1695,7 @@ function extractPipixiaData(html) {
     });
   }
   return {
-    found: true, videoUrl, caption,
+    found: true, videoUrl, videoQuality, caption,
     authorName: author.name || '', authorAvatar,
     authorId: author.id != null ? String(author.id) : '',
     coverUrl, noMediaReason: null,
@@ -4572,6 +4621,7 @@ async function parseNote(input) {
     extractPipixiaData,
     extractPipixiaPageJson,
     extractPipixiaItemIdFromUrl,
+    findPipixiaVideoUrl,
     isPipixiaUrl,
     extractKuaishouIdFromUrl,
     extractKuaishouIdFromHtml,

@@ -225,12 +225,52 @@ const PPX_INNER = {
         video_fallback: null,
       },
       stats: { like_count: 19120, comment_count: 331, share_count: 418 },
+      // 神评论里同一 video_id 的 video 对象带 video_high（干净流）；
+      // 主作品 video 对象里 video_high 为 null——解析必须在整段 JSON 里按 video_id 找，
+      // 不能只读主作品的 video 字段。
+      comments: [
+        {
+          item: {
+            video: {
+              video_id: 'v0304cg10000d6c5cvnog65o7b2pev5g',
+              video_download: { url_list: [] },
+              video_high: { url_list: [{ url: 'https://v3-cdn-tos.ppxvod.com/f983a056c748357a2922cd30dd19cc9e/6b11a262/video/tos/cn/tos-cn-ve-0076/high.mp4?a=1319&mime_type=video_mp4' }] },
+              video_mid: null,
+              video_low: null,
+              video_fallback: { url_list: [] },
+            },
+          },
+        },
+      ],
     },
   },
 };
 // 真实作品页形态：整段 JSON 经 URL 编码后放在一个 <script> 里（以 %7B 开头）。
 const PPX_HTML =
   '<html><head><script>' + encodeURIComponent(JSON.stringify(PPX_INNER)) + '</script></head><body></body></html>';
+// 只有 video_download、没有任何 video_high 的作品（兜底用）。
+const PPX_DL_ONLY_INNER = {
+  ppxItemDetail: {
+    item: {
+      item_id: 7608926756656912678,
+      item_type: 2,
+      content: '敢想，敢干，敢认',
+      author: { name: '周杰抡', id: 93500227621, avatar: { url_list: [] } },
+      cover: { url_list: [] },
+      video: {
+        video_id: 'v0304cg10000d6c5cvnog65o7b2pev5g',
+        text: '敢想，敢干，敢认',
+        video_download: { url_list: [{ url: 'https://v26-cdn-tos.ppxvod.com/test123/video/tos/cn/tos-cn-ve-0076/test.mp4?a=1319&mime_type=video_mp4' }] },
+        video_high: null,
+        video_mid: null,
+        video_low: null,
+        video_fallback: null,
+      },
+    },
+  },
+};
+const PPX_DL_ONLY_HTML =
+  '<html><head><script>' + encodeURIComponent(JSON.stringify(PPX_DL_ONLY_INNER)) + '</script></head><body></body></html>';
 // 无视频流的图文/文字作品（video_download 缺失）。
 const PPX_NO_VIDEO_INNER = {
   ppxItemDetail: {
@@ -1322,9 +1362,21 @@ async function main() {
   const ppx = parse.extractPipixiaData(PPX_HTML);
   check('皮皮虾作品页解析成功', !!ppx && ppx.found === true, JSON.stringify(ppx && ppx.noMediaReason));
   check(
-    '皮皮虾视频地址是 video_download 的 ppxvod mp4',
-    ppx && ppx.videoUrl === 'https://v26-cdn-tos.ppxvod.com/test123/video/tos/cn/tos-cn-ve-0076/test.mp4?a=1319&mime_type=video_mp4',
+    '皮皮虾优先取干净的 video_high（不在主作品里，在神评论的同 video_id 对象里）',
+    ppx && ppx.videoUrl === 'https://v3-cdn-tos.ppxvod.com/f983a056c748357a2922cd30dd19cc9e/6b11a262/video/tos/cn/tos-cn-ve-0076/high.mp4?a=1319&mime_type=video_mp4',
     ppx && ppx.videoUrl
+  );
+  check('皮皮虾取到的流标注为 video_high', ppx && ppx.videoQuality === 'video_high', ppx && ppx.videoQuality);
+  check(
+    '皮皮虾整段 JSON 里找不到 video_high 时才用 video_download 兜底',
+    parse.findPipixiaVideoUrl(PPX_NO_VIDEO_INNER, 'x') === null,
+    JSON.stringify(parse.findPipixiaVideoUrl(PPX_NO_VIDEO_INNER, 'x'))
+  );
+  const ppxDlOnly = parse.extractPipixiaData(PPX_DL_ONLY_HTML);
+  check(
+    '皮皮虾无 video_high 时用主作品 video_download 兜底（带水印也比没有强）',
+    !!ppxDlOnly && ppxDlOnly.found === true && ppxDlOnly.videoUrl === 'https://v26-cdn-tos.ppxvod.com/test123/video/tos/cn/tos-cn-ve-0076/test.mp4?a=1319&mime_type=video_mp4' && ppxDlOnly.videoQuality === 'video_download',
+    ppxDlOnly && (ppxDlOnly.videoUrl + ' / ' + ppxDlOnly.videoQuality)
   );
   check('皮皮虾文案取自 content', ppx && ppx.caption === '敢想，敢干，敢认', ppx && ppx.caption);
   check('皮皮虾作者取自 author.name', ppx && ppx.authorName === '周杰抡', ppx && ppx.authorName);
