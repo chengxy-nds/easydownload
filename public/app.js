@@ -75,14 +75,14 @@ const PLATFORM_META = {
   kuaishou: { name: '快手', mono: '快', dot: 'pdot-ks' },
   bilibili: { name: '哔哩哔哩', mono: 'B', dot: 'pdot-bili' },
   weibo: { name: '微博', mono: '微', dot: 'pdot-wb' },
-  twitter: { name: 'X', mono: 'X', dot: 'pdot-x' },
+  x: { name: 'X', mono: 'X', dot: 'pdot-x' },
   instagram: { name: 'Instagram', mono: 'IG', dot: 'pdot-ig' },
   reddit: { name: 'Reddit', mono: 'R', dot: 'pdot-rd' },
   tiktok: { name: 'TikTok', mono: 'TT', dot: 'pdot-tt' },
 };
 
 function platformMeta(p) {
-  return PLATFORM_META[p] || PLATFORM_META.xiaohongshu;
+  return PLATFORM_META[p === 'twitter' ? 'x' : p] || PLATFORM_META.xiaohongshu;
 }
 
 function fmtSize(n) {
@@ -178,18 +178,45 @@ async function fetchAsBlob(url) {
   return blob;
 }
 
-async function downloadBlob(url, filename) {
+function supportsFileShare() {
+  try {
+    if (typeof navigator === 'undefined' || !navigator.share || !navigator.canShare) return false;
+    const isTouch = 'ontouchstart' in window || (typeof navigator.maxTouchPoints === 'number' && navigator.maxTouchPoints > 0);
+    if (!isTouch) return false;
+    return navigator.canShare({ files: [new File([], 'test.mp4', { type: 'video/mp4' })] });
+  } catch {
+    return false;
+  }
+}
+
+async function tryShareFile(blob, filename) {
+  try {
+    if (!supportsFileShare()) return false;
+    const file = new File([blob], filename, { type: blob.type || '' });
+    if (!navigator.canShare({ files: [file] })) return false;
+    await navigator.share({ files: [file] });
+    return true;
+  } catch (e) {
+    if (e && e.name === 'AbortError') return true;
+    return false;
+  }
+}
+
+async function downloadBlob(url, filename, opts) {
   const blob = await fetchAsBlob(url);
+  if (!opts || opts.share !== false) {
+    if (await tryShareFile(blob, filename)) return { size: blob.size, via: 'share' };
+  }
   triggerBlobDownload(blob, filename);
-  return blob.size;
+  return { size: blob.size, via: 'download' };
 }
 
 async function saveOne(url, filename) {
   showToast(`正在准备 ${filename}…`);
   try {
-    const size = await downloadBlob(url, filename);
-    showToast(`已开始下载 ${filename}（${fmtSize(size)}）`, { ms: 3500 });
-    return { ok: true, size };
+    const r = await downloadBlob(url, filename);
+    showToast(r.via === 'share' ? '已分享' : `已开始下载 ${filename}（${fmtSize(r.size)}）`, { ms: 3500 });
+    return { ok: true, size: r.size };
   } catch (e) {
     showToast(`下载失败：${filename}，${e.message}`, { ms: 5000 });
     return { ok: false, error: e.message };
@@ -296,20 +323,16 @@ function render(data) {
   saveCurrent(data);
 
   const pm = platformMeta(data.platform);
-  const platEl = $('resultPlatform');
-  platEl.innerHTML = `<i class="pdot ${pm.dot}"></i><span>${pm.name}</span>`;
-
   const imgs = Array.isArray(data.images) ? data.images : [];
   const origTotal = imgs.filter((i) => i.quality === 'original').length;
   const hasVideo = !!(data.video && data.video.url);
 
-  // 顶部右侧仅展示真实清晰度与时长
-  const videoMeta = $('videoMeta');
   const metaBits = [];
   if (hasVideo && data.video.qualityLabel && data.video.qualityLabel !== 'HD') metaBits.push(data.video.qualityLabel);
   if (data.duration) metaBits.push(fmtDuration(data.duration));
-  videoMeta.hidden = !metaBits.length;
-  videoMeta.textContent = metaBits.join(' · ');
+  const platEl = $('resultPlatform');
+  platEl.innerHTML = `<i class="pdot ${pm.dot}"></i><span>${pm.name}</span>` +
+    (metaBits.length ? `<span class="nav-meta">· ${metaBits.join(' · ')}</span>` : '');
 
   // 1. 视频主卡
   const vb = $('videoBlock');
@@ -321,13 +344,15 @@ function render(data) {
     player.dataset.proxied = '';
     player.onerror = null;
     if (hasVideo) {
+      const posterUrl = data.video.coverUrl || data.coverUrl || '';
       player.onerror = () => {
         if (player.dataset.proxied) return;
         player.dataset.proxied = '1';
         player.src = fileUrl(data.video.url, '', 'inline');
+        if (posterUrl) player.poster = fileUrl(posterUrl, '', 'inline');
       };
       player.src = data.video.url;
-      player.poster = data.video.coverUrl || data.coverUrl || '';
+      player.poster = posterUrl;
     } else {
       player.removeAttribute('src');
       player.load();
@@ -340,6 +365,7 @@ function render(data) {
       const vName = `video${partNo}.mp4`;
       dlBtn.onclick = () => saveOne(fileUrl(data.video.url, vName), vName);
     }
+    $('videoShareHint').hidden = !(hasVideo && supportsFileShare());
 
     const audioBtn = $('dlAudioBtn');
     const audioNote = $('audioNote');
@@ -577,7 +603,7 @@ async function downloadAll() {
     setToastProgress(i, imgs.length, `正在下载第 ${i + 1} 张 / 共 ${imgs.length} 张`);
     const src = img.originalUrl || img.url;
     try {
-      await downloadBlob(fileUrl(src, imageFilename(img)), imageFilename(img));
+      await downloadBlob(fileUrl(src, imageFilename(img)), imageFilename(img), { share: false });
       okCount++;
     } catch {
       failCount++;

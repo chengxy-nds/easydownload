@@ -110,6 +110,7 @@ button::after { border: none; }
 .mono-kuaishou { background: linear-gradient(135deg, #FB923C, #EA580C); }
 .mono-bilibili { background: linear-gradient(135deg, #38BDF8, #0284C7); }
 .mono-weibo { background: linear-gradient(135deg, #FBBF24, #D97706); }
+.mono-x,
 .mono-twitter { background: linear-gradient(135deg, #334155, #0F172A); }
 .mono-instagram { background: linear-gradient(135deg, #F97316, #EC4899, #8B5CF6); }
 .mono-reddit { background: linear-gradient(135deg, #FF6B35, #FF4500); }

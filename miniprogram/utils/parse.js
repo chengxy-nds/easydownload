@@ -27,6 +27,9 @@ function getVercelParseUrl() {
   }
   return DEFAULT_VERCEL_PARSE_URL;
 }
+function getVercelFileUrl() {
+  return getVercelParseUrl().replace(/\/api\/parse(?:\?.*)?$/, '/api/file');
+}
 const VERCEL_PARSE_URL = DEFAULT_VERCEL_PARSE_URL;
 
 function getWx() {
@@ -102,4 +105,4 @@ async function parseWithFallback(input) {
   return { result: direct, via: 'none', directError: direct.error };
 }
 
-module.exports = Object.assign({ createParseCore }, core, { VERCEL_PARSE_URL, parseWithFallback, parseViaVercel });
+module.exports = Object.assign({ createParseCore }, core, { VERCEL_PARSE_URL, getVercelFileUrl, parseWithFallback, parseViaVercel });

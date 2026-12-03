@@ -1,12 +1,10 @@
 <view class="page">
   <view class="result-nav">
     <button class="nav-back" bindtap="onBack">← 重新解析</button>
-    <view class="nav-right" wx:if="{{result}}">
-      <text class="nav-meta" wx:if="{{videoMetaText}}">{{videoMetaText}}</text>
-      <view class="nav-platform">
-        <view class="pdot {{platformDot}}"></view>
-        <text>{{platformText}}</text>
-      </view>
+    <view class="nav-platform" wx:if="{{result}}">
+      <view class="pdot {{platformDot}}"></view>
+      <text>{{platformText}}</text>
+      <text class="nav-meta" wx:if="{{videoMetaText}}">· {{videoMetaText}}</text>
     </view>
   </view>
 

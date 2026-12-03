@@ -105,48 +105,9 @@ module.exports = async function handler(req, res) {
     }
   }
   const input = String((body && body.input) || '').trim();
-<<<<<<< Updated upstream
-  if (!input) return res.status(400).json({ ok: false, errorCode: 'bad_input', error: '请先粘贴链接。' });
-
-  const urls = core.extractUrls(input);
-  const url = urls[0] || input;
-  const isKuaishou = core.isKuaishouUrl(url);
-  const isDouyin = /douyin\.com|iesdouyin|v\.douyin\.com/.test(url);
-  const isXhs = /xiaohongshu\.com|rednote\.com|xhslink\.cn|xhslink\.com/.test(url);
-  const isBilibili = /b23\.tv|bilibili\.com/.test(url);
-  const isWeibo = core.isWeiboUrl(url);
-  const isX = /x\.com|twitter\.com/.test(url);
-  if (!isDouyin && !isXhs && !isKuaishou && !isBilibili && !isWeibo && !isX) {
-    return res.status(400).json({
-      ok: false,
-      errorCode: 'bad_link',
-      error: '没认出这个链接，请粘贴 App 里复制的完整分享链接。',
-    });
-  }
-  try {
-    const result = isX
-      ? await core.parseX(url)
-      : isWeibo
-        ? await core.parseWeibo(url)
-        : isKuaishou
-          ? await core.parseKuaishou(url)
-          : isBilibili
-            ? await core.parseBilibili(url)
-            : isDouyin
-              ? await core.parseDouyin(url)
-              : await core.parseXiaohongshu(url);
-    return res.status(200).json(result);
-  } catch (e) {
-    return res.status(200).json({
-      ok: false,
-      errorCode: 'parse_error',
-      error: `解析时出了点问题：${(e && e.message) || '未知错误'}，请重试一次。`,
-    });
-=======
   const result = await core.parseNote(input);
   if (!result.ok && (result.errorCode === 'bad_input' || result.errorCode === 'bad_link')) {
     return res.status(400).json(result);
->>>>>>> Stashed changes
   }
   return res.status(200).json(result);
 };

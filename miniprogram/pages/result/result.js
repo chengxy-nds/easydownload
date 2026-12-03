@@ -49,6 +49,38 @@ function partNamesOf(data) {
   );
 }
 
+// 海外平台（X / Instagram / Reddit / TikTok）CDN 在国内受限且子域名多，统一走 Vercel /api/file 中转
+const PROXIED_PLATFORMS = { x: true, twitter: true, instagram: true, reddit: true, tiktok: true };
+
+function proxiedMediaUrl(url) {
+  if (!url || !/^https?:\/\//i.test(url)) return url;
+  const base = parse.getVercelFileUrl();
+  if (url.indexOf(base) === 0) return url;
+  return base + '?url=' + encodeURIComponent(url) + '&mode=inline';
+}
+
+function displayDataOf(data) {
+  if (!data || !PROXIED_PLATFORMS[data.platform]) return data;
+  const d = Object.assign({}, data);
+  if (d.video && d.video.url) {
+    d.video = Object.assign({}, d.video, { url: proxiedMediaUrl(d.video.url) });
+    if (d.video.coverUrl) d.video.coverUrl = proxiedMediaUrl(d.video.coverUrl);
+  }
+  if (d.coverUrl) d.coverUrl = proxiedMediaUrl(d.coverUrl);
+  if (d.audioUrl) d.audioUrl = proxiedMediaUrl(d.audioUrl);
+  if (d.author && d.author.avatar) d.author = Object.assign({}, d.author, { avatar: proxiedMediaUrl(d.author.avatar) });
+  if (Array.isArray(d.images)) {
+    d.images = d.images.map((img) => {
+      const o = Object.assign({}, img);
+      if (o.url) o.url = proxiedMediaUrl(o.url);
+      if (o.originalUrl) o.originalUrl = proxiedMediaUrl(o.originalUrl);
+      if (o.liveVideoUrl) o.liveVideoUrl = proxiedMediaUrl(o.liveVideoUrl);
+      return o;
+    });
+  }
+  return d;
+}
+
 const ResultPage = Object.assign({}, toast, {
   data: {
     result: null,
@@ -96,7 +128,7 @@ const ResultPage = Object.assign({}, toast, {
     const origPct = isXhsImgs ? Math.round((originalCount / imgs.length) * 100) : 0;
 
     this.setData({
-      result: data,
+      result: displayDataOf(data),
       platformText: pm.name,
       platformDot: pm.dot,
       imgCountText: imgs.length ? imgs.length + ' 张图片' : '',

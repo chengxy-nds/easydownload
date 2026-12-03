@@ -488,9 +488,9 @@ async function main() {
   }
 
   // X (Twitter) 校验
-  check('t.co 识别为 twitter 而非微博', intlCore.detectPlatform('https://t.co/AbCdEf') === 'twitter' && intlCore.isWeiboUrl('https://t.co/AbCdEf') === false);
+  check('t.co 识别为 x 而非微博', intlCore.detectPlatform('https://t.co/AbCdEf') === 'x' && intlCore.isWeiboUrl('https://t.co/AbCdEf') === false);
   const twVid = await intlCore.parseNote('https://x.com/rocketlab/status/1800000000000000001');
-  check('X 视频推文挑选最高码率 1080P MP4 并清理末尾 t.co', twVid.ok === true && twVid.platform === 'twitter' && twVid.video.url.indexOf('hd.mp4') !== -1 && twVid.video.qualityLabel === '1080P' && twVid.body === 'Launch day footage #Space', JSON.stringify(twVid));
+  check('X 视频推文挑选最高码率 1080P MP4 并清理末尾 t.co', twVid.ok === true && twVid.platform === 'x' && twVid.video.url.indexOf('hd.mp4') !== -1 && twVid.video.qualityLabel === '1080P' && twVid.body === 'Launch day footage #Space', JSON.stringify(twVid));
   const twFx = await intlCore.parseNote('https://twitter.com/artist/status/1800000000000000002');
   check('X syndication 404 时自动降级 fxtwitter 且图片升级 name=orig', twFx.ok === true && twFx.images.length === 1 && twFx.images[0].url.indexOf('name=orig') !== -1, JSON.stringify(twFx));
 

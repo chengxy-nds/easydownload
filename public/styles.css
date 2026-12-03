@@ -588,6 +588,7 @@ body {
   background: linear-gradient(135deg, #FBBF24, #D97706);
 }
 
+.mono-x,
 .mono-twitter {
   background: linear-gradient(135deg, #334155, #0F172A);
 }
@@ -695,29 +696,25 @@ body {
   background: #FAFBFD;
 }
 
-.nav-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.nav-meta {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--ink-3);
-}
-
 .nav-platform {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 12px;
+  height: 34px;
+  padding: 0 12px;
   border-radius: 999px;
   background: var(--surface);
   box-shadow: var(--shadow-card);
   font-size: 12px;
   font-weight: 600;
   color: var(--ink);
+  white-space: nowrap;
+}
+
+.nav-meta {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-3);
 }
 
 .result-stack {

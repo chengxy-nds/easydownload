@@ -11,14 +11,15 @@ const PLATFORM_META = {
   kuaishou: { name: '快手', mono: '快', dot: 'pdot-ks', monoClass: 'mono-kuaishou' },
   bilibili: { name: '哔哩哔哩', mono: 'B', dot: 'pdot-bili', monoClass: 'mono-bilibili' },
   weibo: { name: '微博', mono: '微', dot: 'pdot-wb', monoClass: 'mono-weibo' },
-  twitter: { name: 'X', mono: 'X', dot: 'pdot-x', monoClass: 'mono-twitter' },
+  x: { name: 'X', mono: 'X', dot: 'pdot-x', monoClass: 'mono-x' },
   instagram: { name: 'Instagram', mono: 'IG', dot: 'pdot-ig', monoClass: 'mono-instagram' },
   reddit: { name: 'Reddit', mono: 'R', dot: 'pdot-rd', monoClass: 'mono-reddit' },
   tiktok: { name: 'TikTok', mono: 'TT', dot: 'pdot-tt', monoClass: 'mono-tiktok' },
 };
 
 function platformMeta(p) {
-  return PLATFORM_META[p] || PLATFORM_META.xiaohongshu;
+  const key = p === 'twitter' ? 'x' : p;
+  return PLATFORM_META[key] || PLATFORM_META.xiaohongshu;
 }
 
 function platformName(p) {
@@ -124,23 +125,6 @@ function updateHistoryBadge() {
   }
 }
 
-<<<<<<< Updated upstream
-function platformName(p) {
-  return p === 'douyin'
-    ? '抖音'
-    : p === 'kuaishou'
-      ? '快手'
-      : p === 'bilibili'
-        ? '哔哩哔哩'
-        : p === 'weibo'
-          ? '微博'
-          : p === 'x'
-            ? 'X'
-            : '小红书';
-}
-
-=======
->>>>>>> Stashed changes
 module.exports = {
   HISTORY_KEY,
   HISTORY_MAX,

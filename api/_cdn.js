@@ -1,7 +1,7 @@
 'use strict';
 /**
  * Web Serverless API 公共 CDN 转发工具：
- * 统一维护五大平台域名白名单、按 hostname 精确匹配 Referer、
+ * 统一维护九大平台域名白名单、按 hostname 精确匹配 Referer、
  * 安全重定向校验（防开放重定向 SSRF）与合规 Content-Disposition 编码。
  */
 

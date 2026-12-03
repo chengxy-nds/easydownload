@@ -76,7 +76,7 @@ const PLATFORM_HOSTS = {
   bilibili: ['b23.tv', 'bilibili.com'],
   douyin: ['douyin.com', 'iesdouyin.com'],
   xiaohongshu: ['xiaohongshu.com', 'rednote.com', 'xhslink.cn', 'xhslink.com'],
-  twitter: ['x.com', 'twitter.com', 't.co'],
+  x: ['x.com', 'twitter.com', 't.co'],
   instagram: ['instagram.com', 'instagr.am'],
   reddit: ['reddit.com', 'redd.it'],
   tiktok: ['tiktok.com'],
@@ -791,8 +791,9 @@ function parseDouyinNoteData(data, awemeId, resolved) {
   if (!first) return null;
   const n = awemeFromDetail(first);
   if (!n) return null;
-  // 视频帖若在 _ROUTER_DATA 里未取到有效直链，返回 null 交由后续视频路径（RENDER_DATA / videoInfoRes / ttwid）处理
-  if (!n.images.length && !n.videoUrl && first.video && first.video.play_addr) return null;
+  // 火山版等落地页 _ROUTER_DATA 可能只带 video.play_addr 占位却没有视频直链：
+  // 返回 null 让调用方继续走视频路径（RENDER_DATA / videoInfoRes / ttwid），避免短路成纯文案。
+  if (!n.images.length && first.video && first.video.play_addr && !n.videoUrl) return null;
   if (!n.images.length && !n.videoUrl && !n.desc) return null;
   return finishDouyin(n, awemeId, resolved);
 }
@@ -2764,19 +2765,22 @@ function heightQualityLabel(h) {
 }
 
 // ---------- X（Twitter） ----------
-// 优先走 x.com/i/status/<id> 推文页直出 RSC 数据（无水印 MP4 直链 + 原图，机房 IP 不易 429）；
-// 推文页不可用时自动降级到 cdn.syndication.twimg.com 与 api.fxtwitter.com。
+// 优先级：1) 推文页 SSR RSC 数据（x.com/i/status/<id>，机房 IP 无 429、免登录）；
+// 2) cdn.syndication.twimg.com 嵌入接口兜底；3) api.fxtwitter.com 兜底。
 
-function isTwitterUrl(url) {
-  return hostMatches(url, PLATFORM_HOSTS.twitter);
+function isXUrl(url) {
+  return hostMatches(url, PLATFORM_HOSTS.x);
 }
+const isTwitterUrl = isXUrl;
 
 /** 从分享链接里取推文编号（x.com / twitter.com 的 /status/<id> 或 /statuses/<id>）。 */
 function extractXStatusId(url) {
   const m = String(url || '').match(/\/status(?:es)?\/(\d{6,25})/);
   return m ? m[1] : null;
 }
+const extractTweetIdFromUrl = extractXStatusId;
 
+/** 从一串 JSON 转义过的字符串体里解码（full_text 等字段用这个，防 \n / \uXXXX / \" 残留）。 */
 function decodeXJsonString(body) {
   if (typeof body !== 'string') return '';
   try {
@@ -2786,7 +2790,7 @@ function decodeXJsonString(body) {
   }
 }
 
-/** X 视频变体里挑码率最高的 MP4（无水印直链）；仅有 HLS 时返回 null。 */
+/** X 视频变体里挑码率最高的 MP4（无水印直链）；只要 HLS 时返回 null。 */
 function pickXBestMp4(variants) {
   const list = (Array.isArray(variants) ? variants : []).filter(
     (v) => v && v.content_type === 'video/mp4' && typeof v.url === 'string' && v.url
@@ -2796,6 +2800,7 @@ function pickXBestMp4(variants) {
   return list[0];
 }
 
+/** 离主推文最近的作者：screen_name 所在的 user 对象（往前找，找不到取全页第一个）。 */
 function extractXAuthor(text, fullTextIndex) {
   const out = { name: '', avatar: '', id: '' };
   let sm = null;
@@ -2821,6 +2826,7 @@ function extractXAuthor(text, fullTextIndex) {
   return out;
 }
 
+/** 从 keyIdx 处的 "[..." 开始括号配对取出 JSON 数组并解析；失败返回 null。 */
 function extractJsonArrayAt(from, keyIdx) {
   const arrStart = from.indexOf('[', keyIdx);
   if (arrStart === -1) return null;
@@ -2842,7 +2848,7 @@ function extractJsonArrayAt(from, keyIdx) {
   return Array.isArray(arr) ? arr : null;
 }
 
-/** 优先提取完整媒体对象 media_entities2，再回退扫描 media 数组（跳过无直链的截断 entities.media）。 */
+/** 主推文 full_text 之后、推文 rest_id 之前第一个含 media_url_https 的媒体数组。 */
 function extractXTweetMedia(text, fullTextIndex, statusId) {
   const restIdx = text.indexOf('"rest_id":"' + statusId + '"', fullTextIndex);
   const windowEnd = restIdx !== -1 ? restIdx : fullTextIndex + 12000;
@@ -2861,7 +2867,7 @@ function extractXTweetMedia(text, fullTextIndex, statusId) {
   return [];
 }
 
-/** 纯函数：从 X 推文页 HTML 抽取正文 / 作者 / 媒体。拿不到推文数据返回 null。 */
+/** 纯函数：从 X 推文页 HTML 里抽推文（正文 / 作者 / 媒体）。拿不到推文数据返回 null。 */
 function parseXTweetData(html, statusId) {
   if (!html || typeof html !== 'string') return null;
   const text = unescapeEmbeddedText(html);
@@ -2979,7 +2985,7 @@ function cleanTwitterBody(text, hasMedia) {
   return s.replace(/(?:\s*https:\/\/t\.co\/[A-Za-z0-9]+)+\s*$/, '').trim();
 }
 
-/** 纯函数：解析 X 嵌入接口 cdn.syndication.twimg.com/tweet-result 返回。 */
+/** 纯函数：解析 X 嵌入接口 cdn.syndication.twimg.com/tweet-result 返回（兜底通道）。 */
 function parseTwitterSyndicationData(json, tweetId, sourceUrl) {
   if (!json || typeof json !== 'object' || json.__typename === 'TweetTombstone') return null;
   if (!json.text && !Array.isArray(json.mediaDetails) && !Array.isArray(json.photos)) return null;
@@ -3148,7 +3154,7 @@ function parseFxTwitterData(json, tweetId, sourceUrl) {
 async function parseX(inputUrl) {
   let statusId = extractXStatusId(inputUrl);
   let resolved = inputUrl;
-  if (!statusId && extractHost(inputUrl) === 't.co') {
+  if (!statusId && hostMatches(inputUrl, ['t.co'])) {
     try {
       const r = await getText(inputUrl, 'https://x.com/', FETCH_TIMEOUT_MS, { 'User-Agent': DESKTOP_UA });
       if (r.finalUrl) {
@@ -3170,11 +3176,11 @@ async function parseX(inputUrl) {
     return { ok: false, errorCode: 'bad_link', error: '没找到推文编号，请粘贴完整的 X 分享链接。' };
   }
 
+  // 1) 主路径：推文页 SSR RSC 数据（机房 IP 稳定无 429）
   let rateLimited = false;
   try {
-    const r = await getText('https://x.com/i/status/' + statusId, 'https://x.com/', FETCH_TIMEOUT_MS, {
-      'User-Agent': DESKTOP_UA,
-    });
+    const pageUrl = 'https://x.com/i/status/' + statusId;
+    const r = await getText(pageUrl, 'https://x.com/', FETCH_TIMEOUT_MS, { 'User-Agent': DESKTOP_UA });
     if (r.status === 429) {
       rateLimited = true;
     } else if (r.status === 200 && r.text) {
@@ -3184,9 +3190,10 @@ async function parseX(inputUrl) {
       }
     }
   } catch (e) {
-    // 降级到 syndication / fxtwitter
+    // 进入兜底通道
   }
 
+  // 2) 兜底 A：X 嵌入接口
   let syndicationResult = null;
   try {
     const token = twitterSyndicationToken(statusId);
@@ -3195,18 +3202,17 @@ async function parseX(inputUrl) {
       { 'User-Agent': DESKTOP_UA, Accept: 'application/json', Referer: 'https://platform.twitter.com/' },
       FETCH_TIMEOUT_MS
     );
-    if (r.status === 429) {
-      rateLimited = true;
-    } else if (r.status === 200 && r.data && typeof r.data === 'object') {
+    if (r.status === 200 && r.data && typeof r.data === 'object') {
       syndicationResult = parseTwitterSyndicationData(r.data, statusId, resolved);
     }
   } catch (e) {
-    // 转入公共兜底接口
+    // 进入兜底 B
   }
   if (syndicationResult && (syndicationResult.images.length || syndicationResult.video)) {
     return syndicationResult;
   }
 
+  // 3) 兜底 B：fxtwitter 公共接口
   try {
     const r2 = await getJson(
       'https://api.fxtwitter.com/status/' + statusId,
@@ -3227,6 +3233,7 @@ async function parseX(inputUrl) {
   }
   return { ok: false, errorCode: 'x_unavailable', error: '这条推文读不到，可能是已删除、设为私密或需要登录。' };
 }
+const parseTwitter = parseX;
 
 // ---------- Instagram ----------
 
@@ -3934,7 +3941,7 @@ function detectPlatform(url) {
   if (hostMatches(u, PLATFORM_HOSTS.bilibili)) return 'bilibili';
   if (hostMatches(u, PLATFORM_HOSTS.douyin)) return 'douyin';
   if (hostMatches(u, PLATFORM_HOSTS.xiaohongshu)) return 'xiaohongshu';
-  if (isTwitterUrl(u)) return 'x';
+  if (isXUrl(u)) return 'x';
   if (isInstagramUrl(u)) return 'instagram';
   if (isRedditUrl(u)) return 'reddit';
   if (isTikTokUrl(u)) return 'tiktok';
@@ -3965,12 +3972,12 @@ async function parseNote(input) {
     };
   }
   try {
+    if (target === 'x') return await parseX(url);
     if (target === 'weibo') return await parseWeibo(url);
     if (target === 'kuaishou') return await parseKuaishou(url);
     if (target === 'bilibili') return await parseBilibili(url);
     if (target === 'douyin') return await parseDouyin(url);
     if (target === 'xiaohongshu') return await parseXiaohongshu(url);
-    if (target === 'x') return await parseX(url);
     if (target === 'instagram') return await parseInstagram(url);
     if (target === 'reddit') return await parseReddit(url);
     return await parseTikTok(url);
@@ -3993,24 +4000,25 @@ async function parseNote(input) {
     parseBilibili,
     parseWeibo,
     parseX,
+    parseTwitter,
     extractXStatusId,
+    extractTweetIdFromUrl,
     parseXTweetData,
     finishX,
     pickXBestMp4,
-    parseTwitter: parseX,
-    parseInstagram,
-    parseReddit,
-    parseTikTok,
+    isXUrl,
     isTwitterUrl,
-    isInstagramUrl,
-    isRedditUrl,
-    isTikTokUrl,
-    isWeixinChannelsUrl,
-    extractTweetIdFromUrl: extractXStatusId,
     twitterSyndicationToken,
     twitterOrigPhotoUrl,
     parseTwitterSyndicationData,
     parseFxTwitterData,
+    parseInstagram,
+    parseReddit,
+    parseTikTok,
+    isInstagramUrl,
+    isRedditUrl,
+    isTikTokUrl,
+    isWeixinChannelsUrl,
     extractInstagramInfoFromUrl,
     parseInstagramMediaNode,
     parseInstagramEmbedHtml,

@@ -7,71 +7,7 @@
  */
 const { hostAllowed, safeFilename, contentDisposition, safeFetch } = require('./_cdn');
 
-<<<<<<< Updated upstream
-const ALLOWED_SUFFIXES = [
-  'xhscdn.com',
-  'rednotecdn.com',
-  'xiaohongshu.com',
-  'douyin.com',
-  'douyincdn.com',
-  'douyinpic.com',
-  'douyinvod.com',
-  'zjcdn.com',
-  'bytecdn.cn',
-  'pstatp.com',
-  'snssdk.com',
-  'iesdouyin.com',
-  'toutiao.com',
-  'zhihu.com',
-  // 快手：视频 kwimgs.com / kwaicdn.com，封面/头像/音频 yximgs.com（2026-12-01 沙箱实测）
-  'kwimgs.com',
-  'kwaicdn.com',
-  'yximgs.com',
-  // 哔哩哔哩：视频直链 upos-* .bilivideo.com / *.akamaized.net，封面/头像 *.hdslb.com（2026-12-01 沙箱实测）
-  'bilivideo.com',
-  'bilivideo.cn',
-  'hdslb.com',
-  'bilibili.com',
-  'akamaized.net',
-  // 微博：图片 wx*.sinaimg.cn，视频 *.video.weibocdn.com，头像 tva*.sinaimg.cn
-  'sinaimg.cn',
-  'weibocdn.com',
-  // X：视频 video.twimg.com，图片/封面/头像 pbs.twimg.com（2026-12-03 沙箱实测）
-  'twimg.com',
-];
-
-const MOBILE_UA =
-  'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1';
-
-function hostAllowed(raw) {
-  let host;
-  try {
-    const u = new URL(raw);
-    if (u.protocol !== 'https:') return false;
-    host = u.hostname.toLowerCase();
-  } catch {
-    return false;
-  }
-  return ALLOWED_SUFFIXES.some((s) => host === s || host.endsWith('.' + s));
-}
-
-function safeFilename(name, url) {
-  let n = String(name || '').trim();
-  if (!n) {
-    try {
-      const u = new URL(url);
-      n = u.pathname.split('/').filter(Boolean).pop() || 'file';
-      n = n.split('!')[0].split('?')[0] || 'file';
-    } catch {
-      n = 'file';
-    }
-  }
-  n = n.replace(/[\\/:*?"<>|]/g, '_').slice(0, 120);
-  return n || 'file';
-}
-=======
 const UPSTREAM_TIMEOUT_MS = 55000;
->>>>>>> Stashed changes
 
 function contentTypeFor(url, upstream) {
   if (upstream) return upstream.split(';')[0].trim();
@@ -95,26 +31,11 @@ module.exports = async function handler(req, res) {
   if (!rawUrl || !hostAllowed(rawUrl)) {
     return res.status(400).json({ ok: false, error: '这个文件地址不在支持的平台域名里，无法下载。' });
   }
-<<<<<<< Updated upstream
-  const filename = safeFilename(req.query.filename, rawUrl);
-  const referer = /kuaishou|kwimgs|kwaicdn|yximgs/.test(rawUrl)
-    ? 'https://www.kuaishou.com/'
-    : /bilivideo|akamaized|hdslb|bilibili/.test(rawUrl)
-      ? 'https://www.bilibili.com/'
-      : /sinaimg|weibocdn|weibo/.test(rawUrl)
-        ? 'https://weibo.com/'
-        : /douyin|bytecdn|pstatp|snssdk|iesdouyin/.test(rawUrl)
-          ? 'https://www.douyin.com/'
-          : /twimg\.com/.test(rawUrl)
-            ? 'https://x.com/'
-            : 'https://www.xiaohongshu.com/';
-=======
   const filename = safeFilename(req.query && req.query.filename, rawUrl);
   const extraHeaders = {};
   if (req.headers && req.headers.range) {
     extraHeaders.Range = req.headers.range;
   }
->>>>>>> Stashed changes
 
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), UPSTREAM_TIMEOUT_MS);
