@@ -41,24 +41,24 @@
               <span id="inputPlatformBadge" class="picon picon-input" hidden></span>
             </span>
             <textarea id="input" rows="1" autocomplete="off" spellcheck="false" placeholder="粘贴分享链接或文案，按 Enter 解析…"></textarea>
-            <div class="search-inline-tools">
-              <button id="pasteBtn" class="icon-chip" type="button" title="粘贴剪贴板" aria-label="粘贴">
-                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <rect x="9" y="9" width="11" height="13" rx="2" />
-                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                </svg>
-                <span>粘贴</span>
-              </button>
-              <button id="clearBtn" class="icon-chip" type="button" title="清空输入与当前结果" aria-label="清空">
-                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M18 6L6 18" />
-                  <path d="M6 6l12 12" />
-                </svg>
-                <span>清空</span>
-              </button>
-            </div>
           </div>
-          <button id="parseBtn" class="btn-cta parse-main" type="button">立即解析</button>
+          <div class="search-actions">
+            <button id="pasteBtn" class="action-btn action-secondary" type="button" title="粘贴剪贴板" aria-label="粘贴">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="9" y="9" width="11" height="13" rx="2" />
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+              </svg>
+              <span>粘贴</span>
+            </button>
+            <button id="parseBtn" class="btn-cta parse-main" type="button">立即解析</button>
+            <button id="clearBtn" class="action-btn action-secondary" type="button" title="清空输入与当前结果" aria-label="清空">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 6L6 18" />
+                <path d="M6 6l12 12" />
+              </svg>
+              <span>清空</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -80,7 +80,14 @@
             <h2 class="page-title">解析历史</h2>
             <span id="historySub" class="page-sub"></span>
           </div>
-          <button id="clearHistoryBtn" class="history-clear-btn" type="button" hidden>清空</button>
+          <button id="clearHistoryBtn" class="history-clear-btn" type="button" hidden>
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 6h18" />
+              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+              <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+            </svg>
+            <span>清空</span>
+          </button>
         </div>
 
         <!-- 分段筛选栏（全部 / 图文 / 视频） -->
@@ -176,7 +183,7 @@
       </section>
     </div>
 
-    <footer id="homeFooter" class="home-footer"><span class="footer-brand">EasyDownload</span><span class="footer-sep">·</span><span>仅供个人保存使用，请尊重原创</span></footer>
+    <footer id="homeFooter" class="home-footer"><span>仅供个人保存使用，请尊重原创</span></footer>
   </main>
 
   <!-- 大图预览灯箱 -->
