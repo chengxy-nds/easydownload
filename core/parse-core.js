@@ -2878,7 +2878,8 @@ function parseXTweetData(html, statusId) {
   if (!fullMatches.length) {
     const plain = /"full_text":"((?:[^"\\]|\\.)*)"/.exec(text);
     if (!plain) return null;
-    const entry = [plain[0], '0', String(decodeXJsonString(plain[1]).length), plain[1]];
+    // end 用码点数（display_text_range 按 Unicode 码点计，见下）
+    const entry = [plain[0], '0', String(Array.from(decodeXJsonString(plain[1])).length), plain[1]];
     entry.index = plain.index;
     fullMatches.push(entry);
   }
@@ -2893,7 +2894,13 @@ function parseXTweetData(html, statusId) {
   const start = Number(chosen[1]) || 0;
   const end = Number(chosen[2]) || 0;
   let body = decodeXJsonString(chosen[3]);
-  if (end > start && body.length >= end) body = body.slice(start, end);
+  // display_text_range 按 Unicode 码点计（含 emoji），JS 的 slice/length 按 UTF-16 码元计，
+  // 直接 slice 会把 emoji 从中间切断（2026-12-03 实测：[0,3] 切出 "🌲\ud83c"）。
+  // 先按码点拆成数组再切，保证 emoji 完整。
+  if (end > start) {
+    const cps = Array.from(body);
+    if (cps.length >= end) body = cps.slice(start, end).join('');
+  }
   body = body
     .replace(/https?:\/\/t\.co\/[A-Za-z0-9]+/g, '')
     .replace(/[ \t]+/g, ' ')

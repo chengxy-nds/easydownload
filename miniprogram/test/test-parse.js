@@ -393,6 +393,51 @@ const X_PHOTO_HTML = xPageHtml(
   'https://pbs.twimg.com/profile_images/1000000000000000001/Av_normal.png'
 );
 
+// X emoji 正文：真实推文（2026-12-03 用户链接，stillmomentss）。
+// display_text_range 按 Unicode 码点计：正文 "🌲🌿🍃" 是 3 个 emoji = 3 个码点，
+// 但 JS 字符串按 UTF-16 码元计是 6；直接 slice(0, 3) 会把第二个 emoji 从中间切断，
+// 切出 "🌲\ud83c" 这种半个 emoji（回归用例，见 parseXTweetData 注释）。
+const X_EMOJI_TWEET = {
+  user: {
+    legacy: { name: '🌴🍃', screen_name: 'stillmomentss' },
+    rest_id: '2063847646419156992',
+  },
+  counts: { favorite_count: 5, quote_count: 0, reply_count: 2, retweet_count: 0 },
+  details: {
+    display_text_range: [0, 3],
+    full_text: '🌲🌿🍃 https://t.co/rjiMkzImL4',
+    hashtag_entities: [],
+  },
+  entities: { media: [{ expanded_url: 'https://x.com/stillmomentss/status/2128125008954401032/video/1' }] },
+  media_entities2: [
+    {
+      media_url_https: 'https://pbs.twimg.com/amplify_video_thumb/2128123594756751360/img/QWYYzKgShXbkgpcR.jpg',
+      original_info: { height: 1280, width: 720 },
+      type: 'video',
+      video_info: {
+        duration_millis: 11000,
+        variants: [
+          {
+            bitrate: 632000,
+            content_type: 'video/mp4',
+            url: 'https://video.twimg.com/amplify_video/2128123594756751360/vid/avc1/320x568/low.mp4?tag=29',
+          },
+          {
+            bitrate: 2176000,
+            content_type: 'video/mp4',
+            url: 'https://video.twimg.com/amplify_video/2128123594756751360/vid/avc1/720x1280/iKUhtOSK51C3rCMl.mp4?tag=29',
+          },
+        ],
+      },
+    },
+  ],
+  rest_id: '2128125008954401032',
+};
+const X_EMOJI_HTML = xPageHtml(
+  X_EMOJI_TWEET,
+  'https://pbs.twimg.com/profile_images/2069730026824896512/CFqd9IyQ_normal.jpg'
+);
+
 const X_EMPTY_HTML =
   '<!DOCTYPE html><html><head><title>X</title></head><body><div>Something went wrong</div></body></html>';
 // 网络失败重试用例：view 第 1 次请求失败、第 2 次成功。
@@ -841,6 +886,10 @@ global.wx = {
     }
     if (url.indexOf('x.com/i/status/2126653913348854136') !== -1) {
       done({ statusCode: 200, data: X_PHOTO_HTML, header: {} });
+      return;
+    }
+    if (url.indexOf('x.com/i/status/2128125008954401032') !== -1) {
+      done({ statusCode: 200, data: X_EMOJI_HTML, header: {} });
       return;
     }
     if (url.indexOf('x.com/i/status/2126653913348854137') !== -1) {
@@ -2126,6 +2175,23 @@ async function main() {
     'X 正文按 display_text_range 截取、t.co 链接已去掉',
     !!xVideo && xVideo.body === '这一幕太治愈了' && xVideo.title === '这一幕太治愈了',
     JSON.stringify(xVideo && { body: xVideo.body, title: xVideo.title })
+  );
+  const xEmoji = await parse.parseNote(
+    'https://x.com/stillmomentss/status/2128125008954401032/video/1?a=tYq4mQfFvZPNpZ_UYps&s=46'
+  );
+  check(
+    'X emoji 正文不被切断：display_text_range [0,3] 按码点切出完整 "🌲🌿🍃"',
+    !!xEmoji && xEmoji.ok === true && xEmoji.body === '🌲🌿🍃' && xEmoji.title === '🌲🌿🍃',
+    JSON.stringify(xEmoji && { ok: xEmoji.ok, body: xEmoji.body, title: xEmoji.title })
+  );
+  check(
+    'X emoji 推文视频取最高码率 720x1280、时长 11 秒',
+    !!xEmoji &&
+      xEmoji.video &&
+      xEmoji.video.url ===
+        'https://video.twimg.com/amplify_video/2128123594756751360/vid/avc1/720x1280/iKUhtOSK51C3rCMl.mp4?tag=29' &&
+      xEmoji.duration === 11,
+    JSON.stringify(xEmoji && { video: xEmoji.video, duration: xEmoji.duration })
   );
   check(
     'X 作者是 薯条🍟 / HwZqsy02、头像是 _400x400',
