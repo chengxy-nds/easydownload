@@ -16,31 +16,6 @@ let historyFilter = 'all';
 // 上一次自动粘贴进输入框的剪贴板内容：同一条链接不再重复自动贴
 let lastAutoPasted = '';
 
-/* ---------- 顶栏 logo 粒子字：EasyDownload 由粒子聚成，鼠标推开、点击炸开、悬停重聚 ---------- */
-(function initBrandParticles() {
-  var brand = document.getElementById('brandName');
-  if (!brand || typeof window.createParticleText !== 'function') return;
-  window.createParticleText(brand, {
-    text: 'EasyDownload',
-    fontSize: 15,
-    fontWeight: 700,
-    color: '#0F172A',
-    highlightColor: '#059669',
-    particleSize: 1.5,
-    density: 3,
-    gatherDuration: 1200,
-    stagger: 300,
-    scatter: 60,
-    pointerRepel: 30,
-    repelRadius: 60,
-    idleDrift: 0.5,
-    burstStrength: 0.8,
-    clickBurst: true,
-    glow: true,
-    trigger: 'hover'
-  });
-})();
-
 /* ---------- 响应式路由（桌面端双栏同屏，移动端三页切换） ---------- */
 const views = { home: $('view-home'), result: $('view-result'), history: $('view-history') };
 const tabs = { home: $('tab-home'), history: $('tab-history') };
