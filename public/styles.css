@@ -430,25 +430,27 @@ body {
   gap: 5px;
   height: 46px;
   padding: 0 18px;
-  border: 1px solid transparent;
+  border: 1px solid rgba(255, 255, 255, 0.6);
   border-radius: 13px;
-  background: #FFFFFF;
+  background: rgba(255, 255, 255, 0.65);
+  backdrop-filter: blur(12px) saturate(150%);
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
   color: var(--ink-2);
   font-size: 14px;
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
   white-space: nowrap;
-  box-shadow: 0 1px 2px rgba(60, 64, 67, .10), 0 2px 6px rgba(60, 64, 67, .07);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 1px 2px rgba(60, 64, 67, .10), 0 2px 6px rgba(60, 64, 67, .07);
   transition: background-color .15s, border-color .15s, box-shadow .15s, color .15s, transform .1s;
   -webkit-tap-highlight-color: transparent;
 }
 
 .action-btn:hover {
-  background: var(--well);
-  border-color: transparent;
+  background: rgba(255, 255, 255, 0.85);
+  border-color: rgba(255, 255, 255, 0.8);
   color: var(--ink);
-  box-shadow: 0 1px 3px rgba(60, 64, 67, .12), 0 4px 10px rgba(60, 64, 67, .09);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 1px 3px rgba(60, 64, 67, .12), 0 4px 10px rgba(60, 64, 67, .09);
 }
 
 .action-btn:active {
@@ -487,12 +489,12 @@ body {
   font-size: 12px;
   font-weight: 600;
   font-family: inherit;
-  background: rgba(248, 250, 252, 0.78);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: rgba(248, 250, 252, 0.65);
+  backdrop-filter: blur(10px) saturate(150%);
+  -webkit-backdrop-filter: blur(10px) saturate(150%);
   color: var(--ink-2);
   cursor: pointer;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 1px 2px rgba(15, 23, 42, 0.04);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 2px rgba(15, 23, 42, 0.04);
   transition: background-color .15s, border-color .15s, transform .1s;
 }
 
@@ -521,7 +523,7 @@ body {
   color: var(--danger);
 }
 
-/* 主按钮：实色深绿，去半透明毛玻璃，颜色站得住 */
+/* 主按钮：液态玻璃绿（半透明渐变 + 毛玻璃 + 顶部高光 + 亮边） */
 .btn-cta {
   position: relative;
   display: inline-flex;
@@ -529,24 +531,26 @@ body {
   justify-content: center;
   width: 100%;
   height: 38px;
-  border: none;
+  border: 1px solid rgba(255, 255, 255, 0.35);
   border-radius: 8px;
-  background: #059669;
+  background: linear-gradient(180deg, rgba(16, 185, 129, 0.88) 0%, rgba(5, 150, 105, 0.92) 100%);
+  backdrop-filter: blur(12px) saturate(150%);
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
   color: #FFFFFF;
   font-size: 14px;
   font-weight: 600;
   font-family: inherit;
   letter-spacing: 0.01em;
   cursor: pointer;
-  /* Google 式分层柔和阴影：绿调的三层柔和投影，无硬边框 */
-  box-shadow: 0 1px 2px rgba(5, 150, 105, .28), 0 2px 6px rgba(5, 150, 105, .16), 0 6px 16px -4px rgba(5, 150, 105, .20);
+  /* 顶部高光 + 绿调柔和投影 */
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 -1px 0 rgba(0, 0, 0, 0.06), 0 1px 2px rgba(5, 150, 105, .28), 0 2px 6px rgba(5, 150, 105, .16), 0 6px 16px -4px rgba(5, 150, 105, .20);
   transition: background-color .15s, box-shadow .15s, transform .1s, opacity .15s;
 }
 
 .btn-cta:hover:not(:disabled) {
-  background: #047857;
-  border-color: transparent;
-  box-shadow: 0 2px 4px rgba(5, 150, 105, .30), 0 4px 10px rgba(5, 150, 105, .20), 0 10px 24px -6px rgba(5, 150, 105, .22);
+  background: linear-gradient(180deg, rgba(16, 185, 129, 0.95) 0%, rgba(4, 120, 87, 0.96) 100%);
+  border-color: rgba(255, 255, 255, 0.45);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), inset 0 -1px 0 rgba(0, 0, 0, 0.06), 0 2px 4px rgba(5, 150, 105, .30), 0 4px 10px rgba(5, 150, 105, .20), 0 10px 24px -6px rgba(5, 150, 105, .22);
 }
 
 .btn-cta:active:not(:disabled) {
@@ -582,16 +586,16 @@ body {
   padding: 0 14px;
   border: 1px solid transparent;
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.72);
-  backdrop-filter: blur(10px) saturate(140%);
-  -webkit-backdrop-filter: blur(10px) saturate(140%);
+  background: rgba(255, 255, 255, 0.65);
+  backdrop-filter: blur(12px) saturate(150%);
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
   color: var(--ink);
   font-size: 13px;
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
   white-space: nowrap;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 1px 2px rgba(60, 64, 67, .10), 0 2px 6px rgba(60, 64, 67, .07);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 2px rgba(60, 64, 67, .10), 0 2px 6px rgba(60, 64, 67, .07);
   transition: background-color .15s, border-color .15s, transform .1s;
 }
 
@@ -1447,15 +1451,17 @@ body {
   justify-content: center;
   width: 32px;
   height: 32px;
-  border: 1px solid rgba(15, 23, 42, 0.07);
-  background: #FFFFFF;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.65);
+  backdrop-filter: blur(10px) saturate(150%);
+  -webkit-backdrop-filter: blur(10px) saturate(150%);
   color: var(--ink-3);
   font-family: inherit;
   padding: 0;
   border-radius: 50%;
   cursor: pointer;
   flex: none;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 1px 2px rgba(15, 23, 42, 0.05);
   transition: background-color .15s, color .15s, border-color .15s, transform .1s;
   -webkit-tap-highlight-color: transparent;
 }
@@ -1501,15 +1507,17 @@ body {
   justify-content: center;
   width: 32px;
   height: 32px;
-  border: 1px solid rgba(15, 23, 42, 0.07);
-  background: #FFFFFF;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.65);
+  backdrop-filter: blur(10px) saturate(150%);
+  -webkit-backdrop-filter: blur(10px) saturate(150%);
   color: var(--ink-3);
   font-family: inherit;
   padding: 0;
   border-radius: 50%;
   cursor: pointer;
   flex: none;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 1px 2px rgba(15, 23, 42, 0.05);
   transition: background-color .15s, color .15s, border-color .15s, transform .1s;
   -webkit-tap-highlight-color: transparent;
 }
