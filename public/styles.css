@@ -445,6 +445,7 @@ body {
 
 .search-box textarea::placeholder {
   color: var(--ink-3);
+  font-size: 13.5px;
 }
 
 /* 输入框内右下角的清空 ×：默认不显示，手机端有内容时才由 has-content 点亮 */
