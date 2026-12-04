@@ -1817,11 +1817,7 @@ body {
 
   .home-hero {
     grid-column: 1 / -1;
-    /* 搜索框滚动吸顶：固定在顶栏下方，内容从下面滑过 */
-    position: sticky;
-    top: 50px;
-    z-index: 15;
-    background: var(--bg);
+    /* 不吸顶：往上滑时输入框跟着页面一起滑走 */
     padding: 12px 0;
   }
 

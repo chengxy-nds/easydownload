@@ -14,7 +14,9 @@ const clearInlineBtn = $('clearInlineBtn');
   var desktop = window.matchMedia('(min-width: 860px) and (hover: hover)');
   var destroy = null;
   function apply() {
-    if (desktop.matches && !destroy) {
+    // 点进输入框（获得焦点）时星光不转了，失焦后再恢复
+    var focused = document.activeElement === inputEl;
+    if (desktop.matches && !destroy && !focused) {
       destroy = window.createStarBorder(row, {
         color: '#059669',
         trailColor: '#059669',
@@ -30,13 +32,18 @@ const clearInlineBtn = $('clearInlineBtn');
         clickPulse: true,
         theme: 'light'
       });
-    } else if (!desktop.matches && destroy) {
+    } else if ((!desktop.matches || focused) && destroy) {
       destroy();
       destroy = null;
     }
   }
   apply();
   if (desktop.addEventListener) desktop.addEventListener('change', apply);
+  // 点进输入框星光停，点出来星光回来
+  if (inputEl) {
+    inputEl.addEventListener('focus', apply);
+    inputEl.addEventListener('blur', apply);
+  }
 })();
 
 /* ---------- 立即解析按钮的镜面光效：SpecularButton，桌面 + 手机都生效 ---------- */
