@@ -347,7 +347,8 @@ body {
 .search-box {
   flex: 1;
   min-width: 0;
-  height: 48px;
+  min-height: 48px;
+  height: auto;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -358,6 +359,14 @@ body {
   /* 几乎贴平的细边框 + 一层很轻的阴影，不再用大面积弥散阴影 */
   box-shadow: 0 1px 2px rgba(15, 23, 42, .05);
   transition: border-color .2s, box-shadow .2s;
+}
+
+/* 输入多行时（长链接自动换行），胶囊改成圆角矩形，不然又高又圆很难看 */
+.search-box.expanded {
+  border-radius: 18px;
+  align-items: flex-start;
+  padding-top: 6px;
+  padding-bottom: 6px;
 }
 
 .search-box:hover {
@@ -390,16 +399,24 @@ body {
 .search-box textarea {
   flex: 1;
   min-width: 0;
-  height: 36px;
+  min-height: 36px;
+  max-height: 132px;
+  height: auto;
+  box-sizing: border-box;
   border: none;
-  padding: 0;
+  padding: 7px 0;
   font-size: 15px;
   font-family: inherit;
-  line-height: 36px;
+  line-height: 22px;
   background: transparent;
   color: var(--ink);
   resize: none;
-  overflow: hidden;
+  /* 长链接/长文案自动换行平铺，不再单行横向滚动只露一截 */
+  white-space: pre-wrap;
+  word-break: break-all;
+  overflow-wrap: anywhere;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 .search-box textarea:focus {
@@ -1798,7 +1815,8 @@ body {
 
   /* 桌面端一体式大输入框：输入框 + 解析按钮 + 粘贴/清空图标都在一个大胶囊里 */
   .search-bar-row {
-    height: 64px;
+    min-height: 64px;
+    height: auto;
     padding: 6px 8px 6px 22px;
     gap: 8px;
     background: #FFFFFF;
@@ -1807,6 +1825,14 @@ body {
     /* 几乎贴平的细边框 + 一层很轻的阴影，不再用大面积弥散阴影 */
     box-shadow: 0 1px 2px rgba(15, 23, 42, .05);
     transition: border-color .2s, box-shadow .2s;
+  }
+
+  /* 输入多行时（长链接自动换行），胶囊改成圆角矩形 */
+  .search-bar-row.expanded {
+    border-radius: 24px;
+    align-items: flex-start;
+    padding-top: 10px;
+    padding-bottom: 10px;
   }
 
   .search-bar-row:focus-within {
@@ -1832,9 +1858,18 @@ body {
   }
 
   .search-box textarea {
-    height: 44px;
+    min-height: 44px;
+    max-height: 144px;
+    height: auto;
     font-size: 16px;
-    line-height: 44px;
+    line-height: 24px;
+    padding: 10px 0;
+    /* 长链接/长文案自动换行平铺，不再单行横向滚动只露一截 */
+    white-space: pre-wrap;
+    word-break: break-all;
+    overflow-wrap: anywhere;
+    overflow-x: hidden;
+    overflow-y: auto;
   }
 
   /* 桌面端粘贴/清空是框内图标：粘贴常驻，清空只有输入有内容时才显示 */

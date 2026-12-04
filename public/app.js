@@ -1091,7 +1091,22 @@ async function doParse(loadingText) {
 }
 
 parseBtn.addEventListener('click', doParse);
-inputEl.addEventListener('input', updateInputPlatform);
+
+/* 输入框自动增高：长链接/长文案换行平铺显示，最多约 6 行，超出再内部滚动。
+   单行时保持胶囊造型，多行时把外层改成圆角矩形。 */
+const MAX_INPUT_HEIGHT = 144;
+function autoGrowInput() {
+  if (!inputEl) return;
+  inputEl.style.height = 'auto';
+  const h = Math.min(inputEl.scrollHeight, MAX_INPUT_HEIGHT);
+  inputEl.style.height = h + 'px';
+  const expanded = inputEl.scrollHeight > 52;
+  const barRow = document.querySelector('.search-bar-row');
+  if (barRow) barRow.classList.toggle('expanded', expanded);
+  const box = document.querySelector('.search-box');
+  if (box) box.classList.toggle('expanded', expanded);
+}
+inputEl.addEventListener('input', () => { updateInputPlatform(); autoGrowInput(); });
 inputEl.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !parseBtn.disabled) {
     e.preventDefault();
@@ -1101,6 +1116,7 @@ inputEl.addEventListener('keydown', (e) => {
 clearBtn.addEventListener('click', () => {
   inputEl.value = '';
   updateInputPlatform();
+  autoGrowInput();
   clearCurrentResult();
   inputEl.focus();
   showToast('已清空', { ms: 1500 });
@@ -1109,11 +1125,13 @@ clearBtn.addEventListener('click', () => {
 if (clearInlineBtn) clearInlineBtn.addEventListener('click', () => {
   inputEl.value = '';
   updateInputPlatform();
+  autoGrowInput();
   inputEl.focus();
 });
 $('backBtn').addEventListener('click', () => {
   inputEl.value = '';
   updateInputPlatform();
+  autoGrowInput();
   go('home');
   inputEl.focus();
 });
@@ -1127,6 +1145,7 @@ pasteBtn.addEventListener('click', async () => {
       lastAutoPasted = text;
       inputEl.value = text;
       updateInputPlatform();
+      autoGrowInput();
       showToast('已粘贴', { ms: 1500 });
     } else {
       showToast('剪贴板是空的', { ms: 2000 });
@@ -1149,6 +1168,7 @@ inputEl.addEventListener('focus', async () => {
       lastAutoPasted = text;
       inputEl.value = text;
       updateInputPlatform();
+      autoGrowInput();
     }
   } catch {
     // 静默跳过
