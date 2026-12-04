@@ -343,6 +343,10 @@ body {
   padding: 2px 0 0;
 }
 
+.platform-hero-head {
+  display: none;
+}
+
 .platform-row {
   display: flex;
   align-items: flex-start;
@@ -2696,24 +2700,78 @@ body {
   /* 手机端顶部支持平台卡（对齐小程序 hero-card） */
   .platform-strip {
     order: -1;
+    align-items: stretch;
+    gap: 0;
     margin-bottom: 12px;
-    padding: 14px 15px;
+    padding: 14px 17px;
     border-radius: 18px;
     background: linear-gradient(135deg, #E7FAEF 0%, #F4FDF8 52%, #FFFFFF 100%);
     box-shadow: 0 4px 18px rgba(15, 23, 42, 0.045), 0 1px 3px rgba(15, 23, 42, 0.02);
   }
 
+  .platform-hero-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .platform-hero-label {
+    font-size: 15px;
+    font-weight: 700;
+    color: #111827;
+  }
+
+  .platform-kpi-value {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 2px;
+    color: #059669;
+    font-weight: 800;
+    line-height: 1;
+  }
+
+  .platform-kpi-num {
+    font-size: 27px;
+  }
+
+  .platform-kpi-unit {
+    font-size: 12px;
+    font-weight: 700;
+  }
+
   .platform-row {
-    gap: 8px 10px;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    gap: 0;
+    margin-top: 11px;
+    padding-top: 11px;
+    border-top: 1px solid rgba(5, 150, 105, 0.09);
   }
 
   .platform-chip {
-    min-width: 44px;
+    min-width: 0;
+  }
+
+  .picon.picon-hero {
+    width: clamp(23px, 7.4vw, 29px);
+    height: clamp(23px, 7.4vw, 29px);
+    border-radius: 8px;
+  }
+
+  .platform-name,
+  .platform-caption {
+    display: none;
   }
 
   /* 手机端解析主卡（对齐小程序 parse-card：保留 6px 轻留白 + 同心圆角灰框） */
   .search-hero {
     margin-bottom: 12px;
+  }
+
+  .star-border__light,
+  .specular-button__light {
+    display: none !important;
   }
 
   .search-bar-row {
@@ -2722,20 +2780,17 @@ body {
     gap: 0;
     padding: 6px 6px 11px;
     background: #FFFFFF;
-    border: 1px solid rgba(15, 23, 42, 0.06);
+    border: none;
     border-radius: 18px;
     box-shadow: 0 4px 18px rgba(15, 23, 42, 0.045), 0 1px 3px rgba(15, 23, 42, 0.02);
   }
 
-  .search-bar-row:focus-within {
-    border-color: rgba(5, 150, 105, 0.45);
-  }
-
   .search-box {
     position: relative;
+    display: block;
     height: auto;
     min-height: 0;
-    padding: 12px 13px 38px;
+    padding: 11px 13px 36px;
     border: none;
     border-radius: 12px;
     background: #F3F5F8;
@@ -2755,11 +2810,16 @@ body {
   }
 
   .search-box textarea {
+    flex: none;
+    display: block;
     width: 100%;
     height: 76px;
     min-height: 76px;
     font-size: 16px;
     line-height: 1.55;
+    white-space: pre-wrap;
+    word-break: break-word;
+    overflow-x: hidden;
     overflow-y: auto;
     resize: none;
     padding-right: 0;
@@ -2814,12 +2874,35 @@ body {
     background: transparent;
   }
 
+  .search-actions #clearBtn,
+  .search-actions #pasteBtn,
+  .search-actions #platformCopyBtn,
+  .search-actions .actions-left {
+    display: none !important;
+  }
+
+  .search-actions .actions-right {
+    display: flex;
+    flex: 1;
+    width: 100%;
+  }
+
   .search-actions .parse-main {
+    flex: 1;
+    width: 100%;
     min-width: 0;
     height: 46px;
     border-radius: 12px;
     background: linear-gradient(135deg, #07C160 0%, #05A954 100%);
     box-shadow: 0 6px 14px rgba(7, 193, 96, 0.24);
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .search-actions .parse-main:disabled:not(.is-loading) {
+    background: rgba(226, 232, 240, 0.72);
+    color: #94A3B8;
+    box-shadow: none;
   }
 
   .recent-card {
@@ -3007,23 +3090,6 @@ body {
 
 /* ---------- 超窄手机端交互精调（与 app.js mobileMQ 560px 对齐） ---------- */
 @media (max-width: 560px) {
-  /* 手机端不再要单独的清空/粘贴按钮，框内 × 与获焦自动粘贴已接管；平台图标按钮桌面端才有 */
-  .search-actions #clearBtn,
-  .search-actions #pasteBtn,
-  .search-actions #platformCopyBtn {
-    display: none !important;
-  }
-
-  /* 左边工具组在手机端全是隐藏按钮，整组藏掉，免得占位留空隙 */
-  .search-actions .actions-left {
-    display: none;
-  }
-
-  .search-actions .actions-right,
-  .search-actions .parse-main {
-    flex: 1;
-  }
-
   .info-tools .hide-mobile,
   .video-actions .hide-mobile {
     display: none;
