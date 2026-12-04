@@ -71,19 +71,19 @@
     <!-- 支持的平台小图标 + SEO 文案（只在首页展示，历史/结果页不显示） -->
     <div class="platform-strip" id="platformStrip">
       <div class="platform-row" aria-label="支持的平台">
-        <span class="picon picon-1 picon-hero" title="小红书"></span>
-        <span class="picon picon-2 picon-hero" title="抖音"></span>
-        <span class="picon picon-3 picon-hero" title="快手"></span>
-        <span class="picon picon-4 picon-hero" title="哔哩哔哩"></span>
-        <span class="picon picon-5 picon-hero" title="微博"></span>
-        <span class="picon picon-6 picon-hero" title="X"></span>
-        <span class="picon picon-7 picon-hero" title="Instagram"></span>
-        <span class="picon picon-8 picon-hero" title="Reddit"></span>
-        <span class="picon picon-9 picon-hero" title="TikTok"></span>
-        <span class="picon picon-10 picon-hero" title="皮皮虾"></span>
-        <span class="picon picon-11 picon-hero" title="今日头条"></span>
+        <span class="platform-chip"><span class="picon picon-1 picon-hero" aria-hidden="true"></span><span class="platform-name">小红书</span></span>
+        <span class="platform-chip"><span class="picon picon-2 picon-hero" aria-hidden="true"></span><span class="platform-name">抖音</span></span>
+        <span class="platform-chip"><span class="picon picon-3 picon-hero" aria-hidden="true"></span><span class="platform-name">快手</span></span>
+        <span class="platform-chip"><span class="picon picon-4 picon-hero" aria-hidden="true"></span><span class="platform-name">哔哩哔哩</span></span>
+        <span class="platform-chip"><span class="picon picon-5 picon-hero" aria-hidden="true"></span><span class="platform-name">微博</span></span>
+        <span class="platform-chip"><span class="picon picon-6 picon-hero" aria-hidden="true"></span><span class="platform-name">X</span></span>
+        <span class="platform-chip"><span class="picon picon-7 picon-hero" aria-hidden="true"></span><span class="platform-name">Instagram</span></span>
+        <span class="platform-chip"><span class="picon picon-8 picon-hero" aria-hidden="true"></span><span class="platform-name">Reddit</span></span>
+        <span class="platform-chip"><span class="picon picon-9 picon-hero" aria-hidden="true"></span><span class="platform-name">TikTok</span></span>
+        <span class="platform-chip"><span class="picon picon-10 picon-hero" aria-hidden="true"></span><span class="platform-name">皮皮虾</span></span>
+        <span class="platform-chip"><span class="picon picon-11 picon-hero" aria-hidden="true"></span><span class="platform-name">今日头条</span></span>
       </div>
-      <p class="platform-caption">支持小红书、抖音、快手、哔哩哔哩、微博、X、Instagram、TikTok、Reddit、皮皮虾、今日头条 视频图片无水印解析下载</p>
+      <p class="platform-caption">支持以上平台图片视频无水印解析下载</p>
     </div>
 
     <!-- ==================== 顶部居中：搜索框 + 解析按钮 + 支持渠道 ==================== -->
@@ -154,14 +154,15 @@
             <h2 class="page-title">解析历史</h2>
             <span id="historySub" class="page-sub"></span>
           </div>
-          <button id="clearHistoryBtn" class="history-clear-btn" type="button" hidden>
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"
+          <button id="clearHistoryBtn" class="history-clear-btn" type="button" title="清空历史" aria-label="清空历史" hidden>
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9"
               stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M3 6h18" />
-              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
-              <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+              <path d="M20 4 12.5 11.5" />
+              <path d="M9.5 8.5 15.5 14.5 9.5 21.5 2.5 14.5Z" />
+              <path d="M7.5 10.5 13.5 16.5" />
+              <path d="M4.8 16.8 7 14.6" />
+              <path d="M7.2 19.2 9.4 17" />
             </svg>
-            <span>清空</span>
           </button>
         </div>
 

@@ -6,7 +6,8 @@ const inputEl = $('input'), parseBtn = $('parseBtn'), pasteBtn = $('pasteBtn'), 
 const parseBtnLabel = $('parseBtnLabel');
 const clearInlineBtn = $('clearInlineBtn');
 
-/* ---------- 输入框星光边框：StarBorder，只在电脑端生效 ---------- */
+/* ---------- 输入框星光边框：StarBorder，只在电脑端且空闲无内容时生效 ---------- */
+let syncSearchStarBorder = () => {};
 (function initSearchStarBorder() {
   var row = document.getElementById('searchBarRow');
   if (!row || typeof window.createStarBorder !== 'function') return;
@@ -14,9 +15,10 @@ const clearInlineBtn = $('clearInlineBtn');
   var desktop = window.matchMedia('(min-width: 860px) and (hover: hover)');
   var destroy = null;
   function apply() {
-    // 点进输入框（获得焦点）时星光不转了，失焦后再恢复
+    // 获焦或已有输入内容时停止星光转动，清空且失焦后再恢复
     var focused = document.activeElement === inputEl;
-    if (desktop.matches && !destroy && !focused) {
+    var hasContent = !!(inputEl && inputEl.value.trim().length > 0);
+    if (desktop.matches && !destroy && !focused && !hasContent) {
       destroy = window.createStarBorder(row, {
         color: '#059669',
         trailColor: '#059669',
@@ -32,17 +34,18 @@ const clearInlineBtn = $('clearInlineBtn');
         clickPulse: true,
         theme: 'light'
       });
-    } else if ((!desktop.matches || focused) && destroy) {
+    } else if ((!desktop.matches || focused || hasContent) && destroy) {
       destroy();
       destroy = null;
     }
   }
+  syncSearchStarBorder = apply;
   apply();
   if (desktop.addEventListener) desktop.addEventListener('change', apply);
-  // 点进输入框星光停，点出来星光回来
   if (inputEl) {
     inputEl.addEventListener('focus', apply);
     inputEl.addEventListener('blur', apply);
+    inputEl.addEventListener('input', apply);
   }
 })();
 
@@ -275,6 +278,7 @@ function updateInputPlatform() {
   // 清空图标只有输入有内容时才显示（桌面端一体式输入框）
   const barRow = document.querySelector('.search-bar-row');
   if (barRow) barRow.classList.toggle('has-content', inputEl.value.trim().length > 0);
+  syncSearchStarBorder();
   syncParseBtn();
   const plat = detectPlatformInText(inputEl.value);
   if (!plat) {

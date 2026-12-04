@@ -179,7 +179,7 @@ body {
   color: var(--ink-2);
   font-size: 14px;
   font-weight: 500;
-  font-family: inherit;
+
   cursor: pointer;
   transition: background-color .18s, color .18s, box-shadow .18s;
 }
@@ -339,22 +339,37 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   padding: 2px 0 0;
 }
 
 .platform-row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
-  gap: 10px;
+  gap: 10px 14px;
   flex-wrap: wrap;
+}
+
+.platform-chip {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  min-width: 40px;
 }
 
 .picon.picon-hero {
   width: 28px;
   height: 28px;
   border-radius: 7px;
+}
+
+.platform-name {
+  font-size: 10.5px;
+  line-height: 1.2;
+  color: var(--ink-2);
+  white-space: nowrap;
 }
 
 .platform-caption {
@@ -422,7 +437,7 @@ body {
   border: none;
   padding: 0;
   font-size: 15px;
-  font-family: inherit;
+
   line-height: 36px;
   background: transparent;
   color: var(--ink);
@@ -476,7 +491,7 @@ body {
   color: var(--ink-2);
   font-size: 14px;
   font-weight: 600;
-  font-family: inherit;
+
   cursor: pointer;
   white-space: nowrap;
   box-shadow: var(--shadow-btn);
@@ -634,7 +649,7 @@ body {
   color: var(--ink);
   font-size: 13px;
   font-weight: 600;
-  font-family: inherit;
+
   cursor: pointer;
   white-space: nowrap;
   box-shadow: var(--shadow-btn);
@@ -675,7 +690,7 @@ body {
   color: var(--ink-2);
   font-size: 13px;
   font-weight: 500;
-  font-family: inherit;
+
   cursor: pointer;
   white-space: nowrap;
   transition: background-color .15s, color .15s;
@@ -693,15 +708,13 @@ body {
 .history-clear-btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  justify-content: center;
+  width: 28px;
   height: 28px;
-  padding: 0 8px;
+  padding: 0;
   border: none;
   border-radius: var(--radius-ctrl);
   background: transparent;
-  font-size: 12px;
-  font-weight: 500;
-  font-family: inherit;
   color: var(--ink-3);
   cursor: pointer;
   box-shadow: none;
@@ -750,7 +763,7 @@ body {
   padding: 2px 0;
   font-size: 13px;
   font-weight: 500;
-  font-family: inherit;
+
   color: var(--ink-3);
   cursor: pointer;
 }
@@ -1008,7 +1021,7 @@ body {
   color: var(--brand-deep);
   font-size: 13px;
   font-weight: 600;
-  font-family: inherit;
+
   cursor: pointer;
 }
 
@@ -1080,7 +1093,7 @@ body {
   border-radius: 12px;
   padding: 10px 12px;
   font-size: 14px;
-  font-family: inherit;
+
   background: var(--well);
   color: var(--ink);
 }
@@ -1287,7 +1300,7 @@ body {
   color: var(--brand-deep);
   font-size: 11.5px;
   font-weight: 600;
-  font-family: inherit;
+
   white-space: nowrap;
   cursor: pointer;
   box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.92), 0 2px 5px rgba(0, 0, 0, 0.08);
@@ -1524,7 +1537,7 @@ body {
   -webkit-backdrop-filter: blur(12px) saturate(150%);
   backdrop-filter: blur(12px) saturate(150%);
   color: var(--ink-3);
-  font-family: inherit;
+
   padding: 0;
   border-radius: var(--radius-ctrl);
   cursor: pointer;
@@ -1676,7 +1689,7 @@ body {
   color: #FFFFFF;
   font-size: 14.5px;
   font-weight: 700;
-  font-family: inherit;
+
   cursor: pointer;
   box-shadow: 0 4px 16px rgba(5, 150, 105, 0.4);
   transition: background-color .15s, transform .1s;
@@ -2631,6 +2644,14 @@ body {
   .platform-strip {
     order: -1;
     margin-bottom: 12px;
+  }
+
+  .platform-row {
+    gap: 8px 10px;
+  }
+
+  .platform-chip {
+    min-width: 44px;
   }
 
   .search-hero {
