@@ -18,6 +18,11 @@
   pointer-events: none;
 }
 
+/* 按钮禁用（没输入内容变灰）时不画镜面光 */
+#parseBtn:disabled .specular-button__light {
+  display: none;
+}
+
 #parseBtn .specular-button__label {
   position: relative;
   z-index: 2;

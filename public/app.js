@@ -258,10 +258,17 @@ const inputPlatformWrapEl = $('platformCopyBtn');
 const inputLinkIconEl = $('toolbarLinkIcon');
 const inputPlatformBadgeEl = $('toolbarPlatformBadge');
 
+function syncParseBtn() {
+  // 解析中别动（is-loading 时按钮由 doParse 管）；平时没输入内容就灰掉禁用
+  if (parseBtn.classList.contains('is-loading')) return;
+  parseBtn.disabled = inputEl.value.trim().length === 0;
+}
+
 function updateInputPlatform() {
   // 清空图标只有输入有内容时才显示（桌面端一体式输入框）
   const barRow = document.querySelector('.search-bar-row');
   if (barRow) barRow.classList.toggle('has-content', inputEl.value.trim().length > 0);
+  syncParseBtn();
   const plat = detectPlatformInText(inputEl.value);
   if (!plat) {
     inputPlatformWrapEl.classList.remove('is-detected');
@@ -1138,8 +1145,8 @@ async function doParse(loadingText) {
     showToast('网络出了点问题，请稍后重试', { ms: 3200 });
   } finally {
     if (!failedToast) hideLoading();
-    parseBtn.disabled = false;
     parseBtn.classList.remove('is-loading');
+    syncParseBtn();
     parseBtnLabel.textContent = '立即解析';
   }
 }

@@ -439,7 +439,7 @@ body {
   gap: 5px;
   height: 46px;
   padding: 0 18px;
-  border: 1px solid rgba(255, 255, 255, 0.6);
+  border: none;
   border-radius: 13px;
   background: rgba(255, 255, 255, 0.65);
   backdrop-filter: blur(12px) saturate(150%);
@@ -457,7 +457,6 @@ body {
 
 .action-btn:hover {
   background: rgba(255, 255, 255, 0.85);
-  border-color: rgba(255, 255, 255, 0.8);
   color: var(--ink);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 1px 3px rgba(60, 64, 67, .12), 0 4px 10px rgba(60, 64, 67, .09);
 }
@@ -540,7 +539,7 @@ body {
   justify-content: center;
   width: 100%;
   height: 38px;
-  border: 1px solid rgba(255, 255, 255, 0.35);
+  border: none;
   border-radius: 8px;
   background: linear-gradient(180deg, rgba(16, 185, 129, 0.88) 0%, rgba(5, 150, 105, 0.92) 100%);
   backdrop-filter: blur(12px) saturate(150%);
@@ -558,7 +557,6 @@ body {
 
 .btn-cta:hover:not(:disabled) {
   background: linear-gradient(180deg, rgba(16, 185, 129, 0.95) 0%, rgba(4, 120, 87, 0.96) 100%);
-  border-color: rgba(255, 255, 255, 0.45);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), inset 0 -1px 0 rgba(0, 0, 0, 0.06), 0 2px 4px rgba(5, 150, 105, .30), 0 4px 10px rgba(5, 150, 105, .20), 0 10px 24px -6px rgba(5, 150, 105, .22);
 }
 
@@ -566,10 +564,19 @@ body {
   transform: scale(0.988);
 }
 
+/* 按钮不加 border，靠阴影凸出。没输入内容时灰掉禁用；解析中保持绿色，区别于空输入的灰色 */
 .btn-cta:disabled {
-  opacity: .55;
+  background: #E5E7EB;
+  color: #9CA3AF;
+  opacity: 1;
   cursor: not-allowed;
   box-shadow: none;
+  border: none;
+}
+
+.btn-cta.is-loading:disabled {
+  background: linear-gradient(180deg, rgba(16, 185, 129, 0.88) 0%, rgba(5, 150, 105, 0.92) 100%);
+  color: #FFFFFF;
 }
 
 .btn-cta.is-loading {
@@ -694,7 +701,7 @@ body {
   font-size: 15px;
   font-weight: 700;
   background: #059669;
-  border: 1px solid rgba(5, 150, 105, 0.25);
+  border: none;
   box-shadow: 0 2px 6px rgba(5, 150, 105, 0.16), 0 6px 16px -6px rgba(5, 150, 105, 0.35);
 }
 
