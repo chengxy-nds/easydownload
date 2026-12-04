@@ -1838,8 +1838,12 @@ body {
     display: block;
   }
 
-  .page.is-empty .search-hero {
+  .page.is-empty .platform-strip {
     margin-top: 140px;
+  }
+
+  .page.is-empty .search-hero {
+    margin-top: 0;
   }
 
   .page.is-empty .home-footer {
