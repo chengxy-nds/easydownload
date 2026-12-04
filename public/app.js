@@ -564,10 +564,25 @@ function supportsFileShare() {
   }
 }
 
+/* 按扩展名兜底 MIME：代理偶尔不回 Content-Type 时，File 没 type 会导致 iOS canShare 判 false */
+function mimeForFilename(filename) {
+  const ext = (filename.split('.').pop() || '').toLowerCase();
+  if (ext === 'mp4' || ext === 'm4v') return 'video/mp4';
+  if (ext === 'mov') return 'video/quicktime';
+  if (ext === 'webm') return 'video/webm';
+  if (ext === 'm4a') return 'audio/mp4';
+  if (ext === 'mp3') return 'audio/mpeg';
+  if (ext === 'jpg' || ext === 'jpeg') return 'image/jpeg';
+  if (ext === 'png') return 'image/png';
+  if (ext === 'webp') return 'image/webp';
+  if (ext === 'gif') return 'image/gif';
+  return '';
+}
+
 async function tryShareFile(blob, filename) {
   try {
     if (!supportsFileShare()) return false;
-    const file = new File([blob], filename, { type: blob.type || '' });
+    const file = new File([blob], filename, { type: blob.type || mimeForFilename(filename) });
     if (!navigator.canShare({ files: [file] })) return false;
     await navigator.share({ files: [file] });
     return true;
@@ -1106,7 +1121,25 @@ function render(data) {
     if (hasVideo) {
       const partNo = data.part && data.part.page > 1 ? `-p${data.part.page}` : '';
       const vName = `video${partNo}.mp4`;
-      dlBtn.onclick = () => saveOne(fileUrl(data.video.url, vName), vName);
+      const vUrl = fileUrl(data.video.url, vName);
+      // 手机上预取视频 Blob：iOS 要求 navigator.share 必须在点击手势里调用，
+      // 点下载后再现场拉取（3.5MB 要几秒），手势早已过期，分享一定失败，只能回退到文件保存框。
+      // 结果一出来就后台预取，用户看一眼视频的工夫就取好了，点下载时直接拿现成的 Blob 调分享。
+      // 用变量而不用 await promise：Blob 备好时不经过任何 await，分享调用留在点击手势里。
+      let videoBlob = null;
+      if (supportsFileShare()) {
+        fetchAsBlob(vUrl).then((b) => { videoBlob = b; }).catch(() => {});
+      }
+      dlBtn.onclick = async () => {
+        if (videoBlob) {
+          showToast(`正在准备 ${vName}…`, { loading: true });
+          if (await tryShareFile(videoBlob, vName)) { showToast('已分享', { ms: 3500 }); return; }
+          triggerBlobDownload(videoBlob, vName);
+          showToast(`已开始下载 ${vName}（${fmtSize(videoBlob.size)}）`, { ms: 3500 });
+          return;
+        }
+        saveOne(vUrl, vName);
+      };
     }
     $('videoShareHint').hidden = !(hasVideo && supportsFileShare());
 
