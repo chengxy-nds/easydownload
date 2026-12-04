@@ -1131,11 +1131,18 @@ function render(data) {
         fetchAsBlob(vUrl).then((b) => { videoBlob = b; }).catch(() => {});
       }
       dlBtn.onclick = async () => {
+        // Blob 已备好：调系统分享
         if (videoBlob) {
           showToast(`正在准备 ${vName}…`, { loading: true });
           if (await tryShareFile(videoBlob, vName)) { showToast('已分享', { ms: 3500 }); return; }
-          triggerBlobDownload(videoBlob, vName);
-          showToast(`已开始下载 ${vName}（${fmtSize(videoBlob.size)}）`, { ms: 3500 });
+          // 分享失败也不走 <a download>（iOS 会弹文件保存框），提示用户用播放器保存
+          showToast('分享未成功，请点开视频，在播放器里点分享→存储视频', { ms: 5000 });
+          return;
+        }
+        // Blob 还没备好（预取中）：手机上直接开原生播放器（同步点开，不会被拦截），
+        // 在播放器里点分享→存储视频，别走 <a download> 弹文件保存框
+        if (supportsFileShare()) {
+          window.open(data.video.url, '_blank');
           return;
         }
         saveOne(vUrl, vName);
