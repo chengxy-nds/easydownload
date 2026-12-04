@@ -37,33 +37,6 @@ let historyFilter = 'all';
 // 上一次自动粘贴进输入框的剪贴板内容：同一条链接不再重复自动贴
 let lastAutoPasted = '';
 
-/* ---------- 顶栏 logo 玻璃扭曲字：EasyDownload 像透过玻璃，鼠标经过放大弯曲、点击起涟漪 ---------- */
-(function initBrandWarp() {
-  var brand = document.getElementById('brandName');
-  if (!brand || typeof window.createWarpText !== 'function') return;
-  // 小字号 logo 用比默认更轻的扭曲，保证字始终清晰可读；WebGL 失败时 fallback 文字自动显示。
-  window.createWarpText(brand, {
-    text: 'EasyDownload',
-    color: '#0F172A',
-    fontSize: 15,
-    fontWeight: 700,
-    letterSpacing: '-0.02em',
-    lineHeight: 1,
-    warpStrength: 0.04,
-    warpScale: 1.2,
-    speed: 0.4,
-    lens: 'bulge',
-    pointerInfluence: 0.35,
-    pointerStrength: 0.3,
-    refraction: 0.012,
-    chromatic: 0.2,
-    idleDrift: 0.15,
-    ripple: true,
-    clickRipple: true,
-    intro: true
-  });
-})();
-
 /* ---------- 响应式路由（桌面端双栏同屏，移动端三页切换） ---------- */
 const views = { home: $('view-home'), result: $('view-result'), history: $('view-history') };
 const tabs = { home: $('tab-home'), history: $('tab-history') };
