@@ -32,7 +32,7 @@
   --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 2px 6px rgba(15, 23, 42, 0.035), 0 12px 30px -10px rgba(15, 23, 42, 0.08);
   --shadow-seg: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 2px 6px rgba(15, 23, 42, 0.06), 0 1px 1px rgba(15, 23, 42, 0.04);
   --shadow-btn: inset 0 1px 1.5px rgba(255, 255, 255, 0.95), inset 0 -3px 5px rgba(15, 23, 42, 0.035), inset 0 0 0 1px rgba(255, 255, 255, 0.52), 0 3px 9px rgba(0, 0, 0, 0.10), 0 1px 2px rgba(0, 0, 0, 0.05);
-  --shadow-btn-hover: inset 0 1px 1.5px #FFFFFF, inset 0 -3px 5px rgba(15, 23, 42, 0.045), inset 0 0 0 1px rgba(255, 255, 255, 0.74), 0 5px 12px rgba(0, 0, 0, 0.13), 0 1px 3px rgba(0, 0, 0, 0.06);
+  --shadow-btn-hover: inset 0 1px 1.5p.cardx #FFFFFF, inset 0 -3px 5px rgba(15, 23, 42, 0.045), inset 0 0 0 1px rgba(255, 255, 255, 0.74), 0 5px 12px rgba(0, 0, 0, 0.13), 0 1px 3px rgba(0, 0, 0, 0.06);
   --shadow-cta: inset 0 1px 1.5px rgba(255, 255, 255, 0.30), inset 0 -3px 6px rgba(0, 0, 0, 0.07), 0 3px 9px rgba(0, 0, 0, 0.18), 0 1px 2px rgba(0, 0, 0, 0.08);
   --shadow-cta-hover: inset 0 1px 1.5px rgba(255, 255, 255, 0.36), inset 0 -3px 6px rgba(0, 0, 0, 0.08), 0 5px 12px rgba(0, 0, 0, 0.21), 0 1px 3px rgba(0, 0, 0, 0.10);
 }
@@ -580,8 +580,6 @@ body {
   backdrop-filter: blur(var(--glass-blur)) saturate(150%);
   color: #FFFFFF;
   font-size: 14px;
-  font-weight: 600;
-  font-family: inherit;
   letter-spacing: 0.01em;
   cursor: pointer;
   box-shadow: var(--shadow-cta);
@@ -589,7 +587,6 @@ body {
 }
 
 .btn-cta:hover:not(:disabled) {
-  background: var(--glass-cta-hover);
   transform: translateY(-1px);
   box-shadow: var(--shadow-cta-hover);
 }
@@ -746,6 +743,7 @@ body {
   background: var(--glass-cta-hover);
   box-shadow: var(--shadow-cta-hover);
 }
+
 /* ---------- 首页最近动态卡 ---------- */
 .recent-card {
   margin-bottom: 14px;
@@ -843,8 +841,8 @@ body {
   gap: 8px 10px;
 }
 
-.result-card-head > .card-title,
-.result-card-head > .img-head-left {
+.result-card-head>.card-title,
+.result-card-head>.img-head-left {
   flex: 1;
   min-width: 0;
 }
@@ -1065,7 +1063,7 @@ body {
   word-break: break-word;
 }
 
-.info-title[hidden] + .body-text {
+.info-title[hidden]+.body-text {
   margin-top: 0;
 }
 
@@ -1179,13 +1177,10 @@ body {
 }
 
 .card {
-  background: rgba(243, 245, 248, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.68);
   border-radius: 10px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
   transition: transform .18s, box-shadow .18s;
 }
 
@@ -2045,12 +2040,9 @@ body {
   }
 
   #view-result {
-    background: var(--glass-card-bg);
-    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(150%);
     backdrop-filter: blur(var(--glass-blur)) saturate(150%);
     border: 1px solid var(--card-border);
     border-radius: var(--radius-card);
-    box-shadow: var(--shadow-card);
     padding: 16px 20px 20px;
   }
 
@@ -2105,7 +2097,7 @@ body {
     font-size: 12.5px;
   }
 
-  #view-result .media-card:not([hidden]) + .section-card:not([hidden]) {
+  #view-result .media-card:not([hidden])+.section-card:not([hidden]) {
     margin-top: 18px;
     padding-top: 18px;
     border-top: 1px solid var(--hairline);
@@ -2263,8 +2255,6 @@ body {
   }
 
   .history-panel {
-    background: var(--glass-card-bg);
-    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(150%);
     backdrop-filter: blur(var(--glass-blur)) saturate(150%);
     border: 1px solid var(--card-border);
     border-radius: var(--radius-card);
@@ -2474,12 +2464,15 @@ body {
     transform: translateX(0);
     opacity: 0;
   }
+
   15% {
     opacity: 1;
   }
+
   75% {
     opacity: 1;
   }
+
   100% {
     transform: translateX(42px);
     opacity: 0;
@@ -2487,18 +2480,24 @@ body {
 }
 
 @keyframes empty-float-sm {
-  0%, 100% {
+
+  0%,
+  100% {
     transform: translateY(0);
   }
+
   50% {
     transform: translateY(-3px);
   }
 }
 
 @keyframes empty-float-card {
-  0%, 100% {
+
+  0%,
+  100% {
     transform: translateY(0);
   }
+
   50% {
     transform: translateY(-4px);
   }
@@ -2509,6 +2508,7 @@ body {
     transform: scale(0.92);
     opacity: 0.45;
   }
+
   100% {
     transform: scale(1.62);
     opacity: 0;
@@ -2522,16 +2522,21 @@ body {
 }
 
 @keyframes empty-scan {
-  0%, 100% {
+
+  0%,
+  100% {
     transform: translateY(0);
     opacity: 0;
   }
+
   20% {
     opacity: 1;
   }
+
   80% {
     opacity: 1;
   }
+
   95% {
     transform: translateY(58px);
     opacity: 0;
@@ -2539,10 +2544,13 @@ body {
 }
 
 @keyframes empty-twinkle {
-  0%, 100% {
+
+  0%,
+  100% {
     transform: scale(0.75);
     opacity: 0.3;
   }
+
   50% {
     transform: scale(1.15);
     opacity: 0.95;
@@ -2550,6 +2558,7 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+
   .empty-track,
   .empty-signal-dot,
   .empty-node-link,
