@@ -1481,6 +1481,20 @@ body {
   flex: none;
 }
 
+/* 电脑端：操作按钮默认隐藏，鼠标滑过该条才出现；手机/平板没 hover，常显 */
+@media (min-width: 860px) and (hover: hover) {
+  .history-actions {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .15s;
+  }
+
+  .history-item:hover .history-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
 .history-act {
   display: inline-flex;
   align-items: center;
