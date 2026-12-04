@@ -1,0 +1,58 @@
+/* SpotlightCard styles — vanilla port of the React Bits SpotlightCard CSS.
+   Pointer-following radial spotlight + optional border glow.
+   Light-theme, brand-green tint, subtle by design. */
+
+.spotlight-card {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  --spot-x: -600px;
+  --spot-y: -600px;
+  --spot-opacity: 0;
+  --spotlight-size: 320px;
+  --spotlight-color: rgba(5, 150, 105, 0.14);
+}
+
+/* The spotlight: soft radial glow that follows the pointer */
+.spotlight-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    var(--spotlight-size) circle at var(--spot-x) var(--spot-y),
+    var(--spotlight-color),
+    transparent 70%
+  );
+  opacity: var(--spot-opacity);
+  transition: opacity 0.25s ease;
+}
+
+/* Border glow: the card edge lights up near the pointer */
+.spotlight-card--border-glow::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  padding: 1px;
+  background: radial-gradient(
+    calc(var(--spotlight-size) * 0.7) circle at var(--spot-x) var(--spot-y),
+    rgba(5, 150, 105, 0.55),
+    transparent 70%
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: var(--spot-opacity);
+  transition: opacity 0.25s ease;
+}
+
+/* Card content sits above the spotlight layers */
+.spotlight-card > * {
+  position: relative;
+  z-index: 1;
+}

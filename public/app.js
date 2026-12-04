@@ -43,6 +43,17 @@ let lastAutoPasted = '';
   });
 })();
 
+/* ---------- 解析结果页三张卡：指针跟随聚光 + 边框辉光（SpotlightCard） ---------- */
+(function initResultSpotlights() {
+  if (typeof window.initSpotlightCards !== 'function') return;
+  window.initSpotlightCards('#videoBlock, #imageSection, #copySection', {
+    spotlightColor: 'rgba(5, 150, 105, 0.14)',
+    spotlightSize: 320,
+    smoothing: 0.18,
+    borderGlow: true
+  });
+})();
+
 /* ---------- 响应式路由（桌面端双栏同屏，移动端三页切换） ---------- */
 const views = { home: $('view-home'), result: $('view-result'), history: $('view-history') };
 const tabs = { home: $('tab-home'), history: $('tab-history') };
