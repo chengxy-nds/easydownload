@@ -1148,28 +1148,44 @@ function render(data) {
       const vName = `video${partNo}.mp4`;
       const vUrl = fileUrl(data.video.url, vName);
       // 手机上预取视频 Blob：iOS 要求 navigator.share 必须在点击手势里调用，
-      // 点下载后再现场拉取（3.5MB 要几秒），手势早已过期，分享一定失败，只能回退到文件保存框。
+      // 点下载后再现场拉取（3.5MB 要几秒），手势早已过期，分享一定失败。
       // 结果一出来就后台预取，用户看一眼视频的工夫就取好了，点下载时直接拿现成的 Blob 调分享。
       // 用变量而不用 await promise：Blob 备好时不经过任何 await，分享调用留在点击手势里。
+      // 按钮在预取完成前禁用并显示“准备中…”：点太早会走 Chrome 下载存到云盘，备好再点才能调起分享存相册。
       let videoBlob = null;
+      let videoPrefetchFailed = false;
       if (supportsFileShare()) {
-        fetchAsBlob(vUrl).then((b) => { videoBlob = b; }).catch(() => {});
+        const dlLabel = dlBtn.textContent;
+        dlBtn.disabled = true;
+        dlBtn.textContent = '准备中…';
+        const enableDlBtn = () => { dlBtn.disabled = false; dlBtn.textContent = dlLabel; };
+        // 预取超过 8 秒还没好也先恢复按钮，免得一直卡住
+        const prefetchTimer = setTimeout(enableDlBtn, 8000);
+        fetchAsBlob(vUrl).then((b) => {
+          clearTimeout(prefetchTimer);
+          videoBlob = b;
+          enableDlBtn();
+        }).catch(() => {
+          clearTimeout(prefetchTimer);
+          videoPrefetchFailed = true;
+          enableDlBtn();
+        });
       }
       dlBtn.onclick = async () => {
         // Blob 已备好：调系统分享
         if (videoBlob) {
           showToast(`正在准备 ${vName}…`, { loading: true });
           if (await tryShareFile(videoBlob, vName)) { showToast('已分享', { ms: 3500 }); return; }
-          // 分享失败也不走 <a download>（iOS 会弹文件保存框），提示用户用播放器保存
+          // 分享失败也不走 <a download>（Safari 弹文件框、Chrome 存到云盘），提示用户用播放器保存
           showToast('分享未成功，请点开视频，在播放器里点分享→存储视频', { ms: 5000 });
           return;
         }
-        // Blob 还没备好（预取中）：手机上直接开原生播放器（同步点开，不会被拦截），
-        // 在播放器里点分享→存储视频，别走 <a download> 弹文件保存框
-        if (supportsFileShare()) {
-          window.open(data.video.url, '_blank');
+        // Blob 还没备好：手机上不再开新标签页（Chrome 会当成下载存到云盘），只提示稍等
+        if (supportsFileShare() && !videoPrefetchFailed) {
+          showToast('视频还在准备，请稍等再点下载', { ms: 3500 });
           return;
         }
+        // 预取失败或桌面端：走原来的下载流程
         saveOne(vUrl, vName);
       };
     }
