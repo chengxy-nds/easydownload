@@ -43,6 +43,41 @@ let lastAutoPasted = '';
   });
 })();
 
+/* ---------- 桌面端输入框电流边框：ElectricBorder，只在电脑端生效 ---------- */
+(function initSearchElectricBorder() {
+  var row = document.getElementById('searchBarRow');
+  if (!row || typeof window.createElectricBorder !== 'function') return;
+  // 电脑端才有：宽屏 + 能悬停。手机上输入框是另外一套布局，不套这个。
+  var desktop = window.matchMedia('(min-width: 860px) and (hover: hover)');
+  var instance = null;
+  function apply() {
+    if (desktop.matches && !instance) {
+      instance = window.createElectricBorder(row, {
+        color: '#059669',
+        speed: 1,
+        chaos: 0.5,
+        spread: 0.6,
+        strands: 3,
+        thickness: 1.5,
+        borderRadius: 32,
+        glow: 0.6,
+        intensity: 0.8,
+        arcs: 1,
+        flicker: 0.5,
+        theme: 'light',
+        intro: true,
+        interactive: true,
+        cursorRadius: 90
+      });
+    } else if (!desktop.matches && instance) {
+      instance.destroy();
+      instance = null;
+    }
+  }
+  apply();
+  if (desktop.addEventListener) desktop.addEventListener('change', apply);
+})();
+
 /* ---------- 响应式路由（桌面端双栏同屏，移动端三页切换） ---------- */
 const views = { home: $('view-home'), result: $('view-result'), history: $('view-history') };
 const tabs = { home: $('tab-home'), history: $('tab-history') };

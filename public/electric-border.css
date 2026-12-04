@@ -1,0 +1,14 @@
+/* ElectricBorder styles — vanilla port of the React Bits ElectricBorder CSS.
+   The canvas draws electric strands around the wrapped element's border.
+   Pointer events pass through; the canvas never blocks typing or clicks. */
+.electric-border {
+  position: relative;
+  isolation: isolate;
+}
+
+.electric-border__canvas {
+  position: absolute;
+  z-index: 1;
+  display: block;
+  pointer-events: none;
+}
