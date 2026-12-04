@@ -20,13 +20,39 @@
   gap: 14rpx;
 }
 .page-title {
-  font-size: 40rpx;
-  font-weight: 800;
+  font-size: 32rpx;
+  font-weight: 600;
   color: #111827;
 }
 .page-sub {
   font-size: 24rpx;
   color: #8E95A5;
+}
+button.history-clear-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 64rpx !important;
+  height: 64rpx;
+  min-height: 0;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none;
+  border-radius: 16rpx;
+  background: transparent;
+}
+button.history-clear-btn:active {
+  background: #FEF2F2;
+  transform: scale(0.96);
+}
+.ico-broom {
+  width: 40rpx;
+  height: 40rpx;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 100% 100%;
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='%236B7280'%20stroke-width='2'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='M20%204%2012.5%2011.5'/%3E%3Cpath%20d='M9.5%208.5%2015.5%2014.5%209.5%2021.5%202.5%2014.5Z'/%3E%3Cpath%20d='M7.5%2010.5%2013.5%2016.5'/%3E%3Cpath%20d='M4.8%2016.8%207%2014.6'/%3E%3Cpath%20d='M7.2%2019.2%209.4%2017'/%3E%3C/svg%3E");
 }
 
 .filter-seg {
@@ -80,7 +106,7 @@ button.empty-cta {
 .history-title {
   display: -webkit-box;
   font-size: 27rpx;
-  font-weight: 600;
+  font-weight: 400;
   color: #111827;
   line-height: 1.45;
   -webkit-line-clamp: 2;

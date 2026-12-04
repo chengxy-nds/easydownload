@@ -4,7 +4,7 @@
       <text class="page-title">解析历史</text>
       <text class="page-sub" wx:if="{{allCount}}">共 {{allCount}} 条</text>
     </view>
-    <button class="pill-action danger-soft" wx:if="{{allCount > 0}}" bindtap="onClearHistory">清空</button>
+    <button class="history-clear-btn" wx:if="{{allCount > 0}}" bindtap="onClearHistory" aria-label="清空历史"><view class="ico-broom"></view></button>
   </view>
 
   <!-- iOS 分段筛选栏 -->
@@ -23,7 +23,13 @@
   <view class="card-surface history-list" wx:if="{{history.length}}">
     <block wx:for="{{history}}" wx:key="renderKey">
       <view class="history-item" bindtap="onOpenHistory" data-index="{{index}}">
-        <view class="plat-mono {{item.monoClass}}">{{item.mono}}</view>
+        <view class="history-thumb">
+          <block wx:if="{{item.thumbUrl && !item.thumbFailed}}">
+            <image class="history-thumb-img" src="{{item.thumbUrl}}" mode="aspectFill" webp="{{true}}" lazy-load="{{true}}" binderror="onThumbError" data-index="{{index}}" />
+            <view class="picon history-thumb-badge {{item.icon}}"></view>
+          </block>
+          <view class="picon picon-list {{item.icon}}" wx:else></view>
+        </view>
         <view class="history-main">
           <text class="history-title">{{item.title}}</text>
           <text class="history-small">{{item.metaText}}</text>

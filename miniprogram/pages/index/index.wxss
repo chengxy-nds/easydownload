@@ -33,9 +33,9 @@
   border-top: 1px solid rgba(5, 150, 105, 0.09);
 }
 
-/* 解析主卡：收窄左右内边距放大输入框，底部左粘贴 / 中解析 / 右清空对称排布 */
+/* 解析主卡：保留极轻的一圈外层留白（12rpx），内部圆角与外框同心贴合 */
 .parse-card {
-  padding: 20rpx 20rpx 24rpx;
+  padding: 12rpx 12rpx 22rpx;
   margin-bottom: 24rpx;
 }
 .recent-card {
@@ -58,21 +58,29 @@
 }
 .input-well {
   position: relative;
-  border-radius: 26rpx;
-  background: #F2F4F8;
-  padding: 24rpx 24rpx;
+  border-radius: 24rpx;
+  background: #F3F5F8;
+  padding: 22rpx 26rpx 72rpx;
   box-sizing: border-box;
 }
 .input {
   width: 100%;
-  min-height: 176rpx;
+  height: 152rpx;
   font-size: 28rpx;
   line-height: 1.55;
   color: #111827;
   background: transparent;
-  /* 给右下角的 × 留出位置，文字不压到它下面 */
-  padding-right: 56rpx;
   box-sizing: border-box;
+}
+
+.picon.input-platform-icon {
+  position: absolute;
+  left: 22rpx;
+  bottom: 20rpx;
+  width: 48rpx;
+  height: 48rpx;
+  border-radius: 14rpx;
+  box-shadow: 0 2rpx 8rpx rgba(15, 23, 42, 0.08);
 }
 
 /* 输入框内右下角的清空 ×：有内容才出现，只清输入（不碰结果、不弹提示），和手机 H5 一致 */
@@ -95,7 +103,8 @@
   display: flex;
   align-items: center;
   gap: 14rpx;
-  margin-top: 20rpx;
+  margin-top: 16rpx;
+  padding: 0 8rpx;
 }
 button.parse-side {
   flex: none;
@@ -142,7 +151,7 @@ button.parse-main {
 .recent-title {
   display: block;
   font-size: 27rpx;
-  font-weight: 600;
+  font-weight: 400;
   color: #111827;
   white-space: nowrap;
   overflow: hidden;

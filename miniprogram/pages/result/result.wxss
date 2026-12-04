@@ -178,10 +178,15 @@ button.pill-action.primary-cta-pill {
   display: block;
 }
 .grid.single .card-img { height: auto; }
-.badge {
+.thumb-badges {
   position: absolute;
   top: 14rpx;
   left: 14rpx;
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+}
+.badge {
   font-size: 20rpx;
   font-weight: 700;
   border-radius: 999rpx;
@@ -189,68 +194,81 @@ button.pill-action.primary-cta-pill {
   color: #FFFFFF;
 }
 .badge.original { background: rgba(7, 193, 96, 0.92); }
-.badge.preview { background: rgba(17, 24, 39, 0.56); }
-.thumb-index {
+.badge.live { background: rgba(249, 115, 22, 0.92); }
+.thumb-index,
+.thumb-size {
   position: absolute;
-  top: 14rpx;
-  right: 14rpx;
   font-size: 20rpx;
   font-weight: 600;
   color: #FFFFFF;
   background: rgba(15, 23, 42, 0.5);
   padding: 4rpx 14rpx;
   border-radius: 999rpx;
+  font-variant-numeric: tabular-nums;
+}
+.thumb-index {
+  top: 14rpx;
+  right: 14rpx;
+}
+.thumb-size {
+  bottom: 14rpx;
+  left: 14rpx;
 }
 .card-foot {
-  padding: 14rpx;
-}
-.card-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8rpx;
-  margin-bottom: 10rpx;
-  font-size: 20rpx;
-  color: #8E95A5;
-}
-.size {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.live-pill {
-  font-size: 18rpx;
-  font-weight: 700;
-  color: #E11D48;
-  background: #FFF1F2;
-  padding: 2rpx 10rpx;
-  border-radius: 999rpx;
-  flex: none;
+  padding: 6rpx 12rpx;
 }
 .card-actions {
   display: flex;
-  gap: 10rpx;
+  align-items: center;
+  justify-content: space-around;
+  gap: 8rpx;
+  width: 100%;
+}
+.grid.single .card-actions {
+  justify-content: flex-end;
+  gap: 16rpx;
 }
 button.save {
   display: flex;
   align-items: center;
   justify-content: center;
-  flex: 1;
+  flex: none;
   width: auto !important;
+  min-width: 0;
   min-height: 0;
   margin: 0 !important;
   border: none;
-  border-radius: 18rpx;
-  background: #FFFFFF;
-  padding: 0 8rpx !important;
-  height: 62rpx;
+  border-radius: 14rpx;
+  background: transparent;
+  padding: 0 14rpx !important;
+  height: 52rpx;
   line-height: 1;
-  font-size: 24rpx;
-  color: #059669;
-  font-weight: 700;
-  box-shadow: 0 2rpx 6rpx rgba(15, 23, 42, 0.04);
+  font-size: 22rpx;
+  color: #4B5563;
+  font-weight: 600;
+  box-shadow: none;
 }
-button.save.live { color: #E11D48; }
+button.save.save-icon-btn {
+  width: 56rpx !important;
+  padding: 0 !important;
+}
+button.save:active {
+  background: rgba(15, 23, 42, 0.06);
+}
+.ico-btn {
+  width: 28rpx;
+  height: 28rpx;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 100% 100%;
+}
+.ico-download {
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='%234B5563'%20stroke-width='2.1'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='M21%2015v4a2%202%200%200%201-2%202H5a2%202%200%200%201-2-2v-4'/%3E%3Cpolyline%20points='7%2010%2012%2015%2017%2010'/%3E%3Cline%20x1='12'%20y1='15'%20x2='12'%20y2='3'/%3E%3C/svg%3E");
+}
+.ico-share {
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='%234B5563'%20stroke-width='2.1'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Ccircle%20cx='18'%20cy='5'%20r='3'/%3E%3Ccircle%20cx='6'%20cy='12'%20r='3'/%3E%3Ccircle%20cx='18'%20cy='19'%20r='3'/%3E%3Cline%20x1='8.59'%20y1='13.51'%20x2='15.42'%20y2='17.49'/%3E%3Cline%20x1='15.41'%20y1='6.51'%20x2='8.59'%20y2='10.49'/%3E%3C/svg%3E");
+}
+button.save.live { color: #4B5563; }
 
 /* 3. 沉底精简信息卡（作者 + 去重文案） */
 .info-card {

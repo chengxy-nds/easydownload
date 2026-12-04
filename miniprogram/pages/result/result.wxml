@@ -72,16 +72,17 @@
           <view class="img-card">
             <view class="thumb-wrap" bindtap="onPreviewImage" data-index="{{index}}">
               <image class="card-img" src="{{item.url || item.originalUrl}}" mode="{{result.images.length === 1 ? 'widthFix' : 'aspectFill'}}" webp="{{true}}" />
-              <text class="badge {{item.quality === 'original' ? 'original' : 'preview'}}" wx:if="{{showQuality}}">{{item.quality === 'original' ? '原图' : '预览'}}</text>
+              <view class="thumb-badges" wx:if="{{(showQuality && item.quality === 'original') || item.liveVideoUrl}}">
+                <text class="badge original" wx:if="{{showQuality && item.quality === 'original'}}">原图</text>
+                <text class="badge live" wx:if="{{item.liveVideoUrl}}">{{result.platform === 'douyin' ? '动图' : result.platform === 'xiaohongshu' ? 'Live' : '视频'}}</text>
+              </view>
               <text class="thumb-index">{{index + 1}}/{{result.images.length}}</text>
+              <text class="thumb-size" wx:if="{{item.width && item.height}}">{{item.width + '×' + item.height}}</text>
             </view>
             <view class="card-foot">
-              <view class="card-meta" wx:if="{{(item.width && item.height) || item.liveVideoUrl}}">
-                <text class="size">{{item.width && item.height ? item.width + '×' + item.height : '图 ' + (index + 1)}}</text>
-                <text class="live-pill" wx:if="{{item.liveVideoUrl}}">{{result.platform === 'douyin' ? '动图' : result.platform === 'xiaohongshu' ? 'LIVE' : '视频'}}</text>
-              </view>
               <view class="card-actions">
-                <button class="save" bindtap="onSaveImage" data-index="{{index}}">保存</button>
+                <button class="save save-icon-btn" bindtap="onSaveImage" data-index="{{index}}" aria-label="保存图片"><view class="ico-btn ico-download"></view></button>
+                <button class="save save-icon-btn" bindtap="onShareImage" data-index="{{index}}" aria-label="转发图片"><view class="ico-btn ico-share"></view></button>
                 <button class="save live" wx:if="{{item.liveVideoUrl}}" bindtap="onSaveLive" data-index="{{index}}">{{result.platform === 'douyin' ? '动图' : result.platform === 'xiaohongshu' ? 'Live' : '视频'}}</button>
               </view>
             </view>

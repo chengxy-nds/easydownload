@@ -463,8 +463,9 @@ body {
   font-size: 13.5px;
 }
 
-/* 输入框内右下角的清空 ×：默认不显示，手机端有内容时才由 has-content 点亮 */
-.input-clear {
+/* 输入框内角标与清空 ×：桌面端隐藏（由工具栏接管），手机端显示 */
+.input-clear,
+.input-platform-icon {
   display: none;
 }
 
@@ -709,13 +710,13 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   border: none;
   border-radius: var(--radius-ctrl);
   background: transparent;
-  color: var(--ink-3);
+  color: var(--ink-2);
   cursor: pointer;
   box-shadow: none;
   transition: background-color .16s ease, color .16s ease, transform .12s ease;
@@ -807,7 +808,7 @@ body {
 
 .recent-title {
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 400;
   color: var(--ink);
   white-space: nowrap;
   overflow: hidden;
@@ -1213,10 +1214,16 @@ body {
   display: block;
 }
 
-.badge {
+.thumb-badges {
   position: absolute;
   top: 8px;
   left: 8px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.badge {
   font-style: normal;
   font-size: 11px;
   font-weight: 700;
@@ -1230,14 +1237,13 @@ body {
   background: rgba(7, 193, 96, 0.92);
 }
 
-.badge.preview {
-  background: rgba(17, 24, 39, 0.56);
+.badge.live {
+  background: rgba(249, 115, 22, 0.92);
 }
 
-.thumb-index {
+.thumb-index,
+.thumb-size {
   position: absolute;
-  top: 8px;
-  right: 8px;
   font-size: 11px;
   font-weight: 600;
   color: #FFFFFF;
@@ -1248,41 +1254,35 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.thumb-index {
+  top: 8px;
+  right: 8px;
+}
+
+.thumb-size {
+  bottom: 8px;
+  left: 8px;
+}
+
 .card-foot {
-  padding: 8px 10px 9px;
+  padding: 4px 8px;
   display: flex;
   flex-direction: row;
   align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 6px 8px;
-}
-
-.card-meta {
-  display: flex;
-  align-items: center;
+  justify-content: flex-end;
   gap: 6px;
-  font-size: 11px;
-  color: var(--ink-3);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.live-pill {
-  font-size: 10px;
-  font-weight: 700;
-  color: var(--rose);
-  background: var(--rose-soft);
-  padding: 1px 6px;
-  border-radius: 999px;
 }
 
 .card-actions {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-left: auto;
   flex: none;
+}
+
+.grid:not(.single) .card-actions {
+  width: 100%;
+  justify-content: space-around;
 }
 
 .save {
@@ -1291,19 +1291,16 @@ body {
   align-items: center;
   justify-content: center;
   height: 28px;
-  padding: 0 11px;
+  padding: 0 9px;
   border: none;
   border-radius: var(--radius-ctrl);
-  background: var(--glass-soft-bg);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(150%);
-  backdrop-filter: blur(var(--glass-blur)) saturate(150%);
+  background: transparent;
   color: var(--brand-deep);
   font-size: 11.5px;
   font-weight: 600;
-
   white-space: nowrap;
   cursor: pointer;
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.92), 0 2px 5px rgba(0, 0, 0, 0.08);
+  box-shadow: none;
   transition: background .18s ease, box-shadow .18s ease, color .16s ease, transform .14s ease, opacity .15s ease;
 }
 
@@ -1329,7 +1326,7 @@ body {
 }
 
 .save.copy-img {
-  background: var(--glass-bg);
+  background: transparent;
   color: var(--ink-2);
 }
 
@@ -1346,7 +1343,7 @@ body {
 
 .save.live {
   color: var(--rose);
-  background: var(--glass-danger-bg);
+  background: transparent;
 }
 
 .save.live:hover:not(:disabled) {
@@ -1478,14 +1475,14 @@ body {
   opacity: .82;
 }
 
-/* 历史缩略图：48px 圆角方图，失败时回落为平台图标 */
+/* 历史缩略图：48px 圆角方图 + 右下角平台角标，失败时回落为平台图标 */
 .history-thumb,
 .recent-thumb {
+  position: relative;
   width: 48px;
   height: 48px;
   flex: none;
   border-radius: 8px;
-  overflow: hidden;
   background: var(--well);
   display: flex;
   align-items: center;
@@ -1496,8 +1493,19 @@ body {
 .recent-thumb img {
   width: 100%;
   height: 100%;
+  border-radius: 8px;
   object-fit: cover;
   display: block;
+}
+
+.picon.history-thumb-badge {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 17px;
+  height: 17px;
+  border-radius: 5px;
+  box-shadow: 0 0 0 1.5px #FFFFFF, 0 1px 3px rgba(15, 23, 42, 0.14);
 }
 
 .history-main {
@@ -1507,7 +1515,7 @@ body {
 
 .history-title {
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 400;
   color: var(--ink);
   white-space: nowrap;
   overflow: hidden;
@@ -1609,19 +1617,41 @@ body {
   align-items: center;
   justify-content: center;
   padding: 24px 16px;
+  touch-action: none;
+  overflow: hidden;
 }
 
 .lightbox img {
+  position: relative;
+  z-index: 81;
   max-width: 94vw;
   max-height: 82vh;
   border-radius: 12px;
   object-fit: contain;
+  transform-origin: center center;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: zoom-in;
+}
+
+.lightbox img.is-animating {
+  transition: transform .18s cubic-bezier(.22, .61, .36, 1);
+}
+
+.lightbox img.is-zoomed {
+  cursor: grab;
+}
+
+.lightbox img.is-dragging {
+  cursor: grabbing;
 }
 
 .lightbox-close {
   position: fixed;
   top: 16px;
   right: 16px;
+  z-index: 82;
   width: 40px;
   height: 40px;
   border: none;
@@ -1676,6 +1706,8 @@ body {
 
 /* 预览内下载按钮：放在计数下方，品牌绿胶囊 */
 .lightbox-download {
+  position: relative;
+  z-index: 82;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1705,6 +1737,8 @@ body {
 }
 
 .lightbox-caption {
+  position: relative;
+  z-index: 82;
   margin-top: 12px;
   font-size: 13px;
   color: rgba(255, 255, 255, 0.86);
@@ -2624,10 +2658,20 @@ body {
   }
 }
 
-/* ---------- 手机端精调 ---------- */
-@media (max-width: 560px) {
+/* ---------- 手机 H5 布局与质感对齐小程序（< 860px，桌面端完全不受影响） ---------- */
+@media (max-width: 859px) {
+  body {
+    background: #F5F6FA;
+  }
+
+  .site-header {
+    background: rgba(245, 246, 250, 0.9);
+    border-bottom: 1px solid rgba(15, 23, 42, 0.05);
+    box-shadow: none;
+  }
+
   .site-header-inner {
-    padding: 9px 14px;
+    padding: 9px 13px;
   }
 
   .brand-tagline {
@@ -2637,13 +2681,26 @@ body {
   .page {
     display: flex;
     flex-direction: column;
-    padding: 14px 14px 96px;
+    padding: 12px 13px 96px;
   }
 
-  /* 手机端：支持的平台图标移到输入框上边（只改手机端顺序，桌面端网格布局不动） */
+  .card-surface {
+    background: #FFFFFF;
+    border: none;
+    border-radius: 18px;
+    box-shadow: 0 4px 18px rgba(15, 23, 42, 0.045), 0 1px 3px rgba(15, 23, 42, 0.02);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  /* 手机端顶部支持平台卡（对齐小程序 hero-card） */
   .platform-strip {
     order: -1;
     margin-bottom: 12px;
+    padding: 14px 15px;
+    border-radius: 18px;
+    background: linear-gradient(135deg, #E7FAEF 0%, #F4FDF8 52%, #FFFFFF 100%);
+    box-shadow: 0 4px 18px rgba(15, 23, 42, 0.045), 0 1px 3px rgba(15, 23, 42, 0.02);
   }
 
   .platform-row {
@@ -2654,23 +2711,43 @@ body {
     min-width: 44px;
   }
 
+  /* 手机端解析主卡（对齐小程序 parse-card：保留 6px 轻留白 + 同心圆角灰框） */
   .search-hero {
-    margin-bottom: 14px;
+    margin-bottom: 12px;
   }
 
   .search-bar-row {
     flex-direction: column;
     align-items: stretch;
-    gap: 10px;
+    gap: 0;
+    padding: 6px 6px 11px;
+    background: #FFFFFF;
+    border: 1px solid rgba(15, 23, 42, 0.06);
+    border-radius: 18px;
+    box-shadow: 0 4px 18px rgba(15, 23, 42, 0.045), 0 1px 3px rgba(15, 23, 42, 0.02);
+  }
+
+  .search-bar-row:focus-within {
+    border-color: rgba(5, 150, 105, 0.45);
   }
 
   .search-box {
     position: relative;
     height: auto;
     min-height: 0;
-    padding: 12px;
-    /* 圆角和最近解析卡片保持一致 */
-    border-radius: var(--radius-card);
+    padding: 12px 13px 38px;
+    border: none;
+    border-radius: 12px;
+    background: #F3F5F8;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .search-box:hover,
+  .search-box:focus-within {
+    border-color: transparent;
+    box-shadow: none;
   }
 
   .search-box .search-icon {
@@ -2679,16 +2756,30 @@ body {
 
   .search-box textarea {
     width: 100%;
-    height: auto;
-    min-height: 78px;
+    height: 76px;
+    min-height: 76px;
     font-size: 16px;
     line-height: 1.55;
     overflow-y: auto;
-    /* 给右下角的 × 留出位置，文字不压到它下面 */
-    padding-right: 34px;
+    resize: none;
+    padding-right: 0;
   }
 
-  /* 手机端输入框内右下角的清空 ×：只有输入有内容时才出现 */
+  .search-box .input-platform-icon {
+    position: absolute;
+    left: 10px;
+    bottom: 10px;
+    display: inline-block;
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    pointer-events: none;
+  }
+
+  .search-box .input-platform-icon[hidden] {
+    display: none;
+  }
+
   .search-box .input-clear {
     position: absolute;
     right: 10px;
@@ -2716,7 +2807,207 @@ body {
     display: inline-flex;
   }
 
-  /* 手机端不再要单独的清空按钮，框内 × 已接管；粘贴按钮也去掉，获焦自动粘贴已接管；平台图标按钮桌面端才有 */
+  .search-actions {
+    width: 100%;
+    gap: 8px;
+    padding: 8px 4px 0;
+    background: transparent;
+  }
+
+  .search-actions .parse-main {
+    min-width: 0;
+    height: 46px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #07C160 0%, #05A954 100%);
+    box-shadow: 0 6px 14px rgba(7, 193, 96, 0.24);
+  }
+
+  .recent-card {
+    padding: 15px 17px;
+    margin-bottom: 12px;
+  }
+
+  /* 手机端结果页（对齐小程序 result.wxss） */
+  .result-stack {
+    gap: 11px;
+  }
+
+  .media-card {
+    padding: 10px 10px 12px;
+  }
+
+  .media-card video {
+    border-radius: 13px;
+  }
+
+  .section-card {
+    padding: 13px 12px 12px;
+  }
+
+  .result-card-head {
+    flex-wrap: nowrap;
+    gap: 6px;
+    margin-bottom: 9px;
+  }
+
+  .nav-back {
+    width: 26px;
+    height: 26px;
+    background: #F2F4F8;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .nav-platform {
+    height: 26px;
+    padding: 0 8px 0 6px;
+    background: #F2F4F8;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .result-card-head .img-head-left {
+    gap: 6px;
+  }
+
+  .result-card-head .card-title {
+    font-size: 14.5px;
+  }
+
+  .result-card-head .head-actions {
+    flex: none;
+    flex-wrap: nowrap;
+    margin-top: 0;
+    gap: 5px;
+  }
+
+  .result-card-head .head-actions .video-primary {
+    flex: none;
+    min-width: 0;
+    height: 28px;
+    padding: 0 11px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    background: linear-gradient(135deg, #07C160 0%, #05A954 100%);
+    box-shadow: 0 3px 8px rgba(7, 193, 96, 0.24);
+  }
+
+  .result-card-head .head-actions .video-side {
+    min-width: 0;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    background: #F2F4F8;
+    color: #4B5563;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .video-actions .btn-soft {
+    height: 42px;
+    border-radius: 11px;
+    background: #F2F4F8;
+    color: #4B5563;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .video-actions .btn-soft.primary-soft {
+    background: #E9FAF0;
+    color: #059669;
+  }
+
+  .grid {
+    gap: 9px;
+    margin-top: 4px;
+  }
+
+  .card {
+    background: #F2F4F8;
+    border: none;
+    border-radius: 13px;
+    box-shadow: none;
+  }
+
+  .card-foot {
+    padding: 3px 6px;
+    gap: 4px;
+  }
+
+  .save,
+  .save.copy-img,
+  .save.live {
+    background: transparent;
+    border-radius: 7px;
+    color: #4B5563;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .save:active:not(:disabled) {
+    background: rgba(15, 23, 42, 0.06);
+  }
+
+  .info-card {
+    padding: 13px 14px;
+  }
+
+  .info-card.in-media {
+    margin-top: 10px;
+    padding: 10px 3px 0;
+    border-top: none;
+  }
+
+  .info-tools .pill-action {
+    height: 28px;
+    padding: 0 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    background: #F2F4F8;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .info-tools .pill-action.primary-soft {
+    background: #E9FAF0;
+    color: #059669;
+  }
+
+  .body-text {
+    font-size: 12.5px;
+  }
+
+  /* 手机端历史页（对齐小程序 history.wxss） */
+  .history-list {
+    padding: 5px 16px;
+  }
+
+  .history-item {
+    padding: 13px 0;
+    gap: 11px;
+  }
+
+  .history-del,
+  .history-act {
+    background: #F2F4F8;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+/* ---------- 超窄手机端交互精调（与 app.js mobileMQ 560px 对齐） ---------- */
+@media (max-width: 560px) {
+  /* 手机端不再要单独的清空/粘贴按钮，框内 × 与获焦自动粘贴已接管；平台图标按钮桌面端才有 */
   .search-actions #clearBtn,
   .search-actions #pasteBtn,
   .search-actions #platformCopyBtn {
@@ -2728,26 +3019,9 @@ body {
     display: none;
   }
 
-  /* 按钮行只剩立即解析一颗，占满整行 */
-  .search-actions {
-    width: 100%;
-    gap: 8px;
-  }
-
-  .search-actions .actions-right {
-    flex: 1;
-  }
-
+  .search-actions .actions-right,
   .search-actions .parse-main {
     flex: 1;
-    min-width: 0;
-    height: 46px;
-    border-radius: 13px;
-  }
-
-  .recent-card,
-  .section-card {
-    padding: 16px;
   }
 
   .info-tools .hide-mobile,
@@ -2755,18 +3029,9 @@ body {
     display: none;
   }
 
-  .grid {
-    gap: 10px;
-  }
-
-  .body-text {
-    font-size: 13px;
-  }
-
-  /* 历史页字号收敛：标题 22px→18px，正文 14px→15px、辅助 12px→12.5px，层级差距更均匀 */
   .history-col .page-title {
-    font-size: 18px;
-    font-weight: 700;
+    font-size: 16px;
+    font-weight: 600;
   }
 
   .history-col .history-title {

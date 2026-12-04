@@ -105,4 +105,41 @@ async function parseWithFallback(input) {
   return { result: direct, via: 'none', directError: direct.error };
 }
 
-module.exports = Object.assign({ createParseCore }, core, { VERCEL_PARSE_URL, getVercelFileUrl, parseWithFallback, parseViaVercel });
+// 海外平台（X / Instagram / Reddit / TikTok）CDN 在国内受限且子域名多，统一走 Vercel /api/file 中转
+const PROXIED_PLATFORMS = { x: true, twitter: true, instagram: true, reddit: true, tiktok: true };
+
+function normalizeMediaUrl(url, forceProxy) {
+  if (!url || !/^https?:\/\//i.test(url)) return url;
+  const httpsUrl = url.replace(/^http:\/\//i, 'https://');
+  const base = getVercelFileUrl();
+  if (httpsUrl.indexOf(base) === 0) return httpsUrl;
+  // sns-img-al.xhscdn.com 校验 Referer，小程序直连/预览会 403，改走中转补 Referer
+  const needsRefererProxy = /^https:\/\/sns-img-al\.xhscdn\.com\//i.test(httpsUrl);
+  if (forceProxy || needsRefererProxy) {
+    return base + '?url=' + encodeURIComponent(httpsUrl) + '&mode=inline';
+  }
+  return httpsUrl;
+}
+
+function thumbUrlOf(data) {
+  if (!data) return '';
+  const firstImg = data.images && data.images[0];
+  const raw =
+    (firstImg && firstImg.url && data.coverUrl === firstImg.originalUrl ? firstImg.url : '') ||
+    data.coverUrl ||
+    (firstImg && (firstImg.url || firstImg.originalUrl)) ||
+    (data.video && data.video.coverUrl) ||
+    '';
+  if (!raw) return '';
+  return normalizeMediaUrl(raw, !!PROXIED_PLATFORMS[data.platform]);
+}
+
+module.exports = Object.assign({ createParseCore }, core, {
+  VERCEL_PARSE_URL,
+  getVercelFileUrl,
+  PROXIED_PLATFORMS,
+  normalizeMediaUrl,
+  thumbUrlOf,
+  parseWithFallback,
+  parseViaVercel,
+});

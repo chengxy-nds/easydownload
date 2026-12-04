@@ -4,6 +4,7 @@
  */
 const HISTORY_KEY = 'super-download-history';
 const HISTORY_MAX = 30;
+const parse = require('./parse.js');
 
 const PLATFORM_META = {
   xiaohongshu: { name: '小红书', mono: '红', monoClass: 'mono-xiaohongshu', icon: 'picon-1' },
@@ -130,6 +131,27 @@ function updateHistoryBadge() {
   }
 }
 
+function mapEntryItem(h) {
+  const pm = platformMeta(h.platform);
+  const rel = fmtRelativeTime(h.time) || h.timeText || '';
+  const bits = [pm.name, h.author, rel].filter(Boolean);
+  const rawTitle = h.title || '';
+  const cleanTitle = /<[a-z!/]/i.test(rawTitle)
+    ? parse.stripWeiboHtml((h.data && h.data.body) || rawTitle).slice(0, 60)
+    : rawTitle;
+  return {
+    key: historyKeyOf(h),
+    renderKey: historyKeyOf(h) + ':' + (h.time || ''),
+    icon: pm.icon,
+    thumbUrl: parse.thumbUrlOf(h.data),
+    thumbFailed: false,
+    title: cleanTitle || '（无标题）',
+    metaText: bits.join(' · '),
+    mediaType: itemMediaType(h),
+    data: h.data,
+  };
+}
+
 module.exports = {
   HISTORY_KEY,
   HISTORY_MAX,
@@ -144,4 +166,5 @@ module.exports = {
   platformMeta,
   fmtRelativeTime,
   itemMediaType,
+  mapEntryItem,
 };

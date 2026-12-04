@@ -5,13 +5,32 @@ const store = require('../../utils/store.js');
 const toast = require('../../utils/toast.js');
 const history = require('../../utils/history.js');
 
+function detectInputPlatform(text) {
+  const urls = String(text || '').match(/(?:https?:\/\/|[a-z0-9-]+\.[a-z]{2,}\/)[^\s"'<>，。；！？、）】》]*/gi) || [];
+  for (let i = 0; i < urls.length; i++) {
+    const plat = parse.detectPlatform(urls[i]);
+    if (plat && plat !== 'channels') {
+      return { icon: history.platformMeta(plat).icon };
+    }
+  }
+  return null;
+}
+
 const IndexPage = Object.assign({}, toast, {
   data: {
     input: '',
+    inputPlatform: null,
     inputFocus: false,
     parsing: false,
     recentList: [],
     toast: { show: false, text: '', progress: -1 },
+  },
+
+  setInputText(value, extra) {
+    this.setData(Object.assign({
+      input: value,
+      inputPlatform: detectInputPlatform(value),
+    }, extra || {}));
   },
 
   onLoad() {
@@ -25,7 +44,7 @@ const IndexPage = Object.assign({}, toast, {
       if (this.data.parsing) this.setData({ parsing: false });
     }
     if (!this.data.parsing) this.hideLoading();
-    if (store.consumeClearInput()) this.setData({ input: '' });
+    if (store.consumeClearInput()) this.setInputText('');
     this.syncRecent();
   },
 
@@ -52,25 +71,16 @@ const IndexPage = Object.assign({}, toast, {
 
   syncRecent() {
     const list = history.loadHistory();
-    const recent = list.slice(0, 2).map((h) => {
-      const pm = history.platformMeta(h.platform);
-      const rel = history.fmtRelativeTime(h.time);
-      const bits = [pm.name, h.author, rel].filter(Boolean);
-      const rawTitle = h.title || '';
-      const cleanTitle = /<[a-z!/]/i.test(rawTitle)
-        ? parse.stripWeiboHtml((h.data && h.data.body) || rawTitle).slice(0, 60)
-        : rawTitle;
-      return {
-        key: history.historyKeyOf(h) + ':' + (h.time || ''),
-        icon: pm.icon,
-        title: cleanTitle || '（无标题）',
-        metaText: bits.join(' · '),
-        data: h.data,
-      };
-    });
+    const recent = list.slice(0, 2).map(history.mapEntryItem);
     this.setData({ recentList: recent });
     const tabBar = this.getTabBar();
     if (tabBar) tabBar.setData({ selected: 0, historyCount: list.length });
+  },
+
+  onRecentThumbError(e) {
+    const idx = e.currentTarget.dataset && e.currentTarget.dataset.index;
+    if (typeof idx !== 'number') return;
+    this.setData({ ['recentList[' + idx + '].thumbFailed']: true });
   },
 
   onGoHistory() {
@@ -86,7 +96,7 @@ const IndexPage = Object.assign({}, toast, {
   },
 
   onInput(e) {
-    this.setData({ input: e.detail.value });
+    this.setInputText(e.detail.value);
   },
 
   /* 获焦自动粘贴（学手机 H5）：输入框为空时，读剪贴板里的链接自动贴上；
@@ -98,7 +108,7 @@ const IndexPage = Object.assign({}, toast, {
         const text = res.data || '';
         if (text && text !== this._lastAutoPasted && /https?:\/\//i.test(text)) {
           this._lastAutoPasted = text;
-          this.setData({ input: text });
+          this.setInputText(text);
         }
       },
       fail: () => { /* 静默跳过，不打扰 */ },
@@ -107,7 +117,7 @@ const IndexPage = Object.assign({}, toast, {
 
   /* 框内 ×：只清输入框本身（不碰结果、不弹提示），点完继续留在输入框，和手机 H5 一致 */
   onClearInputOnly() {
-    this.setData({ input: '', inputFocus: true });
+    this.setInputText('', { inputFocus: true });
   },
 
   onInputBlur() {

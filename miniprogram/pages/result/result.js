@@ -49,21 +49,7 @@ function partNamesOf(data) {
   );
 }
 
-// 海外平台（X / Instagram / Reddit / TikTok）CDN 在国内受限且子域名多，统一走 Vercel /api/file 中转
-const PROXIED_PLATFORMS = { x: true, twitter: true, instagram: true, reddit: true, tiktok: true };
-
-function normalizeMediaUrl(url, forceProxy) {
-  if (!url || !/^https?:\/\//i.test(url)) return url;
-  const httpsUrl = url.replace(/^http:\/\//i, 'https://');
-  const base = parse.getVercelFileUrl();
-  if (httpsUrl.indexOf(base) === 0) return httpsUrl;
-  // sns-img-al.xhscdn.com 校验 Referer，小程序直连/预览会 403，改走中转补 Referer
-  const needsRefererProxy = /^https:\/\/sns-img-al\.xhscdn\.com\//i.test(httpsUrl);
-  if (forceProxy || needsRefererProxy) {
-    return base + '?url=' + encodeURIComponent(httpsUrl) + '&mode=inline';
-  }
-  return httpsUrl;
-}
+const { PROXIED_PLATFORMS, normalizeMediaUrl } = parse;
 
 function displayDataOf(data) {
   if (!data) return data;
@@ -388,10 +374,53 @@ const ResultPage = Object.assign({}, toast, {
     return 'super-' + pad2(img.index + 1) + ext;
   },
 
+  async downloadTempImage(img) {
+    const primary = img.originalUrl || img.url;
+    try {
+      return await this.downloadFile(primary);
+    } catch (err) {
+      if (img.originalUrl && img.url && img.url !== primary) {
+        return await this.downloadFile(img.url);
+      }
+      throw err;
+    }
+  },
+
   onSaveImage(e) {
     const idx = e.currentTarget.dataset.index;
     const img = this.data.result.images[idx];
     this.saveToAlbum(img.originalUrl || img.url, this.imageFilename(img), 'image');
+  },
+
+  async onShareImage(e) {
+    const idx = e.currentTarget.dataset.index;
+    const imgs = (this.data.result && this.data.result.images) || [];
+    const img = imgs[idx];
+    if (!img || (!img.originalUrl && !img.url)) return;
+    if (typeof wx.showShareImageMenu !== 'function') {
+      this.showToast('当前微信版本过低，请点开大图长按发送', { ms: 2600 });
+      return;
+    }
+    this.showLoading('正在准备图片…');
+    try {
+      const filePath = await this.downloadTempImage(img);
+      this.hideLoading();
+      if (this._pageUnloaded) return;
+      await new Promise((resolve, reject) => {
+        wx.showShareImageMenu({
+          path: filePath,
+          success: resolve,
+          fail: reject,
+        });
+      });
+    } catch (err) {
+      this.hideLoading();
+      const msg = (err && err.errMsg) || (err && err.message) || '';
+      if (msg.indexOf('cancel') !== -1) return;
+      this.showToast('打开转发面板失败，可点大图长按发送', { ms: 2800 });
+    } finally {
+      this.hideLoading();
+    }
   },
 
   onSaveLive(e) {

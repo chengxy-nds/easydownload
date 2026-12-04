@@ -267,6 +267,7 @@ function detectPlatformInText(text) {
 const inputPlatformWrapEl = $('platformCopyBtn');
 const inputLinkIconEl = $('toolbarLinkIcon');
 const inputPlatformBadgeEl = $('toolbarPlatformBadge');
+const inputPlatformInlineEl = $('inputPlatformBadge');
 
 function syncParseBtn() {
   // 解析中别动（is-loading 时按钮由 doParse 管）；平时没输入内容就灰掉禁用
@@ -289,6 +290,10 @@ function updateInputPlatform() {
     inputPlatformBadgeEl.style.display = 'none';
     inputPlatformBadgeEl.className = 'picon picon-input';
     inputPlatformWrapEl.removeAttribute('title');
+    if (inputPlatformInlineEl) {
+      inputPlatformInlineEl.hidden = true;
+      inputPlatformInlineEl.className = 'picon input-platform-icon';
+    }
     return;
   }
   const pm = platformMeta(plat);
@@ -299,6 +304,10 @@ function updateInputPlatform() {
   inputPlatformBadgeEl.hidden = false;
   inputPlatformBadgeEl.style.display = '';
   inputPlatformWrapEl.title = `已识别：${pm.name}`;
+  if (inputPlatformInlineEl) {
+    inputPlatformInlineEl.className = `picon input-platform-icon ${pm.icon}`;
+    inputPlatformInlineEl.hidden = false;
+  }
 }
 
 function fmtSize(n) {
@@ -710,16 +719,83 @@ function copyCurrentText() {
   );
 }
 
-/* ---------- 灯箱（可左右滑动/点箭头翻看，预览内可下载本张） ---------- */
+/* ---------- 灯箱（支持滚轮/双指/双击缩放、拖拽查看、左右切图） ---------- */
 let lightboxList = [];
 let lightboxIdx = 0;
+const LB_MIN_SCALE = 1;
+const LB_MAX_SCALE = 4;
+const lbZoom = { scale: 1, x: 0, y: 0 };
+let lbAnimTimer = null;
+let lbSuppressBackdropClick = false;
 
 function lightboxSrcOf(img) {
   return img.originalUrl || img.url;
 }
 
+function clampLightboxPan(scale, x, y) {
+  if (scale <= 1) return { x: 0, y: 0 };
+  const baseW = lightboxImg.offsetWidth || 0;
+  const baseH = lightboxImg.offsetHeight || 0;
+  const sw = baseW * scale;
+  const sh = baseH * scale;
+  const maxX = sw > window.innerWidth ? (sw - window.innerWidth) / 2 + 24 : 0;
+  const maxY = sh > window.innerHeight ? (sh - window.innerHeight) / 2 + 24 : 0;
+  return {
+    x: Math.max(-maxX, Math.min(maxX, x)),
+    y: Math.max(-maxY, Math.min(maxY, y)),
+  };
+}
+
+function applyLightboxTransform(animate) {
+  clearTimeout(lbAnimTimer);
+  lightboxImg.classList.toggle('is-animating', !!animate);
+  lightboxImg.classList.toggle('is-zoomed', lbZoom.scale > 1.01);
+  lightboxImg.style.transform = lbZoom.scale === 1 && lbZoom.x === 0 && lbZoom.y === 0
+    ? ''
+    : `translate3d(${lbZoom.x.toFixed(1)}px, ${lbZoom.y.toFixed(1)}px, 0) scale(${lbZoom.scale.toFixed(3)})`;
+  if (animate) {
+    lbAnimTimer = setTimeout(() => lightboxImg.classList.remove('is-animating'), 190);
+  }
+}
+
+function resetLightboxZoom(animate = false) {
+  lbZoom.scale = 1;
+  lbZoom.x = 0;
+  lbZoom.y = 0;
+  lightboxImg.classList.remove('is-dragging');
+  applyLightboxTransform(animate);
+}
+
+function applyAnchoredZoom(nextScale, anchorX, anchorY, oldScale, oldX, oldY, shiftX = 0, shiftY = 0, animate = false) {
+  const clampedScale = Math.max(LB_MIN_SCALE, Math.min(LB_MAX_SCALE, nextScale));
+  if (clampedScale <= 1.02) {
+    resetLightboxZoom(animate);
+    return;
+  }
+  const rect = lightboxImg.getBoundingClientRect();
+  const baseCx = rect.left + rect.width / 2 - lbZoom.x;
+  const baseCy = rect.top + rect.height / 2 - lbZoom.y;
+  const ox = anchorX - baseCx;
+  const oy = anchorY - baseCy;
+  const ratio = clampedScale / oldScale;
+  const pan = clampLightboxPan(
+    clampedScale,
+    ox - (ox - oldX) * ratio + shiftX,
+    oy - (oy - oldY) * ratio + shiftY
+  );
+  lbZoom.scale = clampedScale;
+  lbZoom.x = pan.x;
+  lbZoom.y = pan.y;
+  applyLightboxTransform(animate);
+}
+
+function zoomLightboxAt(nextScale, clientX, clientY, animate = false) {
+  applyAnchoredZoom(nextScale, clientX, clientY, lbZoom.scale, lbZoom.x, lbZoom.y, 0, 0, animate);
+}
+
 function showLightboxImage(idx) {
   if (!lightboxList.length) return;
+  resetLightboxZoom(false);
   // 到头/到尾就停住，不循环（和相册翻到头的手感一致）
   lightboxIdx = Math.max(0, Math.min(lightboxList.length - 1, idx));
   const img = lightboxList[lightboxIdx];
@@ -741,6 +817,7 @@ function showLightboxImage(idx) {
 }
 
 function openLightbox(src, caption, list, index) {
+  resetLightboxZoom(false);
   // 兼容旧调用：只传了 src/caption 时，按单张处理
   if (Array.isArray(list) && list.length) {
     lightboxList = list;
@@ -761,6 +838,7 @@ function openLightbox(src, caption, list, index) {
 }
 function closeLightbox() {
   lightboxEl.hidden = true;
+  resetLightboxZoom(false);
   lightboxImg.removeAttribute('src');
   lightboxList = [];
   lightboxIdx = 0;
@@ -775,26 +853,179 @@ $('lightboxDownload').addEventListener('click', (e) => {
   const src = lightboxImg.dataset.proxied ? fileUrl(img.url, '', 'inline') : lightboxSrcOf(img);
   saveOne(fileUrl(src, imageFilename(img)), imageFilename(img));
 });
-lightboxEl.addEventListener('click', (e) => { if (e.target === lightboxEl) closeLightbox(); });
+lightboxEl.addEventListener('click', (e) => {
+  if (lbSuppressBackdropClick) {
+    lbSuppressBackdropClick = false;
+    return;
+  }
+  if (e.target === lightboxEl) closeLightbox();
+});
 document.addEventListener('keydown', (e) => {
   if (lightboxEl.hidden) return;
   if (e.key === 'Escape') closeLightbox();
   if (e.key === 'ArrowLeft') showLightboxImage(lightboxIdx - 1);
   if (e.key === 'ArrowRight') showLightboxImage(lightboxIdx + 1);
 });
-// 手机端左右滑动翻看
-let lightboxTouchX = null;
+
+// 桌面端：滚轮缩放 + 双击放大/还原 + 放大后拖拽平移
+lightboxEl.addEventListener('wheel', (e) => {
+  if (lightboxEl.hidden) return;
+  e.preventDefault();
+  const factor = Math.max(0.75, Math.min(1.35, Math.exp(-e.deltaY * 0.0022)));
+  zoomLightboxAt(lbZoom.scale * factor, e.clientX, e.clientY, false);
+}, { passive: false });
+
+lightboxImg.addEventListener('dblclick', (e) => {
+  e.preventDefault();
+  if (lbZoom.scale > 1.05) resetLightboxZoom(true);
+  else zoomLightboxAt(2.2, e.clientX, e.clientY, true);
+});
+
+let lbMouseDrag = null;
+lightboxImg.addEventListener('mousedown', (e) => {
+  if (e.button !== 0 || lbZoom.scale <= 1.01) return;
+  e.preventDefault();
+  lbMouseDrag = {
+    startX: e.clientX,
+    startY: e.clientY,
+    origX: lbZoom.x,
+    origY: lbZoom.y,
+    moved: false,
+  };
+  lightboxImg.classList.add('is-dragging');
+});
+window.addEventListener('mousemove', (e) => {
+  if (!lbMouseDrag) return;
+  const dx = e.clientX - lbMouseDrag.startX;
+  const dy = e.clientY - lbMouseDrag.startY;
+  if (Math.abs(dx) > 3 || Math.abs(dy) > 3) lbMouseDrag.moved = true;
+  const pan = clampLightboxPan(lbZoom.scale, lbMouseDrag.origX + dx, lbMouseDrag.origY + dy);
+  lbZoom.x = pan.x;
+  lbZoom.y = pan.y;
+  applyLightboxTransform(false);
+});
+window.addEventListener('mouseup', () => {
+  if (!lbMouseDrag) return;
+  if (lbMouseDrag.moved) {
+    lbSuppressBackdropClick = true;
+    setTimeout(() => { lbSuppressBackdropClick = false; }, 60);
+  }
+  lbMouseDrag = null;
+  lightboxImg.classList.remove('is-dragging');
+});
+
+// 手机端：双指捏合缩放 + 放大后单指拖拽 + 双击放大 + 未放大时左右滑动切图
+let lbTouchSwipeX = null;
+let lbTouchPan = null;
+let lbPinch = null;
+let lbLastTap = null;
 lightboxEl.addEventListener('touchstart', (e) => {
-  if (e.touches.length === 1) lightboxTouchX = e.touches[0].clientX;
+  if (e.touches.length === 2) {
+    lbTouchSwipeX = null;
+    lbTouchPan = null;
+    const [t1, t2] = e.touches;
+    lbPinch = {
+      dist: Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY) || 1,
+      midX: (t1.clientX + t2.clientX) / 2,
+      midY: (t1.clientY + t2.clientY) / 2,
+      startScale: lbZoom.scale,
+      startX: lbZoom.x,
+      startY: lbZoom.y,
+    };
+  } else if (e.touches.length === 1) {
+    lbPinch = null;
+    const t = e.touches[0];
+    if (lbZoom.scale > 1.01) {
+      lbTouchPan = {
+        startX: t.clientX,
+        startY: t.clientY,
+        origX: lbZoom.x,
+        origY: lbZoom.y,
+        moved: false,
+      };
+      lbTouchSwipeX = null;
+    } else {
+      lbTouchPan = null;
+      lbTouchSwipeX = { x: t.clientX, y: t.clientY, target: e.target };
+    }
+  }
 }, { passive: true });
+lightboxEl.addEventListener('touchmove', (e) => {
+  if (e.touches.length === 2 && lbPinch) {
+    e.preventDefault();
+    const [t1, t2] = e.touches;
+    const dist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY) || 1;
+    const midX = (t1.clientX + t2.clientX) / 2;
+    const midY = (t1.clientY + t2.clientY) / 2;
+    const nextScale = lbPinch.startScale * (dist / lbPinch.dist);
+    applyAnchoredZoom(
+      nextScale,
+      lbPinch.midX,
+      lbPinch.midY,
+      lbPinch.startScale,
+      lbPinch.startX,
+      lbPinch.startY,
+      midX - lbPinch.midX,
+      midY - lbPinch.midY,
+      false
+    );
+  } else if (e.touches.length === 1 && lbTouchPan) {
+    e.preventDefault();
+    const t = e.touches[0];
+    const dx = t.clientX - lbTouchPan.startX;
+    const dy = t.clientY - lbTouchPan.startY;
+    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) lbTouchPan.moved = true;
+    const pan = clampLightboxPan(lbZoom.scale, lbTouchPan.origX + dx, lbTouchPan.origY + dy);
+    lbZoom.x = pan.x;
+    lbZoom.y = pan.y;
+    applyLightboxTransform(false);
+  }
+}, { passive: false });
 lightboxEl.addEventListener('touchend', (e) => {
-  if (lightboxTouchX === null) return;
-  const dx = e.changedTouches[0].clientX - lightboxTouchX;
-  lightboxTouchX = null;
-  if (Math.abs(dx) < 50) return;
-  if (dx < 0) showLightboxImage(lightboxIdx + 1);
-  else showLightboxImage(lightboxIdx - 1);
-}, { passive: true });
+  if (lbPinch) {
+    if (e.touches.length < 2) {
+      lbPinch = null;
+      if (lbZoom.scale <= 1.02) resetLightboxZoom(true);
+    }
+    return;
+  }
+  if (lbTouchPan) {
+    const moved = lbTouchPan.moved;
+    lbTouchPan = null;
+    if (moved) {
+      lbSuppressBackdropClick = true;
+      setTimeout(() => { lbSuppressBackdropClick = false; }, 60);
+      return;
+    }
+  }
+  const t = e.changedTouches[0];
+  if (e.touches.length === 0 && t && e.target === lightboxImg) {
+    const moved = lbTouchSwipeX ? Math.hypot(t.clientX - lbTouchSwipeX.x, t.clientY - lbTouchSwipeX.y) : 0;
+    if (moved < 12) {
+      const now = Date.now();
+      if (lbLastTap && now - lbLastTap.t < 280 && Math.hypot(t.clientX - lbLastTap.x, t.clientY - lbLastTap.y) < 32) {
+        lbLastTap = null;
+        e.preventDefault();
+        if (lbZoom.scale > 1.05) resetLightboxZoom(true);
+        else zoomLightboxAt(2.2, t.clientX, t.clientY, true);
+        lbTouchSwipeX = null;
+        return;
+      }
+      lbLastTap = { t: now, x: t.clientX, y: t.clientY };
+    }
+  }
+  if (lbTouchSwipeX && lbZoom.scale <= 1.01 && t) {
+    const dx = t.clientX - lbTouchSwipeX.x;
+    const dy = t.clientY - lbTouchSwipeX.y;
+    lbTouchSwipeX = null;
+    if (Math.abs(dx) >= 50 && Math.abs(dx) > Math.abs(dy)) {
+      if (dx < 0) showLightboxImage(lightboxIdx + 1);
+      else showLightboxImage(lightboxIdx - 1);
+    }
+  } else {
+    lbTouchSwipeX = null;
+  }
+}, { passive: false });
 
 function isCoverOnlyImages(data, imgs) {
   if (!data || !(data.video && data.video.url) || imgs.length !== 1) return false;
@@ -1009,11 +1240,23 @@ function render(data) {
       pic.src = displaySrc;
       thumbWrap.appendChild(pic);
 
-      if (data.platform === 'xiaohongshu') {
-        const badge = document.createElement('i');
-        badge.className = 'badge ' + (img.quality === 'original' ? 'original' : 'preview');
-        badge.textContent = img.quality === 'original' ? '原图' : '预览';
-        thumbWrap.appendChild(badge);
+      const showOriginalBadge = data.platform === 'xiaohongshu' && img.quality === 'original';
+      if (showOriginalBadge || img.liveVideoUrl) {
+        const badges = document.createElement('div');
+        badges.className = 'thumb-badges';
+        if (showOriginalBadge) {
+          const badge = document.createElement('i');
+          badge.className = 'badge original';
+          badge.textContent = '原图';
+          badges.appendChild(badge);
+        }
+        if (img.liveVideoUrl) {
+          const liveBadge = document.createElement('i');
+          liveBadge.className = 'badge live';
+          liveBadge.textContent = data.platform === 'douyin' ? '动图' : data.platform === 'xiaohongshu' ? 'Live' : '视频';
+          badges.appendChild(liveBadge);
+        }
+        thumbWrap.appendChild(badges);
       }
 
       if (!isSingleImg) {
@@ -1024,74 +1267,62 @@ function render(data) {
       }
 
       const dimText = img.width && img.height ? `${img.width}×${img.height}` : '';
+      if (dimText) {
+        const szTag = document.createElement('span');
+        szTag.className = 'thumb-size';
+        szTag.textContent = dimText;
+        thumbWrap.appendChild(szTag);
+      }
       thumbWrap.addEventListener('click', () => {
         openLightbox('', '', imgs, img.index);
       });
       card.appendChild(thumbWrap);
 
-      const showCardMeta = !!(dimText || (isSingleImg && img.liveVideoUrl));
-      const showCardActions = true;
-      if (showCardMeta || showCardActions) {
-        const foot = document.createElement('div');
-        foot.className = 'card-foot';
-        if (showCardMeta) {
-          const meta = document.createElement('div');
-          meta.className = 'card-meta';
-          const sz = document.createElement('span');
-          sz.textContent = dimText || `图 ${img.index + 1}`;
-          meta.appendChild(sz);
-          if (isSingleImg && img.liveVideoUrl) {
-            const liveTag = document.createElement('span');
-            liveTag.className = 'live-pill';
-            liveTag.textContent = data.platform === 'douyin' ? '动图' : data.platform === 'xiaohongshu' ? 'LIVE' : '视频';
-            meta.appendChild(liveTag);
-          }
-          foot.appendChild(meta);
-        }
+      const foot = document.createElement('div');
+      foot.className = 'card-foot';
 
-        const cardActions = document.createElement('div');
-        cardActions.className = 'card-actions';
+      const cardActions = document.createElement('div');
+      cardActions.className = 'card-actions';
 
-        if (!isSingleImg) {
-          const saveBtn = document.createElement('button');
-          saveBtn.type = 'button';
-          saveBtn.className = 'save save-icon';
-          saveBtn.title = '下载图片';
-          saveBtn.setAttribute('aria-label', '下载图片');
-          saveBtn.appendChild(makeActionSvg('download'));
-          saveBtn.addEventListener('click', () => {
-            saveOne(fileUrl(displaySrc, imageFilename(img)), imageFilename(img));
-          });
-          cardActions.appendChild(saveBtn);
-        }
-
-        const copyImgBtn = document.createElement('button');
-        copyImgBtn.type = 'button';
-        copyImgBtn.className = 'save save-icon copy-img';
-        copyImgBtn.title = '复制图片';
-        copyImgBtn.setAttribute('aria-label', '复制图片');
-        copyImgBtn.appendChild(makeActionSvg('copy'));
-        copyImgBtn.addEventListener('click', () => {
-          copyImageToClipboard(img, copyImgBtn);
+      if (!isSingleImg) {
+        const saveBtn = document.createElement('button');
+        saveBtn.type = 'button';
+        saveBtn.className = 'save save-icon';
+        saveBtn.title = '下载图片';
+        saveBtn.setAttribute('aria-label', '下载图片');
+        saveBtn.appendChild(makeActionSvg('download'));
+        saveBtn.addEventListener('click', () => {
+          saveOne(fileUrl(displaySrc, imageFilename(img)), imageFilename(img));
         });
-        cardActions.appendChild(copyImgBtn);
-
-        if (!isSingleImg && img.liveVideoUrl) {
-          const liveBtn = document.createElement('button');
-          liveBtn.type = 'button';
-          liveBtn.className = 'save live';
-          liveBtn.textContent = data.platform === 'douyin' ? '动图' : data.platform === 'xiaohongshu' ? 'Live' : '视频';
-          const liveName = data.platform === 'douyin'
-            ? `super-motion-${String(img.index + 1).padStart(2, '0')}.mp4`
-            : `super-live-${String(img.index + 1).padStart(2, '0')}.mp4`;
-          liveBtn.addEventListener('click', () => {
-            saveOne(fileUrl(img.liveVideoUrl, liveName), liveName);
-          });
-          cardActions.appendChild(liveBtn);
-        }
-        foot.appendChild(cardActions);
-        card.appendChild(foot);
+        cardActions.appendChild(saveBtn);
       }
+
+      const copyImgBtn = document.createElement('button');
+      copyImgBtn.type = 'button';
+      copyImgBtn.className = 'save save-icon copy-img';
+      copyImgBtn.title = '复制图片';
+      copyImgBtn.setAttribute('aria-label', '复制图片');
+      copyImgBtn.appendChild(makeActionSvg('copy'));
+      copyImgBtn.addEventListener('click', () => {
+        copyImageToClipboard(img, copyImgBtn);
+      });
+      cardActions.appendChild(copyImgBtn);
+
+      if (!isSingleImg && img.liveVideoUrl) {
+        const liveBtn = document.createElement('button');
+        liveBtn.type = 'button';
+        liveBtn.className = 'save live';
+        liveBtn.textContent = data.platform === 'douyin' ? '动图' : data.platform === 'xiaohongshu' ? 'Live' : '视频';
+        const liveName = data.platform === 'douyin'
+          ? `super-motion-${String(img.index + 1).padStart(2, '0')}.mp4`
+          : `super-live-${String(img.index + 1).padStart(2, '0')}.mp4`;
+        liveBtn.addEventListener('click', () => {
+          saveOne(fileUrl(img.liveVideoUrl, liveName), liveName);
+        });
+        cardActions.appendChild(liveBtn);
+      }
+      foot.appendChild(cardActions);
+      card.appendChild(foot);
       grid.appendChild(card);
     });
     grid.classList.toggle('single', isSingleImg);
@@ -1532,9 +1763,11 @@ function createEntryRow(h, prefix, tailEl) {
   // 缩略图：封面 > 首图 > 视频封面；拿不到就回落到平台图标。
   // 列表只用小图（url 预览版），不用高清原图（originalUrl），否则 48px 的小图也要下整张原图，打开太慢。
   const d = h.data || {};
+  const firstImg = d.images && d.images[0];
   const thumbUrl =
+    (firstImg && firstImg.url && d.coverUrl === firstImg.originalUrl ? firstImg.url : '') ||
     d.coverUrl ||
-    (d.images && d.images[0] && (d.images[0].url || d.images[0].originalUrl)) ||
+    (firstImg && (firstImg.url || firstImg.originalUrl)) ||
     (d.video && d.video.coverUrl) ||
     '';
   const thumb = document.createElement('div');
@@ -1546,8 +1779,10 @@ function createEntryRow(h, prefix, tailEl) {
     img.referrerPolicy = 'no-referrer';
     img.alt = '';
     img.src = fileUrl(thumbUrl, '', 'inline');
+    const platBadge = createPlatformIcon(h.platform, 'history-thumb-badge');
     img.addEventListener('error', () => { thumb.replaceChildren(createPlatformIcon(h.platform, 'picon-list')); });
     thumb.appendChild(img);
+    thumb.appendChild(platBadge);
   } else {
     thumb.appendChild(createPlatformIcon(h.platform, 'picon-list'));
   }
