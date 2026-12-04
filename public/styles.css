@@ -125,6 +125,13 @@ body {
   box-shadow: var(--shadow-card);
 }
 
+/* 结果区空状态（粘贴一条链接…）：不要白卡背景和阴影，只留居中文字 */
+#resultEmpty {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
 /* ---------- iOS 风格分段胶囊轨道 ---------- */
 .seg-track {
   display: flex;
