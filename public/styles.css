@@ -839,13 +839,19 @@ body {
 .result-card-head {
   display: flex;
   align-items: center;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px 10px;
 }
 
 .result-card-head .card-title,
 .result-card-head .img-head-left {
   flex: 1;
   min-width: 0;
+}
+
+.result-card-head .head-actions {
+  flex: 1 0 100%;
+  margin-top: 2px;
 }
 
 .nav-back {
@@ -2072,6 +2078,31 @@ body {
     flex: 0 1 176px;
     min-width: 144px;
     padding: 0 22px;
+  }
+
+  #view-result .result-card-head {
+    flex-wrap: nowrap;
+  }
+
+  #view-result .result-card-head .head-actions {
+    flex: none;
+    flex-wrap: nowrap;
+    margin-top: 0;
+    gap: 8px;
+  }
+
+  #view-result .result-card-head .head-actions .video-primary {
+    flex: none;
+    min-width: 0;
+    height: 32px;
+    padding: 0 14px;
+    font-size: 13px;
+  }
+
+  #view-result .result-card-head .head-actions .video-side {
+    height: 32px;
+    padding: 0 12px;
+    font-size: 12.5px;
   }
 
   #view-result .media-card:not([hidden]) + .section-card:not([hidden]) {

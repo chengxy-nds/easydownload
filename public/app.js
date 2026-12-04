@@ -923,7 +923,7 @@ function render(data) {
   const showImageSection = imgs.length > 0 || !!data.imageNote;
   imgSec.hidden = !showImageSection;
 
-  // 返回箭头和平台图标放进当前首张可见卡片的头部（不悬在卡片外）
+  // 返回箭头和平台图标放进当前首张可见卡片的头部左侧（不悬在卡片外）
   const _backBtn = $('backBtn');
   const _platEl = $('resultPlatform');
   let _headTarget = null;
@@ -932,7 +932,7 @@ function render(data) {
   else _headTarget = $('copySection').querySelector('.info-head');
   if (_headTarget && _backBtn) {
     _headTarget.prepend(_backBtn);
-    if (_platEl) _headTarget.appendChild(_platEl);
+    if (_platEl) _backBtn.after(_platEl);
   }
   imageActionsEl.innerHTML = '';
   imageActionsEl.hidden = true;
@@ -1129,7 +1129,11 @@ function render(data) {
 
   if (hostCard && hostActions) {
     copySecEl.classList.add('in-media');
-    hostCard.insertBefore(copySecEl, hostActions);
+    if (hostActions.parentNode === hostCard) {
+      hostCard.insertBefore(copySecEl, hostActions);
+    } else {
+      hostCard.appendChild(copySecEl);
+    }
     hostActions.hidden = !hostCard.dataset.hasMediaActions;
   }
 
