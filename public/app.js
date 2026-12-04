@@ -1182,7 +1182,9 @@ pasteBtn.addEventListener('click', async () => {
       showToast('剪贴板是空的', { ms: 2000 });
     }
   } catch {
-    showToast('浏览器不允许读取剪贴板，请手动粘贴', { ms: 2600 });
+    // 浏览器没给剪贴板读取权限：把焦点放到输入框，用户直接按 Ctrl+V 就能贴
+    inputEl.focus();
+    showToast('浏览器不允许读取剪贴板，请在输入框按 Ctrl+V 粘贴', { ms: 3000 });
   }
 });
 
