@@ -1931,6 +1931,15 @@ body {
     height: 20px;
   }
 
+  /* 桌面端清空按钮：只有输入有内容时才显示（has-content 由 updateInputPlatform 切换） */
+  .search-actions #clearBtn {
+    display: none;
+  }
+
+  .search-bar-row.has-content .search-actions #clearBtn {
+    display: inline-flex;
+  }
+
   .search-actions .parse-main {
     flex: none;
     min-width: 0;
