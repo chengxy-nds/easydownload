@@ -395,6 +395,23 @@ function fileUrl(url, filename, mode) {
     (mode ? `&mode=${encodeURIComponent(mode)}` : '');
 }
 
+/* 国内不挂 VPN 打不开的 CDN（X/Instagram/Reddit/TikTok）：预览别直连，直连会被墙挡住，
+   而 video 的 onerror 在被墙时经常不触发，代理兜底永远等不到，只能直接走代理 */
+const BLOCKED_IN_CN_SUFFIXES = [
+  'twimg.com', 'x.com', 'twitter.com',
+  'cdninstagram.com', 'instagram.com', 'fbcdn.net',
+  'redd.it', 'redditmedia.com', 'redditstatic.com', 'reddit.com',
+  'tiktokcdn.com', 'tiktokcdn-us.com', 'tiktokcdn-eu.com',
+];
+function needsProxy(url) {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return BLOCKED_IN_CN_SUFFIXES.some((s) => host === s || host.endsWith('.' + s));
+  } catch {
+    return false;
+  }
+}
+
 function makeActionSvg(kind) {
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
@@ -1109,8 +1126,16 @@ function render(data) {
         player.src = fileUrl(data.video.url, '', 'inline');
         if (posterUrl) player.poster = fileUrl(posterUrl, '', 'inline');
       };
-      player.src = data.video.url;
-      player.poster = posterUrl;
+      // X/Instagram/Reddit/TikTok 的 CDN 国内直连会被墙，直接走代理，免得播不出来
+      if (needsProxy(data.video.url)) {
+        player.dataset.proxied = '1';
+        player.src = fileUrl(data.video.url, '', 'inline');
+      } else {
+        player.src = data.video.url;
+      }
+      if (posterUrl) {
+        player.poster = needsProxy(posterUrl) ? fileUrl(posterUrl, '', 'inline') : posterUrl;
+      }
     } else {
       player.removeAttribute('src');
       player.load();
