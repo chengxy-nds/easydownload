@@ -426,6 +426,9 @@
           container: container, width: rect.width, height: rect.height, dpr: dpr, props: props
         });
         gl.bindTexture(gl.TEXTURE_2D, texture);
+        // Canvas 是左上原点，WebGL 纹理是左下原点：不翻 Y 字会上下颠倒
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, raster.canvas);
         gl.uniform1f(U.backdrop, getLuminance(raster.ink) < 0.5 ? 1 : 0);
         textReady = true;
