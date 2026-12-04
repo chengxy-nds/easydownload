@@ -1487,6 +1487,20 @@ async function main() {
   const ttNoVideo = parse.extractToutiaoData(TT_NO_VIDEO_HTML);
   check('头条无 videoId 时 videoId 为 null', !!ttNoVideo && ttNoVideo.found === true && ttNoVideo.videoId === null, JSON.stringify(ttNoVideo));
 
+  console.log('--- Reddit（纯数据） ---');
+  check('Reddit 识别 www.reddit.com', parse.isRedditUrl('https://www.reddit.com/r/nextfuckinglevel/comments/1ybqhi6/x/') === true);
+  check('Reddit 识别 redd.it', parse.isRedditUrl('https://redd.it/1ybqhi6') === true);
+  check('Reddit 识别分享短链 /r/<sub>/s/<code>', parse.isRedditUrl('https://www.reddit.com/r/nextfuckinglevel/s/y5YtxZETKt') === true);
+  check('抖音链接不认成 Reddit', parse.isRedditUrl('https://v.douyin.com/P8U6fPHgRn8/') === false);
+  const rdId = parse.extractRedditInfoFromUrl('https://www.reddit.com/r/nextfuckinglevel/comments/1ybqhi6/a_man_being_saved_from_crash_by_a_stranger_with_a/');
+  check('Reddit /comments/ 长链取帖子 ID', !!rdId && rdId.kind === 'id' && rdId.id === '1ybqhi6', JSON.stringify(rdId));
+  const rdShort = parse.extractRedditInfoFromUrl('https://redd.it/1ybqhi6');
+  check('Reddit redd.it 短链取帖子 ID', !!rdShort && rdShort.kind === 'id' && rdShort.id === '1ybqhi6', JSON.stringify(rdShort));
+  const rdShare = parse.extractRedditInfoFromUrl('https://www.reddit.com/r/nextfuckinglevel/s/y5YtxZETKt');
+  check('Reddit 分享短链识别为 share（不含帖子 ID）', !!rdShare && rdShare.kind === 'share' && rdShare.id === 'y5YtxZETKt', JSON.stringify(rdShare));
+  check('Reddit 普通链接取不到 ID', parse.extractRedditInfoFromUrl('https://www.reddit.com/r/nextfuckinglevel/') === null);
+  check('Reddit detectPlatform 识别分享短链', parse.detectPlatform('https://www.reddit.com/r/nextfuckinglevel/s/y5YtxZETKt') === 'reddit');
+
   console.log('--- 哔哩哔哩（纯数据） ---');
   check('B 站长链提取 BV 号', parse.extractBvidFromUrl('https://www.bilibili.com/video/BV13v411v7Zo') === 'BV13v411v7Zo');
   check('B 站长链 ?p=2 也能提取 BV 号', parse.extractBvidFromUrl('https://www.bilibili.com/video/BV13v411v7Zo/?p=2') === 'BV13v411v7Zo');

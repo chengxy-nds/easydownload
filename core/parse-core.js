@@ -4427,19 +4427,36 @@ async function parseReddit(inputUrl) {
   let info = extractRedditInfoFromUrl(inputUrl);
   let resolved = inputUrl;
   if (info && info.kind === 'share') {
-    try {
-      const r = await getText(inputUrl, 'https://www.reddit.com/', FETCH_TIMEOUT_MS, { 'User-Agent': DESKTOP_UA });
-      if (r.finalUrl) {
-        resolved = r.finalUrl;
-        const f2 = extractRedditInfoFromUrl(r.finalUrl);
-        if (f2 && f2.kind === 'id') info = f2;
+    // 分享短链 /r/<sub>/s/<code> 本身不含帖子 ID，必须跟随跳转拿到 /comments/<id>。
+    // 机房 IP 有时会被 Reddit 挡住跳转页，所以桌面 UA 与手机 UA 各试一次，
+    // 并从 finalUrl、canonical、og:url、页面正文里多处找 /comments/<id>。
+    const shareUAs = [DESKTOP_UA, MOBILE_UA];
+    for (let i = 0; i < shareUAs.length && info.kind !== 'id'; i++) {
+      try {
+        const r = await getText(inputUrl, 'https://www.reddit.com/', FETCH_TIMEOUT_MS, { 'User-Agent': shareUAs[i] });
+        if (r.finalUrl) {
+          resolved = r.finalUrl;
+          const f2 = extractRedditInfoFromUrl(r.finalUrl);
+          if (f2 && f2.kind === 'id') info = f2;
+        }
+        if (info.kind !== 'id' && r.text) {
+          const m = r.text.match(/\/comments\/([a-z0-9]{4,12})/i)
+            || r.text.match(/<link[^>]*rel=["']canonical["'][^>]*href=["']([^"']*\/comments\/[a-z0-9]{4,12}[^"']*)["']/i)
+            || r.text.match(/property=["']og:url["'][^>]*content=["']([^"']*\/comments\/[a-z0-9]{4,12}[^"']*)["']/i);
+          const idText = m ? (m[1] && m[1].indexOf('/comments/') !== -1 ? m[1] : m[0]) : '';
+          const idMatch = idText ? idText.match(/\/comments\/([a-z0-9]{4,12})/i) : null;
+          if (idMatch) info = { kind: 'id', id: idMatch[1] };
+        }
+      } catch (e) {
+        // 换下一个 UA 再试
       }
-      if (info.kind !== 'id' && r.text) {
-        const m = r.text.match(/\/comments\/([a-z0-9]{4,12})/i);
-        if (m) info = { kind: 'id', id: m[1] };
-      }
-    } catch (e) {
-      // 忽略
+    }
+    if (info.kind !== 'id') {
+      return {
+        ok: false,
+        errorCode: 'reddit_share_unresolved',
+        error: 'Reddit 分享短链没跳转到帖子页（可能是网络被拦截），请在 Reddit App 里点分享、复制包含 /comments/ 的完整帖子链接再粘贴。',
+      };
     }
   }
   if (!info || info.kind !== 'id') {
