@@ -8,6 +8,7 @@ const history = require('../../utils/history.js');
 const IndexPage = Object.assign({}, toast, {
   data: {
     input: '',
+    inputFocus: false,
     parsing: false,
     recentList: [],
     toast: { show: false, text: '', progress: -1 },
@@ -86,6 +87,31 @@ const IndexPage = Object.assign({}, toast, {
 
   onInput(e) {
     this.setData({ input: e.detail.value });
+  },
+
+  /* 获焦自动粘贴（学手机 H5）：输入框为空时，读剪贴板里的链接自动贴上；
+     同一条链接只自动贴一次，换了新链接才再贴；读不到或没链接时静默跳过。 */
+  onInputFocus() {
+    if ((this.data.input || '').trim().length > 0) return;
+    wx.getClipboardData({
+      success: (res) => {
+        const text = res.data || '';
+        if (text && text !== this._lastAutoPasted && /https?:\/\//i.test(text)) {
+          this._lastAutoPasted = text;
+          this.setData({ input: text });
+        }
+      },
+      fail: () => { /* 静默跳过，不打扰 */ },
+    });
+  },
+
+  /* 框内 ×：只清输入框本身（不碰结果、不弹提示），点完继续留在输入框，和手机 H5 一致 */
+  onClearInputOnly() {
+    this.setData({ input: '', inputFocus: true });
+  },
+
+  onInputBlur() {
+    this.setData({ inputFocus: false });
   },
 
   onClear() {

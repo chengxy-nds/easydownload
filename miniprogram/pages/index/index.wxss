@@ -57,6 +57,7 @@
   flex: none;
 }
 .input-well {
+  position: relative;
   border-radius: 26rpx;
   background: #F2F4F8;
   padding: 24rpx 24rpx;
@@ -69,6 +70,26 @@
   line-height: 1.55;
   color: #111827;
   background: transparent;
+  /* 给右下角的 × 留出位置，文字不压到它下面 */
+  padding-right: 56rpx;
+  box-sizing: border-box;
+}
+
+/* 输入框内右下角的清空 ×：有内容才出现，只清输入（不碰结果、不弹提示），和手机 H5 一致 */
+.input-clear {
+  position: absolute;
+  right: 20rpx;
+  bottom: 20rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48rpx;
+  height: 48rpx;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.08);
+  color: #6B7280;
+  font-size: 32rpx;
+  line-height: 1;
 }
 .parse-actions {
   display: flex;

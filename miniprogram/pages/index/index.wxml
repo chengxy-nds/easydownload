@@ -26,7 +26,9 @@
   <!-- 解析主卡 -->
   <view class="card-surface parse-card">
     <view class="input-well">
-      <textarea class="input" value="{{input}}" bindinput="onInput" placeholder="粘贴分享链接或文案" auto-height maxlength="-1" />
+      <textarea class="input" value="{{input}}" bindinput="onInput" bindfocus="onInputFocus" bindblur="onInputBlur" focus="{{inputFocus}}" placeholder="粘贴分享链接或文案" auto-height maxlength="-1" />
+      <!-- 框内右下角 ×：有内容才出现，只清输入框本身（不碰结果、不弹提示），和手机 H5 一致 -->
+      <view class="input-clear" wx:if="{{input}}" bindtap="onClearInputOnly">×</view>
     </view>
     <view class="parse-actions">
       <button class="btn-soft parse-side primary-soft" bindtap="onPaste">粘贴</button>
