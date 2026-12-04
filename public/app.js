@@ -382,6 +382,127 @@ function fileUrl(url, filename, mode) {
     (mode ? `&mode=${encodeURIComponent(mode)}` : '');
 }
 
+function makeActionSvg(kind) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '14');
+  svg.setAttribute('height', '14');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  const append = (tag, attrs) => {
+    const el = document.createElementNS(ns, tag);
+    Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v));
+    svg.appendChild(el);
+  };
+  if (kind === 'download') {
+    append('path', { d: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4' });
+    append('polyline', { points: '7 10 12 15 17 10' });
+    append('line', { x1: '12', y1: '15', x2: '12', y2: '3' });
+  } else if (kind === 'copy') {
+    append('rect', { width: '13', height: '13', x: '9', y: '9', rx: '2', ry: '2' });
+    append('path', { d: 'M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1' });
+  } else if (kind === 'check') {
+    append('polyline', { points: '20 6 9 17 4 12' });
+  }
+  return svg;
+}
+
+async function fetchBlobWithFallback({ url, fallbackUrl, filename, fallbackName, mode = '', timeoutMs = 25000 }) {
+  try {
+    const blob = await fetchAsBlob(fileUrl(url, filename, mode), timeoutMs);
+    return { blob, filename };
+  } catch (err) {
+    if (fallbackUrl) {
+      const name = fallbackName || filename;
+      const blob = await fetchAsBlob(fileUrl(fallbackUrl, name, mode), timeoutMs);
+      return { blob, filename: name };
+    }
+    throw err;
+  }
+}
+
+async function imageBlobToPng(blob) {
+  if (blob.type === 'image/png') return blob;
+  const canvas = document.createElement('canvas');
+  if (typeof createImageBitmap === 'function') {
+    const bmp = await createImageBitmap(blob);
+    try {
+      canvas.width = bmp.width;
+      canvas.height = bmp.height;
+      canvas.getContext('2d').drawImage(bmp, 0, 0);
+    } finally {
+      if (bmp.close) bmp.close();
+    }
+  } else {
+    const objUrl = URL.createObjectURL(blob);
+    try {
+      const im = await new Promise((resolve, reject) => {
+        const node = new Image();
+        node.onload = () => resolve(node);
+        node.onerror = () => reject(new Error('图片解码失败'));
+        node.src = objUrl;
+      });
+      canvas.width = im.naturalWidth || im.width;
+      canvas.height = im.naturalHeight || im.height;
+      canvas.getContext('2d').drawImage(im, 0, 0);
+    } finally {
+      URL.revokeObjectURL(objUrl);
+    }
+  }
+  const png = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  if (!png) throw new Error('图片转码失败');
+  return png;
+}
+
+async function copyImageToClipboard(img, btn) {
+  if (!navigator.clipboard || typeof navigator.clipboard.write !== 'function' || typeof ClipboardItem !== 'function') {
+    showToast('当前浏览器不支持一键复制图片，请点击看大图后长按或右键复制', { ms: 3600 });
+    return;
+  }
+  const primaryUrl = img.originalUrl || img.url;
+  const hasFallback = !!(img.originalUrl && img.url && img.originalUrl !== img.url);
+  const loadPng = async () => {
+    const { blob } = await fetchBlobWithFallback({
+      url: primaryUrl,
+      fallbackUrl: hasFallback ? img.url : '',
+      filename: imageFilename(img),
+      fallbackName: hasFallback ? `super-${String(img.index + 1).padStart(2, '0')}${extOf(img.url, '.jpg')}` : '',
+      mode: 'inline',
+      timeoutMs: 25000,
+    });
+    return imageBlobToPng(blob);
+  };
+
+  btn.disabled = true;
+  showToast('正在复制图片…', { loading: true });
+  try {
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': loadPng() })]);
+    } catch (firstErr) {
+      if (firstErr && firstErr.name === 'NotAllowedError') throw firstErr;
+      const png = await loadPng();
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+    }
+    btn.classList.add('is-copied');
+    btn.replaceChildren(makeActionSvg('check'));
+    showToast('图片已复制到剪贴板', { ms: 2000 });
+    setTimeout(() => {
+      if (!btn.isConnected) return;
+      btn.classList.remove('is-copied');
+      btn.replaceChildren(makeActionSvg('copy'));
+    }, 1600);
+  } catch (e) {
+    showToast(`复制图片失败：${(e && e.message) || '请重试'}`, { ms: 3600 });
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 function triggerBlobDownload(blob, filename) {
   const objUrl = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -544,6 +665,21 @@ function cleanHtmlText(s) {
   const tmp = document.createElement('textarea');
   tmp.innerHTML = pre;
   return tmp.value.replace(/\u00a0/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+function sanitizeExportBaseName(raw, maxLen = 30) {
+  const cleaned = String(raw || '')
+    .replace(/[\x00-\x1f\x7f/\\:*?"<>|]/g, '')
+    .replace(/\s+/g, ' ')
+    .replace(/^[.\s]+|[.\s]+$/g, '');
+  return Array.from(cleaned).slice(0, maxLen).join('').replace(/[.\s]+$/g, '');
+}
+
+function zipFilenameOf(data) {
+  const { titleStr, bodyText } = normalizedTextOf(data);
+  const tagFallback = data && Array.isArray(data.tags) ? data.tags.filter(Boolean).map((t) => '#' + t).join(' ') : '';
+  const base = sanitizeExportBaseName(titleStr || bodyText || tagFallback, 30);
+  return (base || 'super-download') + '.zip';
 }
 
 function normalizedTextOf(data) {
@@ -890,7 +1026,7 @@ function render(data) {
       card.appendChild(thumbWrap);
 
       const showCardMeta = !!(dimText || (isSingleImg && img.liveVideoUrl));
-      const showCardActions = !isSingleImg;
+      const showCardActions = true;
       if (showCardMeta || showCardActions) {
         const foot = document.createElement('div');
         foot.className = 'card-foot';
@@ -909,33 +1045,47 @@ function render(data) {
           foot.appendChild(meta);
         }
 
-        if (showCardActions) {
-          const cardActions = document.createElement('div');
-          cardActions.className = 'card-actions';
+        const cardActions = document.createElement('div');
+        cardActions.className = 'card-actions';
+
+        if (!isSingleImg) {
           const saveBtn = document.createElement('button');
           saveBtn.type = 'button';
-          saveBtn.className = 'save';
-          saveBtn.textContent = '保存';
+          saveBtn.className = 'save save-icon';
+          saveBtn.title = '下载图片';
+          saveBtn.setAttribute('aria-label', '下载图片');
+          saveBtn.appendChild(makeActionSvg('download'));
           saveBtn.addEventListener('click', () => {
             saveOne(fileUrl(displaySrc, imageFilename(img)), imageFilename(img));
           });
           cardActions.appendChild(saveBtn);
-
-          if (img.liveVideoUrl) {
-            const liveBtn = document.createElement('button');
-            liveBtn.type = 'button';
-            liveBtn.className = 'save live';
-            liveBtn.textContent = data.platform === 'douyin' ? '动图' : data.platform === 'xiaohongshu' ? 'Live' : '视频';
-            const liveName = data.platform === 'douyin'
-              ? `super-motion-${String(img.index + 1).padStart(2, '0')}.mp4`
-              : `super-live-${String(img.index + 1).padStart(2, '0')}.mp4`;
-            liveBtn.addEventListener('click', () => {
-              saveOne(fileUrl(img.liveVideoUrl, liveName), liveName);
-            });
-            cardActions.appendChild(liveBtn);
-          }
-          foot.appendChild(cardActions);
         }
+
+        const copyImgBtn = document.createElement('button');
+        copyImgBtn.type = 'button';
+        copyImgBtn.className = 'save save-icon copy-img';
+        copyImgBtn.title = '复制图片';
+        copyImgBtn.setAttribute('aria-label', '复制图片');
+        copyImgBtn.appendChild(makeActionSvg('copy'));
+        copyImgBtn.addEventListener('click', () => {
+          copyImageToClipboard(img, copyImgBtn);
+        });
+        cardActions.appendChild(copyImgBtn);
+
+        if (!isSingleImg && img.liveVideoUrl) {
+          const liveBtn = document.createElement('button');
+          liveBtn.type = 'button';
+          liveBtn.className = 'save live';
+          liveBtn.textContent = data.platform === 'douyin' ? '动图' : data.platform === 'xiaohongshu' ? 'Live' : '视频';
+          const liveName = data.platform === 'douyin'
+            ? `super-motion-${String(img.index + 1).padStart(2, '0')}.mp4`
+            : `super-live-${String(img.index + 1).padStart(2, '0')}.mp4`;
+          liveBtn.addEventListener('click', () => {
+            saveOne(fileUrl(img.liveVideoUrl, liveName), liveName);
+          });
+          cardActions.appendChild(liveBtn);
+        }
+        foot.appendChild(cardActions);
         card.appendChild(foot);
       }
       grid.appendChild(card);
@@ -1039,17 +1189,14 @@ const ZIP_FILE_TIMEOUT_MS = 25000;
 let zipInFlight = false;
 
 async function fetchZipEntry(task) {
-  try {
-    const blob = await fetchAsBlob(fileUrl(task.url, task.filename), ZIP_FILE_TIMEOUT_MS);
-    return { filename: task.filename, data: new Uint8Array(await blob.arrayBuffer()) };
-  } catch (err) {
-    if (task.fallbackUrl) {
-      const name = task.fallbackName || task.filename;
-      const blob = await fetchAsBlob(fileUrl(task.fallbackUrl, name), ZIP_FILE_TIMEOUT_MS);
-      return { filename: name, data: new Uint8Array(await blob.arrayBuffer()) };
-    }
-    throw err;
-  }
+  const { blob, filename } = await fetchBlobWithFallback({
+    url: task.url,
+    fallbackUrl: task.fallbackUrl,
+    filename: task.filename,
+    fallbackName: task.fallbackName,
+    timeoutMs: ZIP_FILE_TIMEOUT_MS,
+  });
+  return { filename, data: new Uint8Array(await blob.arrayBuffer()) };
 }
 
 /* 把当前结果的所有图片（含 Live/动图视频）并发拉取并打成一个 ZIP，返回 { blob, failed, total, error } */
@@ -1121,12 +1268,13 @@ async function exportImagesAsZip() {
       showToast(`打包失败${reason}，请重试一次`, { progress: false, ms: 5000 });
       return;
     }
-    const r = await shareOrDownloadBlob(res.blob, 'super-download.zip');
+    const zipName = zipFilenameOf(current);
+    const r = await shareOrDownloadBlob(res.blob, zipName);
     const note = res.failed ? `（跳过 ${res.failed} 个失败文件）` : '';
     showToast(
       r.via === 'share'
-        ? `已分享 super-download.zip（${fmtSize(r.size)}）${note}`
-        : `已开始下载 super-download.zip（${fmtSize(r.size)}）${note}`,
+        ? `已分享 ${zipName}（${fmtSize(r.size)}）${note}`
+        : `已开始下载 ${zipName}（${fmtSize(r.size)}）${note}`,
       { progress: false, ms: 4000 }
     );
   } finally {
