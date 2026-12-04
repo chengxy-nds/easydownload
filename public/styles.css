@@ -128,7 +128,7 @@ body {
 }
 
 /* 结果区空状态（粘贴一条链接…）：不要白卡背景和阴影，只留居中文字 + 细边框 */
-#resultEmpty {
+.result-empty {
   background: transparent;
   border: 1px solid var(--card-border);
   box-shadow: none;
@@ -672,14 +672,14 @@ body {
   height: 30px;
   padding: 0 11px;
   border: none;
-  border-radius: 999px;
+  border-radius: 6px;
   background: #FFFFFF;
   font-size: 12.5px;
   font-weight: 600;
   font-family: inherit;
   color: var(--ink-2);
   cursor: pointer;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 4px 12px -4px rgba(15, 23, 42, 0.12);
+  box-shadow: var(--shadow-btn);
   transition: background-color .15s, color .15s, box-shadow .15s, transform .1s;
   -webkit-tap-highlight-color: transparent;
 }
@@ -687,6 +687,7 @@ body {
 .history-clear-btn:hover {
   background: var(--danger-soft);
   color: var(--danger);
+  box-shadow: var(--shadow-btn-hover);
 }
 
 .history-clear-btn:active {
@@ -705,12 +706,12 @@ body {
   font-weight: 700;
   background: #059669;
   border: none;
-  box-shadow: 0 22px 44px -22px rgba(24, 24, 27, 0.3), 0 6px 16px -10px rgba(24, 24, 27, 0.16);
+  box-shadow: var(--shadow-btn);
 }
 
 .parse-main:hover:not(:disabled) {
   background: #047857;
-  box-shadow: 0 4px 12px rgba(5, 150, 105, 0.22), 0 8px 20px -6px rgba(5, 150, 105, 0.4);
+  box-shadow: var(--shadow-btn-hover);
 }
 /* ---------- 首页最近动态卡 ---------- */
 .recent-card {
@@ -943,6 +944,11 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+}
+
+.info-head .author {
+  flex: 1;
+  min-width: 0;
 }
 
 .info-body {
@@ -1428,24 +1434,23 @@ body {
   text-overflow: ellipsis;
 }
 
-.history-del {
+.history-del,
+.history-act {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 28px;
   height: 28px;
   border: none;
-  background: rgba(255, 255, 255, 0.65);
-  backdrop-filter: blur(10px) saturate(150%);
-  -webkit-backdrop-filter: blur(10px) saturate(150%);
+  background: #FFFFFF;
   color: var(--ink-3);
   font-family: inherit;
   padding: 0;
-  border-radius: 50%;
+  border-radius: 6px;
   cursor: pointer;
   flex: none;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 1px 2px rgba(15, 23, 42, 0.05);
-  transition: background-color .15s, color .15s, transform .1s;
+  box-shadow: var(--shadow-btn);
+  transition: background-color .15s, color .15s, box-shadow .15s, transform .1s;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -1456,9 +1461,11 @@ body {
 .history-del:hover {
   color: var(--danger);
   background: var(--danger-soft);
+  box-shadow: var(--shadow-btn-hover);
 }
 
-.history-del:active {
+.history-del:active,
+.history-act:active {
   transform: scale(0.92);
 }
 
@@ -1484,34 +1491,10 @@ body {
   }
 }
 
-.history-act {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border: none;
-  background: rgba(255, 255, 255, 0.65);
-  backdrop-filter: blur(10px) saturate(150%);
-  -webkit-backdrop-filter: blur(10px) saturate(150%);
-  color: var(--ink-3);
-  font-family: inherit;
-  padding: 0;
-  border-radius: 50%;
-  cursor: pointer;
-  flex: none;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 1px 2px rgba(15, 23, 42, 0.05);
-  transition: background-color .15s, color .15s, transform .1s;
-  -webkit-tap-highlight-color: transparent;
-}
-
 .history-act:hover {
   color: var(--brand);
   background: var(--brand-soft, #ECFDF5);
-}
-
-.history-act:active {
-  transform: scale(0.92);
+  box-shadow: var(--shadow-btn-hover);
 }
 
 .history-act.history-del:hover {
@@ -1831,7 +1814,7 @@ body {
   }
 
   .page.is-empty .platform-strip {
-    margin-top: 140px;
+    margin-top: clamp(36px, 8vh, 88px);
   }
 
   .page.is-empty .search-hero {
@@ -1852,7 +1835,7 @@ body {
     gap: 0;
     background: #FFFFFF;
     border: 1px solid rgba(15, 23, 42, .08);
-    border-radius: 24px;
+    border-radius: 16px;
     /* 几乎贴平的细边框 + 一层很轻的阴影，不再用大面积弥散阴影 */
     box-shadow: 0 1px 2px rgba(15, 23, 42, .05);
     transition: border-color .2s, box-shadow .2s;
@@ -1966,28 +1949,15 @@ body {
   }
 
   #view-result {
-    background: transparent;
-    border: 1px solid rgba(15, 23, 42, 0.16);
+    background: var(--surface);
+    border: 1px solid var(--card-border);
     border-radius: var(--radius-card);
-    box-shadow: none;
+    box-shadow: var(--shadow-card);
     padding: 16px 20px 20px;
-  }
-
-  .result-nav {
-    margin: 0 0 12px;
-    padding-bottom: 10px;
-    border-bottom: 1px solid var(--hairline);
-    min-height: 28px;
   }
 
   .nav-back {
     display: none;
-  }
-
-  .result-section-title {
-    display: inline-block;
-    font-size: 14px;
-    font-weight: 600;
   }
 
   #view-result .media-card,
@@ -2162,10 +2132,10 @@ body {
   }
 
   .history-panel {
-    background: transparent;
-    border: 1px solid rgba(15, 23, 42, 0.16);
+    background: var(--surface);
+    border: 1px solid var(--card-border);
     border-radius: var(--radius-card);
-    box-shadow: none;
+    box-shadow: var(--shadow-card);
     padding: 16px 14px 12px;
     max-height: calc(100vh - 96px);
     display: flex;
@@ -2273,8 +2243,8 @@ body {
   }
 
   .history-col .history-item.active {
-    background: rgba(5, 150, 105, 0.06);
-    box-shadow: inset 0 0 0 1px rgba(5, 150, 105, 0.15);
+    background: rgba(5, 150, 105, 0.08);
+    box-shadow: none;
   }
 
   .history-col .history-item.active:hover {
@@ -2563,30 +2533,17 @@ body {
   }
 
   /* 按钮行只剩立即解析一颗，占满整行 */
+  .search-actions {
+    width: 100%;
+    gap: 8px;
+  }
+
   .search-actions .actions-right {
     flex: 1;
   }
 
   .search-actions .parse-main {
     flex: 1;
-  }
-
-  /* 手机端三颗按钮一行：粘贴 / 立即解析 / 清空，解析占得宽一点 */
-  .search-actions {
-    width: 100%;
-    gap: 8px;
-  }
-
-  .search-actions .action-secondary {
-    flex: 1;
-    height: 46px;
-    padding: 0 10px;
-    border-radius: 13px;
-    font-size: 14px;
-  }
-
-  .parse-main {
-    flex: 1.5;
     min-width: 0;
     height: 46px;
     border-radius: 13px;

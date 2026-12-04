@@ -25,7 +25,7 @@ const clearInlineBtn = $('clearInlineBtn');
         stars: 1,
         trailLength: 0.3,
         thickness: 1.5,
-        radius: 24,
+        radius: 16,
         glow: 0.6,
         sparkle: false,
         hover: 'lap',
