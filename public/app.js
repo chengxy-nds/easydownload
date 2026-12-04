@@ -1370,23 +1370,43 @@ function renderHistory() {
   syncDesktopEmptyState();
 }
 
-document.querySelectorAll('#historyFilterTrack .seg-btn').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    historyFilter = btn.dataset.filter || 'all';
-    document.querySelectorAll('#historyFilterTrack .seg-btn').forEach((b) => {
-      b.classList.toggle('active', b === btn);
-    });
-    renderHistory();
+/* 历史筛选 GooeyNav（全部 / 图文 / 视频）：果冻小球切换，品牌绿药丸。
+   没 WebGL2 时自动降级成普通滑动药丸。 */
+var historyFilterNav = null;
+function initHistoryFilterNav() {
+  var track = $('historyFilterTrack');
+  if (!track || historyFilterNav) return;
+  if (typeof window.createGooeyNav !== 'function') return;
+  historyFilterNav = window.createGooeyNav(track, {
+    items: [
+      { label: '全部', value: 'all' },
+      { label: '图文', value: 'image' },
+      { label: '视频', value: 'video' }
+    ],
+    initialActiveIndex: 0,
+    color: '#059669',
+    size: 'sm',
+    frame: true,
+    onChange: function (index, item) {
+      historyFilter = item.value || 'all';
+      renderHistory();
+    }
   });
-});
+}
+initHistoryFilterNav();
+
+function setHistoryFilter(value) {
+  historyFilter = value || 'all';
+  if (historyFilterNav) {
+    var idx = ['all', 'image', 'video'].indexOf(historyFilter);
+    if (idx >= 0) historyFilterNav.setActive(idx);
+  }
+  renderHistory();
+}
 
 $('clearHistoryBtn').addEventListener('click', () => {
   try { localStorage.removeItem(HISTORY_KEY); } catch { }
-  historyFilter = 'all';
-  document.querySelectorAll('#historyFilterTrack .seg-btn').forEach((b) => {
-    b.classList.toggle('active', b.dataset.filter === 'all');
-  });
-  renderHistory();
+  setHistoryFilter('all');
   renderHomeWidgets();
   showToast('历史已清空', { ms: 2000 });
 });
