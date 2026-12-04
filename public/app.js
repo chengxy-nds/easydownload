@@ -390,29 +390,38 @@ function triggerBlobDownload(blob, filename) {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(objUrl), 5000);
+  setTimeout(() => URL.revokeObjectURL(objUrl), 60000);
 }
 
-async function fetchAsBlob(url) {
-  const res = await fetch(url);
-  if (!res.ok) {
-    let reason = `服务器返回 ${res.status}`;
-    try {
-      const j = await res.json();
-      if (j && j.error) reason = j.error;
-    } catch { }
-    throw new Error(reason);
+async function fetchAsBlob(url, timeoutMs = 55000) {
+  const ctrl = new AbortController();
+  const timer = timeoutMs > 0 ? setTimeout(() => ctrl.abort(), timeoutMs) : 0;
+  try {
+    const res = await fetch(url, { signal: ctrl.signal });
+    if (!res.ok) {
+      let reason = `服务器返回 ${res.status}`;
+      try {
+        const j = await res.json();
+        if (j && j.error) reason = j.error;
+      } catch { }
+      throw new Error(reason);
+    }
+    const blob = await res.blob();
+    if (!blob || blob.size === 0) throw new Error('文件是空的，下载失败');
+    return blob;
+  } catch (e) {
+    if (e && e.name === 'AbortError') throw new Error('文件拉取超时');
+    throw e;
+  } finally {
+    if (timer) clearTimeout(timer);
   }
-  const blob = await res.blob();
-  if (!blob || blob.size === 0) throw new Error('文件是空的，下载失败');
-  return blob;
 }
 
 function supportsFileShare() {
   try {
     if (typeof navigator === 'undefined' || !navigator.share || !navigator.canShare) return false;
-    const isTouch = 'ontouchstart' in window || (typeof navigator.maxTouchPoints === 'number' && navigator.maxTouchPoints > 0);
-    if (!isTouch) return false;
+    const isMobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+    if (!isMobileUa) return false;
     return navigator.canShare({ files: [new File([], 'test.mp4', { type: 'video/mp4' })] });
   } catch {
     return false;
@@ -692,9 +701,8 @@ function render(data) {
 
   const vb = $('videoBlock');
   const imgSec = $('imageSection');
-  // 每次渲染前先将共享文案节点与复制按钮安全归位，避免被容器清空误删
+  // 每次渲染前先将共享文案节点安全归位，避免被媒体区容器清空误删
   copySecEl.classList.remove('in-media');
-  if (infoToolsEl) infoToolsEl.append(copyQuickBtn, dlTxtBtn);
   resultStackEl.appendChild(copySecEl);
 
   // 1. 视频主卡
@@ -881,7 +889,7 @@ function render(data) {
       });
       card.appendChild(thumbWrap);
 
-      const showCardMeta = !!(dimText || img.liveVideoUrl);
+      const showCardMeta = !!(dimText || (isSingleImg && img.liveVideoUrl));
       const showCardActions = !isSingleImg;
       if (showCardMeta || showCardActions) {
         const foot = document.createElement('div');
@@ -892,7 +900,7 @@ function render(data) {
           const sz = document.createElement('span');
           sz.textContent = dimText || `图 ${img.index + 1}`;
           meta.appendChild(sz);
-          if (img.liveVideoUrl) {
+          if (isSingleImg && img.liveVideoUrl) {
             const liveTag = document.createElement('span');
             liveTag.className = 'live-pill';
             liveTag.textContent = data.platform === 'douyin' ? '动图' : data.platform === 'xiaohongshu' ? 'LIVE' : '视频';
@@ -960,8 +968,11 @@ function render(data) {
   const bodyLines = bodyText ? bodyText.split(/\r?\n/) : [];
   const canExpandCopy = bodyText.length > 52 || bodyLines.length > 2 || tagList.length > 0;
 
+  if (infoToolsEl) infoToolsEl.hidden = !hasCopyText;
   copyQuickBtn.hidden = !hasCopyText;
   dlTxtBtn.hidden = !hasCopyText;
+  copyQuickBtn.className = 'pill-action primary-soft';
+  dlTxtBtn.className = 'pill-action hide-mobile';
 
   const hostCard = showVideoBlock ? vb : showImageSection ? imgSec : null;
   const hostActions = showVideoBlock ? videoActionsEl : showImageSection ? imageActionsEl : null;
@@ -969,13 +980,7 @@ function render(data) {
   if (hostCard && hostActions) {
     copySecEl.classList.add('in-media');
     hostCard.insertBefore(copySecEl, hostActions);
-    copyQuickBtn.className = 'btn-soft video-side primary-soft';
-    dlTxtBtn.className = 'btn-soft video-side hide-mobile';
-    hostActions.append(copyQuickBtn, dlTxtBtn);
-    hostActions.hidden = !hostCard.dataset.hasMediaActions && !hasCopyText;
-  } else {
-    copyQuickBtn.className = 'pill-action primary-soft';
-    dlTxtBtn.className = 'pill-action hide-mobile';
+    hostActions.hidden = !hostCard.dataset.hasMediaActions;
   }
 
   copySecEl.hidden = !hasAuthor && !hasCopyText;
@@ -1029,33 +1034,104 @@ $('dlTxtBtn').addEventListener('click', () => {
 });
 
 /* ---------- 批量下载与本地 ZIP ---------- */
-/* 把当前结果的所有图片（含 Live/动图视频）拉下来打成一个 ZIP，返回 { blob, failed, total } */
+const ZIP_CONCURRENCY = 4;
+const ZIP_FILE_TIMEOUT_MS = 25000;
+let zipInFlight = false;
+
+async function fetchZipEntry(task) {
+  try {
+    const blob = await fetchAsBlob(fileUrl(task.url, task.filename), ZIP_FILE_TIMEOUT_MS);
+    return { filename: task.filename, data: new Uint8Array(await blob.arrayBuffer()) };
+  } catch (err) {
+    if (task.fallbackUrl) {
+      const name = task.fallbackName || task.filename;
+      const blob = await fetchAsBlob(fileUrl(task.fallbackUrl, name), ZIP_FILE_TIMEOUT_MS);
+      return { filename: name, data: new Uint8Array(await blob.arrayBuffer()) };
+    }
+    throw err;
+  }
+}
+
+/* 把当前结果的所有图片（含 Live/动图视频）并发拉取并打成一个 ZIP，返回 { blob, failed, total, error } */
 async function buildImagesZip() {
   const imgs = (current && current.images) || [];
   if (!imgs.length) return null;
   const files = [];
   imgs.forEach((img) => {
-    files.push({ url: img.originalUrl || img.url, filename: imageFilename(img) });
+    const primaryUrl = img.originalUrl || img.url;
+    const hasFallback = !!(img.originalUrl && img.url && img.originalUrl !== img.url);
+    files.push({
+      url: primaryUrl,
+      filename: imageFilename(img),
+      fallbackUrl: hasFallback ? img.url : '',
+      fallbackName: hasFallback ? `super-${String(img.index + 1).padStart(2, '0')}${extOf(img.url, '.jpg')}` : '',
+    });
     if (img.liveVideoUrl) {
       const prefix = current.platform === 'douyin' ? 'super-motion-' : 'super-live-';
-      files.push({ url: img.liveVideoUrl, filename: `${prefix}${String(img.index + 1).padStart(2, '0')}.mp4` });
+      files.push({
+        url: img.liveVideoUrl,
+        filename: `${prefix}${String(img.index + 1).padStart(2, '0')}.mp4`,
+        fallbackUrl: '',
+        fallbackName: '',
+      });
     }
   });
-  const entries = [];
+
+  const entries = new Array(files.length);
+  let nextIdx = 0;
+  let doneCount = 0;
   let failed = 0;
-  for (let i = 0; i < files.length; i++) {
-    const f = files[i];
-    setToastProgress(i, files.length, `正在打包第 ${i + 1} / ${files.length} 个文件…`);
-    try {
-      const blob = await fetchAsBlob(fileUrl(f.url, f.filename));
-      entries.push({ filename: f.filename, data: new Uint8Array(await blob.arrayBuffer()) });
-    } catch {
-      failed++;
+  let firstError = '';
+  setToastProgress(0, files.length, `正在拉取文件 0 / ${files.length}…`);
+
+  const workerCount = Math.min(ZIP_CONCURRENCY, files.length);
+  const workers = Array.from({ length: workerCount }, async () => {
+    while (nextIdx < files.length) {
+      const idx = nextIdx++;
+      try {
+        entries[idx] = await fetchZipEntry(files[idx]);
+      } catch (e) {
+        failed++;
+        if (!firstError && e && e.message) firstError = e.message;
+      } finally {
+        doneCount++;
+        setToastProgress(doneCount, files.length, `正在拉取文件 ${doneCount} / ${files.length}…`);
+      }
     }
-    setToastProgress(i + 1, files.length, `正在打包第 ${i + 1} / ${files.length} 个文件…`);
+  });
+  await Promise.all(workers);
+
+  const validEntries = entries.filter(Boolean);
+  if (!validEntries.length) return { blob: null, failed, total: files.length, error: firstError };
+  setToastProgress(files.length, files.length, '正在生成 ZIP 压缩包…');
+  await new Promise((r) => setTimeout(r, 16));
+  return { blob: buildZipBlob(validEntries), failed, total: files.length, error: firstError };
+}
+
+async function exportImagesAsZip() {
+  if (zipInFlight) {
+    showToast('正在打包中，请稍候…', { ms: 1800 });
+    return;
   }
-  if (!entries.length) return { blob: null, failed, total: files.length };
-  return { blob: buildZipBlob(entries), failed, total: files.length };
+  zipInFlight = true;
+  try {
+    const res = await buildImagesZip();
+    if (!res || !res.blob) {
+      const reason = res && res.error ? `（${res.error}）` : '';
+      showToast(`打包失败${reason}，请重试一次`, { progress: false, ms: 5000 });
+      return;
+    }
+    const r = await shareOrDownloadBlob(res.blob, 'super-download.zip');
+    const note = res.failed ? `（跳过 ${res.failed} 个失败文件）` : '';
+    showToast(
+      r.via === 'share'
+        ? `已分享 super-download.zip（${fmtSize(r.size)}）${note}`
+        : `已开始下载 super-download.zip（${fmtSize(r.size)}）${note}`,
+      { progress: false, ms: 4000 }
+    );
+  } finally {
+    zipInFlight = false;
+  }
 }
 
 async function downloadAll() {
@@ -1064,14 +1140,7 @@ async function downloadAll() {
   // 手机端：iOS 会拦截程序化逐张下载（toast 在跑，实际一张都没落盘），
   // 改成先打一个 ZIP 再一次分享出去，点一次“存储到'文件'”就全拿到了。
   if (supportsFileShare()) {
-    const res = await buildImagesZip();
-    if (!res || !res.blob) {
-      showToast('所有文件都拉取失败，打包失败，请重试一次', { progress: false, ms: 5000 });
-      return;
-    }
-    const r = await shareOrDownloadBlob(res.blob, 'super-download.zip');
-    const note = res.failed ? `（跳过 ${res.failed} 个失败文件）` : '';
-    showToast(r.via === 'share' ? `已分享 super-download.zip（${fmtSize(r.size)}）${note}` : `已开始下载 super-download.zip（${fmtSize(r.size)}）${note}`, { progress: false, ms: 4000 });
+    await exportImagesAsZip();
     return;
   }
   // 桌面端：逐张直接下载仍可用
@@ -1097,14 +1166,7 @@ async function downloadAll() {
 }
 
 async function downloadZip() {
-  const res = await buildImagesZip();
-  if (!res || !res.blob) {
-    showToast('所有文件都拉取失败，打包失败，请重试一次', { progress: false, ms: 5000 });
-    return;
-  }
-  const r = await shareOrDownloadBlob(res.blob, 'super-download.zip');
-  const note = res.failed ? `（跳过 ${res.failed} 个失败文件）` : '';
-  showToast(r.via === 'share' ? `已分享 super-download.zip（${fmtSize(r.size)}）${note}` : `已开始下载 super-download.zip（${fmtSize(r.size)}）${note}`, { progress: false, ms: 4000 });
+  await exportImagesAsZip();
 }
 
 function afterNextPaint() {

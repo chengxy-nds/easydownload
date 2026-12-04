@@ -39,6 +39,11 @@ module.exports = async function handler(req, res) {
 
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), UPSTREAM_TIMEOUT_MS);
+  if (typeof res.on === 'function') {
+    res.on('close', () => {
+      if (!res.writableEnded) ctrl.abort();
+    });
+  }
   try {
     const upstream = await safeFetch(rawUrl, { signal: ctrl.signal, headers: extraHeaders });
     if ((!upstream.ok && upstream.status !== 206) || !upstream.body) {
