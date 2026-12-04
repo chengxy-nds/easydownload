@@ -1091,22 +1091,7 @@ async function doParse(loadingText) {
 }
 
 parseBtn.addEventListener('click', doParse);
-
-/* 输入框自动增高：长链接/长文案换行平铺显示，最多约 6 行，超出再内部滚动。
-   单行时保持胶囊造型，多行时把外层改成圆角矩形。 */
-const MAX_INPUT_HEIGHT = 144;
-function autoGrowInput() {
-  if (!inputEl) return;
-  inputEl.style.height = 'auto';
-  const h = Math.min(inputEl.scrollHeight, MAX_INPUT_HEIGHT);
-  inputEl.style.height = h + 'px';
-  const expanded = inputEl.scrollHeight > 52;
-  const barRow = document.querySelector('.search-bar-row');
-  if (barRow) barRow.classList.toggle('expanded', expanded);
-  const box = document.querySelector('.search-box');
-  if (box) box.classList.toggle('expanded', expanded);
-}
-inputEl.addEventListener('input', () => { updateInputPlatform(); autoGrowInput(); });
+inputEl.addEventListener('input', updateInputPlatform);
 inputEl.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !parseBtn.disabled) {
     e.preventDefault();
@@ -1116,7 +1101,6 @@ inputEl.addEventListener('keydown', (e) => {
 clearBtn.addEventListener('click', () => {
   inputEl.value = '';
   updateInputPlatform();
-  autoGrowInput();
   clearCurrentResult();
   inputEl.focus();
   showToast('已清空', { ms: 1500 });
@@ -1125,13 +1109,11 @@ clearBtn.addEventListener('click', () => {
 if (clearInlineBtn) clearInlineBtn.addEventListener('click', () => {
   inputEl.value = '';
   updateInputPlatform();
-  autoGrowInput();
   inputEl.focus();
 });
 $('backBtn').addEventListener('click', () => {
   inputEl.value = '';
   updateInputPlatform();
-  autoGrowInput();
   go('home');
   inputEl.focus();
 });
@@ -1145,7 +1127,6 @@ pasteBtn.addEventListener('click', async () => {
       lastAutoPasted = text;
       inputEl.value = text;
       updateInputPlatform();
-      autoGrowInput();
       showToast('已粘贴', { ms: 1500 });
     } else {
       showToast('剪贴板是空的', { ms: 2000 });
@@ -1168,7 +1149,6 @@ inputEl.addEventListener('focus', async () => {
       lastAutoPasted = text;
       inputEl.value = text;
       updateInputPlatform();
-      autoGrowInput();
     }
   } catch {
     // 静默跳过
@@ -1334,12 +1314,44 @@ function renderHistory() {
   box.innerHTML = '';
   filtered.forEach((h) => {
     const key = historyKeyOf(h);
-    const del = document.createElement('button');
-    del.type = 'button';
-    del.className = 'history-del';
-    del.title = '删除';
-    del.setAttribute('aria-label', '删除记录');
-    del.innerHTML = '<svg class="del-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>';
+    const srcUrl = (h.data && h.data.sourceUrl) || '';
+    const tail = document.createElement('div');
+    tail.className = 'history-actions';
+    const mkBtn = (label, title, svg) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'history-act';
+      b.title = title;
+      b.setAttribute('aria-label', title);
+      b.innerHTML = svg;
+      return b;
+    };
+    const copySvg = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+    const reparseSvg = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>';
+    const delSvg = '<svg class="del-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>';
+
+    const copyBtn = mkBtn('copy', '复制链接', copySvg);
+    copyBtn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      if (!srcUrl) { showToast('这条记录没有链接', { ms: 1800 }); return; }
+      try {
+        await navigator.clipboard.writeText(srcUrl);
+        showToast('已复制链接', { ms: 1500 });
+      } catch {
+        showToast('复制失败，请长按手动复制', { ms: 2200 });
+      }
+    });
+    const reparseBtn = mkBtn('reparse', '重新解析', reparseSvg);
+    reparseBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!srcUrl) { showToast('这条记录没有链接', { ms: 1800 }); return; }
+      inputEl.value = srcUrl;
+      updateInputPlatform();
+      if (!isDesktop()) go('home');
+      doParse();
+    });
+    const del = mkBtn('del', '删除', delSvg);
+    del.classList.add('history-del');
     del.addEventListener('click', (e) => {
       e.stopPropagation();
       const targetKey = historyKeyOf(h);
@@ -1348,8 +1360,9 @@ function renderHistory() {
       renderHistory();
       renderHomeWidgets();
     });
+    tail.append(copyBtn, reparseBtn, del);
 
-    const item = createEntryRow(h, 'history', del);
+    const item = createEntryRow(h, 'history', tail);
     if (activeKey && key === activeKey) item.classList.add('active');
     item.dataset.key = key;
     box.appendChild(item);
