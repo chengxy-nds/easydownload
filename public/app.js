@@ -3,7 +3,28 @@
 
 const $ = (id) => document.getElementById(id);
 const inputEl = $('input'), parseBtn = $('parseBtn'), pasteBtn = $('pasteBtn'), clearBtn = $('clearBtn');
+const parseBtnLabel = $('parseBtnLabel');
 const clearInlineBtn = $('clearInlineBtn');
+
+/* ---------- 立即解析按钮的镜面光效：SpecularButton，桌面 + 手机都生效 ---------- */
+(function initParseSpecular() {
+  if (!parseBtn || typeof window.createSpecularButton !== 'function') return;
+  window.createSpecularButton(parseBtn, {
+    radius: 999, // 胶囊按钮：取半高，钳制到 17
+    lineColor: '#ffffff',
+    baseColor: '#ffffff',
+    intensity: 1,
+    idleIntensity: 0.35,
+    shineSize: 10,
+    shineFade: 34,
+    thickness: 1.2,
+    glow: 1,
+    speed: 0.35,
+    followMouse: true,
+    proximity: 250,
+    autoAnimate: true // 光一直沿着边慢慢转，鼠标靠近时跟过去并变亮
+  });
+})();
 const toastEl = $('toast'), toastSpinnerEl = $('toastSpinner'), loadingMaskEl = $('loadingMask'), toastText = $('toastText'), toastBar = $('toastBar'), toastFill = $('toastFill');
 const lightboxEl = $('lightbox'), lightboxImg = $('lightboxImg'), lightboxCaption = $('lightboxCaption');
 const resultStackEl = $('result'), copySecEl = $('copySection'), copyQuickBtn = $('copyQuickBtn'), dlTxtBtn = $('dlTxtBtn');
@@ -1083,7 +1104,7 @@ async function doParse(loadingText) {
   }
   parseBtn.disabled = true;
   parseBtn.classList.add('is-loading');
-  parseBtn.textContent = '解析中…';
+  parseBtnLabel.textContent = '解析中…';
   showLoading(typeof loadingText === 'string' && loadingText ? loadingText : '正在解析…');
   let failedToast = false;
   try {
@@ -1113,7 +1134,7 @@ async function doParse(loadingText) {
     if (!failedToast) hideLoading();
     parseBtn.disabled = false;
     parseBtn.classList.remove('is-loading');
-    parseBtn.textContent = '立即解析';
+    parseBtnLabel.textContent = '立即解析';
   }
 }
 

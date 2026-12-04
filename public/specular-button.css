@@ -1,0 +1,26 @@
+/* SpecularButton (React Bits) — vanilla port: only the stacking + canvas.
+   The button keeps its own background/text (green .btn-cta); this file just
+   gives it a stacking context, positions the WebGL light canvas 24px past
+   every edge (pointer-events:none, never blocks clicks), and lifts the label
+   above the canvas. */
+#parseBtn.specular {
+  position: relative;
+  isolation: isolate;
+}
+
+#parseBtn .specular-button__light {
+  position: absolute;
+  inset: -24px;
+  z-index: 1;
+  display: block;
+  width: calc(100% + 48px);
+  height: calc(100% + 48px);
+  pointer-events: none;
+}
+
+#parseBtn .specular-button__label {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+}
