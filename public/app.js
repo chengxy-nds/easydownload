@@ -59,7 +59,7 @@ let lastAutoPasted = '';
         spread: 0.6,
         strands: 3,
         thickness: 1.5,
-        borderRadius: 32,
+        borderRadius: 24,
         glow: 0.6,
         intensity: 0.8,
         arcs: 1,
@@ -262,9 +262,9 @@ function detectPlatformInText(text) {
   return null;
 }
 
-const inputPlatformWrapEl = $('inputPlatform');
-const inputLinkIconEl = $('inputLinkIcon');
-const inputPlatformBadgeEl = $('inputPlatformBadge');
+const inputPlatformWrapEl = $('platformCopyBtn');
+const inputLinkIconEl = $('toolbarLinkIcon');
+const inputPlatformBadgeEl = $('toolbarPlatformBadge');
 
 function updateInputPlatform() {
   // 清空图标只有输入有内容时才显示（桌面端一体式输入框）
@@ -1154,9 +1154,9 @@ async function doParse(loadingText) {
 
 parseBtn.addEventListener('click', doParse);
 inputEl.addEventListener('input', updateInputPlatform);
-// 粘贴长文案后滚回开头：光标在末尾会把输入框滚到尾部，只剩半截尾巴，滚回开头才能看到标题和链接
+// 粘贴长文案后滚回开头：光标在末尾会把输入框滚到底部，只剩半截尾巴，滚回开头才能看到标题和链接
 inputEl.addEventListener('paste', () => {
-  requestAnimationFrame(() => { inputEl.scrollLeft = 0; });
+  requestAnimationFrame(() => { inputEl.scrollTop = 0; });
 });
 inputEl.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !parseBtn.disabled) {
@@ -1170,6 +1170,25 @@ clearBtn.addEventListener('click', () => {
   clearCurrentResult();
   inputEl.focus();
   showToast('已清空', { ms: 1500 });
+});
+// 工具栏平台图标：点一下复制输入框里提取到的链接（有链接才有效）
+const platformCopyBtn = $('platformCopyBtn');
+if (platformCopyBtn) platformCopyBtn.addEventListener('click', async () => {
+  const m = inputEl.value.match(/https?:\/\/[^\s]+/);
+  const url = m ? m[0].replace(/[，。！？、；：）】」』]+$/, '') : '';
+  if (!url) {
+    showToast('输入框里没有链接', { ms: 2000 });
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    showToast('已复制链接', { ms: 2000 });
+  } catch (_) {
+    // 剪贴板写失败时兜底：选中输入框里的链接文本让用户手动复制
+    inputEl.focus();
+    inputEl.setSelectionRange(inputEl.value.indexOf(url), inputEl.value.indexOf(url) + url.length);
+    showToast('已选中链接，请按 Ctrl+C 复制', { ms: 2500 });
+  }
 });
 // 手机端框内 ×：只清输入框本身（不碰结果、不弹提示），点完继续留在输入框
 if (clearInlineBtn) clearInlineBtn.addEventListener('click', () => {

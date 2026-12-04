@@ -379,7 +379,7 @@ body {
   flex: none;
 }
 
-.search-icon.is-detected #inputLinkIcon {
+.tool-btn.is-detected #toolbarLinkIcon {
   display: none !important;
 }
 
@@ -1868,14 +1868,17 @@ body {
     margin-top: 48px;
   }
 
-  /* 桌面端一体式大输入框：输入框 + 解析按钮 + 粘贴/清空图标都在一个大胶囊里 */
+  /* 桌面端聊天式大输入框：上边是多行文本区，下边是工具栏（平台图标/粘贴/清空在左，立即解析在右） */
   .search-bar-row {
-    height: 64px;
-    padding: 6px 8px 6px 22px;
-    gap: 8px;
+    flex-direction: column;
+    align-items: stretch;
+    height: auto;
+    min-height: 138px;
+    padding: 14px 16px 12px;
+    gap: 0;
     background: #FFFFFF;
     border: 1px solid rgba(15, 23, 42, .08);
-    border-radius: 999px;
+    border-radius: 24px;
     /* 几乎贴平的细边框 + 一层很轻的阴影，不再用大面积弥散阴影 */
     box-shadow: 0 1px 2px rgba(15, 23, 42, .05);
     transition: border-color .2s, box-shadow .2s;
@@ -1904,37 +1907,54 @@ body {
   }
 
   .search-box textarea {
-    height: 44px;
+    height: auto;
+    min-height: 66px;
     font-size: 16px;
-    line-height: 44px;
+    line-height: 1.55;
+    /* 聊天式多行输入：长文案自动换行，不再单行横向滚动 */
+    white-space: normal;
+    overflow-x: hidden;
+    overflow-y: auto;
   }
 
-  /* 桌面端粘贴/清空是框内图标：粘贴常驻，清空只有输入有内容时才显示 */
-  .search-actions .action-secondary {
-    width: 40px;
-    height: 40px;
+  /* 桌面端工具栏：左边的图标组 + 右边的立即解析，两端对齐 */
+  .search-actions {
+    width: 100%;
+    justify-content: space-between;
+    margin-top: 10px;
+  }
+
+  .search-actions .actions-left {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+
+  /* 工具栏图标按钮：平台图标 / 粘贴 / 清空，常驻显示 */
+  .search-actions .tool-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
     padding: 0;
     border: 1px solid transparent;
-    border-radius: 50%;
+    border-radius: 10px;
     background: transparent;
-    box-shadow: none;
+    color: var(--ink-2);
+    cursor: pointer;
+    transition: background .15s, border-color .15s, color .15s;
   }
 
-  .search-actions .action-secondary:hover {
+  .search-actions .tool-btn:hover {
     background: var(--well);
     border-color: rgba(15, 23, 42, 0.07);
+    color: var(--ink);
   }
 
-  .search-actions .action-secondary span {
-    display: none;
-  }
-
-  .search-actions #clearBtn {
-    display: none;
-  }
-
-  .search-bar-row.has-content .search-actions #clearBtn {
-    display: inline-flex;
+  .search-actions .tool-btn .picon-input {
+    width: 20px;
+    height: 20px;
   }
 
   .search-actions .parse-main {
@@ -2328,9 +2348,10 @@ body {
     display: inline-flex;
   }
 
-  /* 手机端不再要单独的清空按钮，框内 × 已接管；粘贴按钮也去掉，获焦自动粘贴已接管 */
+  /* 手机端不再要单独的清空按钮，框内 × 已接管；粘贴按钮也去掉，获焦自动粘贴已接管；平台图标按钮桌面端才有 */
   .search-actions #clearBtn,
-  .search-actions #pasteBtn {
+  .search-actions #pasteBtn,
+  .search-actions #platformCopyBtn {
     display: none !important;
   }
 
