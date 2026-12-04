@@ -41,7 +41,7 @@
         <template is="copyContent" data="{{result, hasCopyText, showTitle, canExpandCopy, copyExpanded, viaNote}}" />
       </view>
       <view class="video-actions" wx:if="{{result.video || result.audioUrl || showVideoCover || hasCopyText}}">
-        <button class="btn-cta video-primary" wx:if="{{result.video}}" bindtap="onSaveVideo">下载视频</button>
+        <button class="btn-soft video-primary primary-soft" wx:if="{{result.video}}" bindtap="onSaveVideo">下载视频</button>
         <button class="btn-soft video-side" wx:if="{{result.audioUrl}}" bindtap="onSaveAudio">音频</button>
         <button class="btn-soft video-side" wx:if="{{showVideoCover}}" bindtap="onSaveCover">封面</button>
         <button class="btn-soft video-side primary-soft" wx:if="{{hasCopyText}}" bindtap="onCopyText">复制文案</button>
