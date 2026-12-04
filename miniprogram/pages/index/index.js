@@ -114,28 +114,6 @@ const IndexPage = Object.assign({}, toast, {
     this.setData({ inputFocus: false });
   },
 
-  onClear() {
-    this.setData({ input: '' });
-    store.clearCurrentResult();
-    this.showToast('已清空', { ms: 1500 });
-  },
-
-  onPaste() {
-    wx.getClipboardData({
-      success: (res) => {
-        if (res.data) {
-          this.setData({ input: res.data });
-          this.showToast('已粘贴', { ms: 1500 });
-        } else {
-          this.showToast('剪贴板是空的', { ms: 2000 });
-        }
-      },
-      fail: () => {
-        this.showToast('读取剪贴板失败，请手动粘贴', { ms: 2600 });
-      },
-    });
-  },
-
   async onParse() {
     if (this.data.parsing) return;
     const value = (this.data.input || '').trim();

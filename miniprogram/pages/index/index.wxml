@@ -30,10 +30,9 @@
       <!-- 框内右下角 ×：有内容才出现，只清输入框本身（不碰结果、不弹提示），和手机 H5 一致 -->
       <view class="input-clear" wx:if="{{input}}" bindtap="onClearInputOnly">×</view>
     </view>
+    <!-- 学手机 H5：不要单独的粘贴/清空按钮，框内 × 接管清空、获焦自动粘贴接管粘贴；只剩立即解析一颗，占满整行 -->
     <view class="parse-actions">
-      <button class="btn-soft parse-side primary-soft" bindtap="onPaste">粘贴</button>
       <button class="btn-cta parse-main" bindtap="onParse" disabled="{{parsing}}">{{parsing ? '解析中…' : '立即解析'}}</button>
-      <button class="btn-soft parse-side" bindtap="onClear">清空</button>
     </view>
   </view>
 
