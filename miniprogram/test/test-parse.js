@@ -1500,6 +1500,13 @@ async function main() {
   check('Reddit 分享短链识别为 share（不含帖子 ID）', !!rdShare && rdShare.kind === 'share' && rdShare.id === 'y5YtxZETKt', JSON.stringify(rdShare));
   check('Reddit 普通链接取不到 ID', parse.extractRedditInfoFromUrl('https://www.reddit.com/r/nextfuckinglevel/') === null);
   check('Reddit detectPlatform 识别分享短链', parse.detectPlatform('https://www.reddit.com/r/nextfuckinglevel/s/y5YtxZETKt') === 'reddit');
+  // freeapi 兜底：从 rapidsave 链接里取 video_url / audio_url 参数
+  const rsLink = 'https://sd.rapidsave.com/download.php?permalink=https://reddit.com/r/SeenOnTheInternet/comments/1ya6pf0/nailed_it/&video_url=https://v.redd.it/eknrmkrhyy4i1/CMAF_360.mp4?source=fallback&audio_url=https://v.redd.it/eknrmkrhyy4i1/CMAF_AUDIO_128.mp4';
+  const rsVm = rsLink.match(/[?&]video_url=([^&]+)/);
+  const rsAm = rsLink.match(/[?&]audio_url=([^&]+)/);
+  check('Reddit 兜底：rapidsave 链接取 video_url', !!rsVm && decodeURIComponent(rsVm[1]) === 'https://v.redd.it/eknrmkrhyy4i1/CMAF_360.mp4?source=fallback', rsVm ? decodeURIComponent(rsVm[1]) : 'null');
+  check('Reddit 兜底：rapidsave 链接取 audio_url', !!rsAm && decodeURIComponent(rsAm[1]) === 'https://v.redd.it/eknrmkrhyy4i1/CMAF_AUDIO_128.mp4', rsAm ? decodeURIComponent(rsAm[1]) : 'null');
+  check('Reddit 兜底：无 video_url 时不误取', 'https://example.com/x.mp4'.match(/[?&]video_url=([^&]+)/) === null);
 
   console.log('--- 哔哩哔哩（纯数据） ---');
   check('B 站长链提取 BV 号', parse.extractBvidFromUrl('https://www.bilibili.com/video/BV13v411v7Zo') === 'BV13v411v7Zo');

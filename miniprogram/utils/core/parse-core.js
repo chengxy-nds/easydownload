@@ -4423,6 +4423,76 @@ async function probeRedditAudio(candidates) {
   return results.find(Boolean) || null;
 }
 
+/**
+ * Reddit 兜底：直连 JSON 被挡时走 freeapi.pro（免费、无 key）。
+ * 返回 mediaInfo.videoUrl 是 rapidsave 下载链接，其中 video_url / audio_url
+ * 参数即 v.redd.it 直链；标题与作者用 Reddit oEmbed 补（oEmbed 不挡机房 IP）。
+ * 只返回能用的结果，否则返回 null 交上层报原错。
+ */
+async function parseRedditViaFreeApi(postUrl, postId) {
+  let videoUrl = null;
+  let audioUrl = null;
+  try {
+    const r = await getJson(
+      'https://freeapi.pro/api/alldl?url=' + encodeURIComponent(postUrl),
+      { 'User-Agent': DESKTOP_UA, Accept: 'application/json' },
+      FETCH_TIMEOUT_MS
+    );
+    if (r.status === 200 && r.data && r.data.success && r.data.mediaInfo) {
+      const vu = String(r.data.mediaInfo.videoUrl || '');
+      const vm = vu.match(/[?&]video_url=([^&]+)/);
+      const am = vu.match(/[?&]audio_url=([^&]+)/);
+      if (vm) { try { videoUrl = decodeURIComponent(vm[1]); } catch (e) { videoUrl = vm[1]; } }
+      if (am) { try { audioUrl = decodeURIComponent(am[1]); } catch (e) { audioUrl = am[1]; } }
+      // 有的返回直接就是 v.redd.it 直链
+      if (!videoUrl && /^https?:\/\/v\.redd\.it\//i.test(vu)) videoUrl = vu.split('?')[0];
+      if (!audioUrl && r.data.mediaInfo.audioUrl) audioUrl = String(r.data.mediaInfo.audioUrl);
+    }
+  } catch (e) {
+    // 兜底失败就返回 null
+  }
+  if (!videoUrl && !audioUrl) return null;
+
+  let title = '';
+  let authorName = '';
+  try {
+    const oe = await getJson(
+      'https://www.reddit.com/oembed?url=' + encodeURIComponent(postUrl),
+      { 'User-Agent': DESKTOP_UA, Accept: 'application/json' },
+      FETCH_TIMEOUT_MS
+    );
+    if (oe.status === 200 && oe.data && typeof oe.data === 'object') {
+      title = String(oe.data.title || '');
+      authorName = String(oe.data.author_name || '');
+    }
+  } catch (e) {
+    // 标题拿不到就空着
+  }
+
+  const video = videoUrl
+    ? { url: videoUrl, coverUrl: null, qualityLabel: 'HD' }
+    : null;
+  return {
+    ok: true,
+    platform: 'reddit',
+    noteType: video ? 'video' : 'image',
+    noteId: String(postId || ''),
+    sourceUrl: postUrl || '',
+    title: decodeHtmlEntities(title).slice(0, 120),
+    author: { name: authorName ? 'u/' + authorName : '', avatar: '', id: authorName },
+    body: '',
+    tags: [],
+    coverUrl: null,
+    images: [],
+    video,
+    duration: 0,
+    audioUrl: audioUrl || null,
+    audioNote: null,
+    videoNote: audioUrl ? 'Reddit 视频音画分离，已提供独立视频与音频下载（暂不支持自动合并）。' : null,
+    imageNote: null,
+  };
+}
+
 async function parseReddit(inputUrl) {
   let info = extractRedditInfoFromUrl(inputUrl);
   let resolved = inputUrl;
@@ -4509,6 +4579,11 @@ async function parseReddit(inputUrl) {
   }
 
   if (!parsed) {
+    // 直连 JSON 被 Reddit 挡（机房 IP 403）时，用免费第三方提取接口兜底。
+    // freeapi.pro 不用 key，实测能解析 Reddit 帖子与分享短链，返回 rapidsave 链接，
+    // 其中 video_url / audio_url 参数就是 v.redd.it 的直链。
+    const via = await parseRedditViaFreeApi(resolved, info.id);
+    if (via) return via;
     if (lastStatus === 403 || lastStatus === 429) {
       return {
         ok: false,
@@ -4820,6 +4895,7 @@ async function parseNote(input) {
     parseInstagramOgHtml,
     extractRedditInfoFromUrl,
     parseRedditListingData,
+    parseRedditViaFreeApi,
     extractTikTokIdFromUrl,
     parseTikTokItemStruct,
     parseTikTokHtml,
