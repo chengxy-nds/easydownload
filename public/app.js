@@ -556,7 +556,9 @@ function supportsFileShare() {
     if (typeof navigator === 'undefined' || !navigator.share || !navigator.canShare) return false;
     const isMobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
     if (!isMobileUa) return false;
-    return navigator.canShare({ files: [new File([], 'test.mp4', { type: 'video/mp4' })] });
+    // 注意：不要用空文件测 canShare——iOS 上空文件会返回 false，导致分享永远走不到；
+    // 真正的 canShare 判断交给 tryShareFile，用实际文件测
+    return true;
   } catch {
     return false;
   }
