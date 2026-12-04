@@ -702,38 +702,6 @@ body {
   background: #047857;
   box-shadow: 0 4px 12px rgba(5, 150, 105, 0.22), 0 8px 20px -6px rgba(5, 150, 105, 0.4);
 }
-
-/* ElectricLogo 特效容器（立即解析按钮，桌面端）：按钮包在定位壳里，壳接过
-   按钮原来在 .search-actions 里的 flex 位置（flex:1 / min-width:120px，手机
-   端 flex:1.5 / min-width:0，见下方手机媒体查询）；按钮本身填满壳，app.js
-   的 textContent 切换（解析中…/立即解析）不会碰到壳里的特效容器。特效容器
-   比按钮每边大出 32px（共 +64px），辉光有地方收，不会顶到容器边缘露方边
-   （之前 logo 上那圈方形边的教训）。容器 pointer-events:none，不挡按钮点击；
-   悬停充电/点击涟漪靠 electric-logo.js 把指针事件挂到按钮上（eventTarget）。 */
-.parse-fx-wrap {
-  position: relative;
-  display: flex;
-  flex: 1;
-  min-width: 120px;
-}
-
-.parse-btn-fx {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: calc(100% + 64px);
-  height: calc(100% + 64px);
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-}
-
-.parse-btn-fx canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-
 /* ---------- 首页最近动态卡 ---------- */
 .recent-card {
   margin-bottom: 14px;
@@ -1930,6 +1898,12 @@ body {
     gap: 2px;
   }
 
+  .search-actions .actions-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
   /* 工具栏图标按钮：平台图标 / 粘贴 / 清空，常驻显示 */
   .search-actions .tool-btn {
     display: inline-flex;
@@ -1958,8 +1932,10 @@ body {
   }
 
   .search-actions .parse-main {
-    height: 38px;
-    padding: 0 18px;
+    flex: none;
+    min-width: 0;
+    height: 34px;
+    padding: 0 16px;
     border-radius: 999px;
     font-size: 14px;
   }
@@ -2355,8 +2331,13 @@ body {
     display: none !important;
   }
 
+  /* 左边工具组在手机端全是隐藏按钮，整组藏掉，免得占位留空隙 */
+  .search-actions .actions-left {
+    display: none;
+  }
+
   /* 按钮行只剩立即解析一颗，占满整行 */
-  .search-actions .parse-fx-wrap {
+  .search-actions .actions-right {
     flex: 1;
   }
 
@@ -2376,11 +2357,6 @@ body {
     padding: 0 10px;
     border-radius: 13px;
     font-size: 14px;
-  }
-
-  .parse-fx-wrap {
-    flex: 1.5;
-    min-width: 0;
   }
 
   .parse-main {
