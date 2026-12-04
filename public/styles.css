@@ -1,11 +1,11 @@
 /* Super 下载 · 现代清爽工作台视觉系统（发丝级细边框 + 收束翡翠绿主色 + 一体式输入工作台） */
 :root {
-  --bg: #F7F8FA;
+  --bg: #F5F7F8;
   --surface: #FFFFFF;
   --well: #F3F5F8;
   --track: #EEF1F6;
-  --hairline: #EEF1F5;
-  --card-border: rgba(15, 23, 42, 0.08);
+  --hairline: rgba(15, 23, 42, 0.06);
+  --card-border: rgba(255, 255, 255, 0.74);
   --ink: #0F172A;
   --ink-2: #475569;
   --ink-3: #94A3B8;
@@ -17,12 +17,24 @@
   --danger-soft: #FEF2F2;
   --rose: #E11D48;
   --rose-soft: #FFF1F2;
-  --radius-card: 10px;
-  --radius-ctrl: 8px;
-  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 16px -4px rgba(15, 23, 42, 0.04);
-  --shadow-seg: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 1px rgba(15, 23, 42, 0.04);
-  --shadow-btn: 0 0 8px rgba(15, 23, 42, 0.07);
-  --shadow-btn-hover: 0 0 12px rgba(15, 23, 42, 0.12);
+  --radius-card: 12px;
+  --radius-ctrl: 7px;
+  --glass-blur: 16px;
+  --glass-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.82) 0%, rgba(248, 250, 252, 0.66) 100%);
+  --glass-bg-hover: linear-gradient(180deg, rgba(255, 255, 255, 0.94) 0%, rgba(250, 251, 253, 0.82) 100%);
+  --glass-soft-bg: linear-gradient(180deg, rgba(236, 253, 245, 0.84) 0%, rgba(209, 250, 229, 0.66) 100%);
+  --glass-soft-hover: linear-gradient(180deg, rgba(236, 253, 245, 0.95) 0%, rgba(209, 250, 229, 0.82) 100%);
+  --glass-cta-bg: linear-gradient(180deg, rgba(16, 185, 129, 0.88) 0%, rgba(5, 150, 105, 0.94) 100%);
+  --glass-cta-hover: linear-gradient(180deg, rgba(16, 185, 129, 0.94) 0%, rgba(4, 120, 87, 0.97) 100%);
+  --glass-danger-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.84) 0%, rgba(254, 242, 242, 0.72) 100%);
+  --glass-danger-hover: linear-gradient(180deg, rgba(254, 242, 242, 0.95) 0%, rgba(254, 226, 226, 0.86) 100%);
+  --glass-card-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.82) 0%, rgba(255, 255, 255, 0.68) 100%);
+  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 2px 6px rgba(15, 23, 42, 0.035), 0 12px 30px -10px rgba(15, 23, 42, 0.08);
+  --shadow-seg: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 2px 6px rgba(15, 23, 42, 0.06), 0 1px 1px rgba(15, 23, 42, 0.04);
+  --shadow-btn: inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 0 0 1px rgba(255, 255, 255, 0.54), 0 2px 6px rgba(15, 23, 42, 0.04), 0 8px 20px -6px rgba(15, 23, 42, 0.095);
+  --shadow-btn-hover: inset 0 1px 0 #FFFFFF, inset 0 0 0 1px rgba(255, 255, 255, 0.76), 0 3px 8px rgba(15, 23, 42, 0.055), 0 12px 26px -6px rgba(15, 23, 42, 0.13);
+  --shadow-cta: inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 2px 6px rgba(5, 150, 105, 0.16), 0 10px 24px -6px rgba(5, 150, 105, 0.26);
+  --shadow-cta-hover: inset 0 1px 0 rgba(255, 255, 255, 0.40), 0 4px 10px rgba(5, 150, 105, 0.20), 0 14px 28px -6px rgba(5, 150, 105, 0.32);
 }
 
 * {
@@ -45,9 +57,12 @@ body {
   overscroll-behavior: none;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   background:
-    radial-gradient(960px 360px at 50% -120px, rgba(16, 185, 129, 0.06), transparent 70%),
-    var(--bg);
+    radial-gradient(900px 420px at 50% -100px, rgba(16, 185, 129, 0.085), transparent 70%),
+    radial-gradient(620px 360px at 14% 28%, rgba(255, 255, 255, 0.90), transparent 65%),
+    radial-gradient(560px 380px at 88% 72%, rgba(226, 232, 240, 0.42), transparent 65%),
+    linear-gradient(180deg, #F5F7F8 0%, #EFF2F6 100%);
   background-repeat: no-repeat;
+  background-attachment: fixed;
   color: var(--ink);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
@@ -58,10 +73,11 @@ body {
   position: sticky;
   top: 0;
   z-index: 20;
-  background: rgba(247, 248, 250, 0.85);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-bottom: 1px solid rgba(15, 23, 42, 0.05);
+  background: rgba(245, 247, 248, 0.72);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.65);
+  box-shadow: 0 1px 12px rgba(15, 23, 42, 0.03);
 }
 
 .site-header-inner {
@@ -119,9 +135,11 @@ body {
   padding: 16px 16px 104px;
 }
 
-/* 悬浮大圆角卡片（发丝级描边 + 柔和阴影） */
+/* 悬浮磨砂卡片（柔光内高光 + 轻柔扩散阴影） */
 .card-surface {
-  background: var(--surface);
+  background: var(--glass-card-bg);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(150%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(150%);
   border: 1px solid var(--card-border);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-card);
@@ -130,7 +148,7 @@ body {
 /* 结果区空状态（粘贴一条链接…）：不要白卡背景和阴影，只留居中文字 + 细边框 */
 .result-empty {
   background: transparent;
-  border: 1px solid var(--card-border);
+  border: 1px solid rgba(15, 23, 42, 0.08);
   box-shadow: none;
 }
 
@@ -167,11 +185,11 @@ body {
 }
 
 .seg-btn.active {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(248, 250, 252, 0.88) 100%);
+  background: var(--glass-bg-hover);
   color: var(--ink);
   font-weight: 600;
-  border: 1px solid rgba(255, 255, 255, 0.9);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 2px 6px rgba(15, 23, 42, 0.07), 0 1px 1px rgba(15, 23, 42, 0.04);
+  border: none;
+  box-shadow: var(--shadow-seg);
 }
 
 .seg-pill-badge {
@@ -361,21 +379,22 @@ body {
   align-items: center;
   gap: 10px;
   padding: 0 10px 0 18px;
-  background: #FFFFFF;
-  border: 1px solid rgba(15, 23, 42, .08);
+  background: var(--glass-card-bg);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(150%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(150%);
+  border: 1px solid var(--card-border);
   border-radius: 999px;
-  /* 几乎贴平的细边框 + 一层很轻的阴影，不再用大面积弥散阴影 */
-  box-shadow: 0 1px 2px rgba(15, 23, 42, .05);
-  transition: border-color .2s, box-shadow .2s;
+  box-shadow: var(--shadow-card);
+  transition: border-color .2s, box-shadow .2s, background .2s;
 }
 
 .search-box:hover {
-  box-shadow: 0 1px 3px rgba(15, 23, 42, .07);
+  box-shadow: var(--shadow-btn-hover);
 }
 
 .search-box:focus-within {
-  border-color: #059669;
-  box-shadow: 0 1px 2px rgba(5, 150, 105, .10), 0 2px 8px rgba(5, 150, 105, .08);
+  border-color: rgba(5, 150, 105, 0.65);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 2px 8px rgba(5, 150, 105, .10), 0 12px 28px -8px rgba(5, 150, 105, .14);
 }
 
 .search-icon {
@@ -450,24 +469,25 @@ body {
   padding: 0 18px;
   border: none;
   border-radius: 13px;
-  background: rgba(255, 255, 255, 0.65);
-  backdrop-filter: blur(12px) saturate(150%);
-  -webkit-backdrop-filter: blur(12px) saturate(150%);
+  background: var(--glass-bg);
+  backdrop-filter: blur(var(--glass-blur)) saturate(150%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(150%);
   color: var(--ink-2);
   font-size: 14px;
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
   white-space: nowrap;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 1px 2px rgba(60, 64, 67, .10), 0 2px 6px rgba(60, 64, 67, .07);
-  transition: background-color .15s, border-color .15s, box-shadow .15s, color .15s, transform .1s;
+  box-shadow: var(--shadow-btn);
+  transition: background .18s ease, box-shadow .18s ease, color .16s ease, transform .14s ease;
   -webkit-tap-highlight-color: transparent;
 }
 
 .action-btn:hover {
-  background: rgba(255, 255, 255, 0.85);
+  background: var(--glass-bg-hover);
   color: var(--ink);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 1px 3px rgba(60, 64, 67, .12), 0 4px 10px rgba(60, 64, 67, .09);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-btn-hover);
 }
 
 .action-btn:active {
@@ -501,20 +521,24 @@ body {
 
 .pill-action {
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-ctrl);
   padding: 5px 11px;
   font-size: 12px;
   font-weight: 600;
   font-family: inherit;
-  background: var(--surface);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(150%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(150%);
   color: var(--ink-2);
   cursor: pointer;
   box-shadow: var(--shadow-btn);
-  transition: background-color .15s, box-shadow .15s, transform .1s;
+  transition: background .18s ease, box-shadow .18s ease, color .16s ease, transform .14s ease;
 }
 
 .pill-action:hover {
-  background: #F8FAFC;
+  background: var(--glass-bg-hover);
+  color: var(--ink);
+  transform: translateY(-1px);
   box-shadow: var(--shadow-btn-hover);
 }
 
@@ -523,23 +547,24 @@ body {
 }
 
 .pill-action.primary-soft {
-  background: var(--brand-soft);
+  background: var(--glass-soft-bg);
   color: var(--brand-deep);
   box-shadow: var(--shadow-btn);
 }
 
 .pill-action.primary-soft:hover {
-  background: #DCFCE7;
+  background: var(--glass-soft-hover);
+  transform: translateY(-1px);
   box-shadow: var(--shadow-btn-hover);
 }
 
 .pill-action.danger-soft {
-  background: var(--danger-soft);
+  background: var(--glass-danger-bg);
   color: var(--danger);
   box-shadow: var(--shadow-btn);
 }
 
-/* 主按钮：无边框、小圆角、扁平纯色配均匀克制阴影 */
+/* 主按钮：无边框、小圆角、磨砂翡翠配柔光阴影 */
 .btn-cta {
   position: relative;
   display: inline-flex;
@@ -548,21 +573,24 @@ body {
   width: 100%;
   height: 38px;
   border: none;
-  border-radius: 6px;
-  background: var(--brand);
+  border-radius: var(--radius-ctrl);
+  background: var(--glass-cta-bg);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(150%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(150%);
   color: #FFFFFF;
   font-size: 14px;
   font-weight: 600;
   font-family: inherit;
   letter-spacing: 0.01em;
   cursor: pointer;
-  box-shadow: var(--shadow-btn);
-  transition: background-color .15s, box-shadow .15s, transform .1s, opacity .15s;
+  box-shadow: var(--shadow-cta);
+  transition: background .18s ease, box-shadow .18s ease, transform .14s ease, opacity .15s ease;
 }
 
 .btn-cta:hover:not(:disabled) {
-  background: var(--brand-deep);
-  box-shadow: var(--shadow-btn-hover);
+  background: var(--glass-cta-hover);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-cta-hover);
 }
 
 .btn-cta:active:not(:disabled) {
@@ -571,8 +599,8 @@ body {
 
 /* 按钮不加 border，靠阴影区分。没输入内容时灰掉禁用；解析中保持绿色 */
 .btn-cta:disabled {
-  background: #E5E7EB;
-  color: #9CA3AF;
+  background: rgba(226, 232, 240, 0.72);
+  color: #94A3B8;
   opacity: 1;
   cursor: not-allowed;
   box-shadow: none;
@@ -580,7 +608,7 @@ body {
 }
 
 .btn-cta.is-loading:disabled {
-  background: var(--brand);
+  background: var(--glass-cta-bg);
   color: #FFFFFF;
 }
 
@@ -606,8 +634,10 @@ body {
   height: 38px;
   padding: 0 14px;
   border: none;
-  border-radius: 6px;
-  background: var(--surface);
+  border-radius: var(--radius-ctrl);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(150%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(150%);
   color: var(--ink);
   font-size: 13px;
   font-weight: 600;
@@ -615,11 +645,12 @@ body {
   cursor: pointer;
   white-space: nowrap;
   box-shadow: var(--shadow-btn);
-  transition: background-color .15s, box-shadow .15s, transform .1s;
+  transition: background .18s ease, box-shadow .18s ease, transform .14s ease;
 }
 
 .btn-soft:hover {
-  background: #F8FAFC;
+  background: var(--glass-bg-hover);
+  transform: translateY(-1px);
   box-shadow: var(--shadow-btn-hover);
 }
 
@@ -628,13 +659,14 @@ body {
 }
 
 .btn-soft.primary-soft {
-  background: var(--brand-soft);
+  background: var(--glass-soft-bg);
   color: var(--brand-deep);
   box-shadow: var(--shadow-btn);
 }
 
 .btn-soft.primary-soft:hover {
-  background: #DCFCE7;
+  background: var(--glass-soft-hover);
+  transform: translateY(-1px);
   box-shadow: var(--shadow-btn-hover);
 }
 
@@ -672,21 +704,24 @@ body {
   height: 30px;
   padding: 0 11px;
   border: none;
-  border-radius: 6px;
-  background: #FFFFFF;
+  border-radius: var(--radius-ctrl);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(150%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(150%);
   font-size: 12.5px;
   font-weight: 600;
   font-family: inherit;
   color: var(--ink-2);
   cursor: pointer;
   box-shadow: var(--shadow-btn);
-  transition: background-color .15s, color .15s, box-shadow .15s, transform .1s;
+  transition: background .18s ease, color .16s ease, box-shadow .18s ease, transform .14s ease;
   -webkit-tap-highlight-color: transparent;
 }
 
 .history-clear-btn:hover {
-  background: var(--danger-soft);
+  background: var(--glass-danger-hover);
   color: var(--danger);
+  transform: translateY(-0.5px);
   box-shadow: var(--shadow-btn-hover);
 }
 
@@ -704,14 +739,14 @@ body {
   border-radius: 13px;
   font-size: 15px;
   font-weight: 700;
-  background: #059669;
+  background: var(--glass-cta-bg);
   border: none;
-  box-shadow: var(--shadow-btn);
+  box-shadow: var(--shadow-cta);
 }
 
 .parse-main:hover:not(:disabled) {
-  background: #047857;
-  box-shadow: var(--shadow-btn-hover);
+  background: var(--glass-cta-hover);
+  box-shadow: var(--shadow-cta-hover);
 }
 /* ---------- 首页最近动态卡 ---------- */
 .recent-card {
@@ -822,18 +857,22 @@ body {
   width: 32px;
   height: 32px;
   padding: 0;
-  border: 1px solid rgba(15, 23, 42, 0.08);
+  border: none;
   border-radius: 50%;
-  background: var(--well);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
+  backdrop-filter: blur(12px) saturate(150%);
   color: var(--ink);
   cursor: pointer;
   flex: none;
-  transition: background-color .15s, transform .1s;
+  box-shadow: var(--shadow-btn);
+  transition: background .16s ease, box-shadow .16s ease, transform .12s ease;
   -webkit-tap-highlight-color: transparent;
 }
 
 .nav-back:hover {
-  background: #EDF0F5;
+  background: var(--glass-bg-hover);
+  box-shadow: var(--shadow-btn-hover);
 }
 
 .nav-back:active {
@@ -846,9 +885,12 @@ body {
   gap: 8px;
   height: 32px;
   padding: 0 11px 0 7px;
-  border: 1px solid rgba(15, 23, 42, 0.07);
+  border: none;
   border-radius: 999px;
-  background: var(--well);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
+  backdrop-filter: blur(12px) saturate(150%);
+  box-shadow: var(--shadow-btn);
   white-space: nowrap;
   flex: none;
 }
@@ -898,7 +940,7 @@ body {
   min-width: 120px;
   width: auto;
   height: 38px;
-  border-radius: 6px;
+  border-radius: var(--radius-ctrl);
 }
 
 .video-side {
@@ -907,7 +949,7 @@ body {
   width: auto;
   height: 38px;
   padding: 0 14px;
-  border-radius: 6px;
+  border-radius: var(--radius-ctrl);
   font-size: 13.5px;
   color: var(--ink-2);
   white-space: nowrap;
@@ -1135,17 +1177,19 @@ body {
 }
 
 .card {
-  background: var(--well);
-  border-radius: 9px;
+  background: rgba(243, 245, 248, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.68);
+  border-radius: 10px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
   transition: transform .18s, box-shadow .18s;
 }
 
 .card:hover {
   transform: translateY(-2px);
-  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08);
+  box-shadow: 0 10px 24px -6px rgba(15, 23, 42, 0.10);
 }
 
 .thumb-wrap {
@@ -1232,8 +1276,10 @@ body {
 .save {
   flex: 1;
   border: none;
-  border-radius: 6px;
-  background: var(--surface);
+  border-radius: var(--radius-ctrl);
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(150%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(150%);
   color: var(--brand-deep);
   font-size: 12px;
   font-weight: 600;
@@ -1241,13 +1287,14 @@ body {
   padding: 6px 4px;
   cursor: pointer;
   box-shadow: var(--shadow-btn);
-  transition: background-color .15s, box-shadow .15s, color .15s, transform .1s;
+  transition: background .18s ease, box-shadow .18s ease, color .16s ease, transform .14s ease;
 }
 
 .save:hover {
-  background: var(--brand);
-  box-shadow: var(--shadow-btn-hover);
+  background: var(--glass-cta-bg);
+  box-shadow: var(--shadow-cta);
   color: #FFFFFF;
+  transform: translateY(-1px);
 }
 
 .save:active {
@@ -1256,11 +1303,12 @@ body {
 
 .save.live {
   color: var(--rose);
+  background: var(--glass-danger-bg);
 }
 
 .save.live:hover {
-  background: var(--rose);
-  box-shadow: var(--shadow-btn-hover);
+  background: linear-gradient(180deg, rgba(244, 63, 94, 0.90) 0%, rgba(225, 29, 72, 0.95) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 4px 14px rgba(225, 29, 72, 0.25);
   color: #FFFFFF;
 }
 
@@ -1442,15 +1490,17 @@ body {
   width: 28px;
   height: 28px;
   border: none;
-  background: #FFFFFF;
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
+  backdrop-filter: blur(12px) saturate(150%);
   color: var(--ink-3);
   font-family: inherit;
   padding: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-ctrl);
   cursor: pointer;
   flex: none;
   box-shadow: var(--shadow-btn);
-  transition: background-color .15s, color .15s, box-shadow .15s, transform .1s;
+  transition: background .18s ease, color .16s ease, box-shadow .18s ease, transform .14s ease;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -1460,7 +1510,8 @@ body {
 
 .history-del:hover {
   color: var(--danger);
-  background: var(--danger-soft);
+  background: var(--glass-danger-hover);
+  transform: translateY(-0.5px);
   box-shadow: var(--shadow-btn-hover);
 }
 
@@ -1492,14 +1543,15 @@ body {
 }
 
 .history-act:hover {
-  color: var(--brand);
-  background: var(--brand-soft, #ECFDF5);
+  color: var(--brand-deep);
+  background: var(--glass-soft-hover);
+  transform: translateY(-0.5px);
   box-shadow: var(--shadow-btn-hover);
 }
 
 .history-act.history-del:hover {
   color: var(--danger);
-  background: var(--danger-soft);
+  background: var(--glass-danger-hover);
 }
 
 /* ---------- 灯箱 ---------- */
@@ -1622,9 +1674,11 @@ body {
   right: 0;
   bottom: 0;
   z-index: 40;
-  background: rgba(255, 255, 255, 0.94);
-  backdrop-filter: blur(14px);
-  border-top: 1px solid #ECEFF5;
+  background: rgba(255, 255, 255, 0.76);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  border-top: 1px solid rgba(255, 255, 255, 0.75);
+  box-shadow: 0 -4px 20px rgba(15, 23, 42, 0.04);
   padding-bottom: env(safe-area-inset-bottom);
   display: flex;
   justify-content: center;
@@ -1833,17 +1887,18 @@ body {
     min-height: 138px;
     padding: 14px 16px 12px;
     gap: 0;
-    background: #FFFFFF;
-    border: 1px solid rgba(15, 23, 42, .08);
+    background: var(--glass-card-bg);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(150%);
+    backdrop-filter: blur(var(--glass-blur)) saturate(150%);
+    border: 1px solid var(--card-border);
     border-radius: 16px;
-    /* 几乎贴平的细边框 + 一层很轻的阴影，不再用大面积弥散阴影 */
-    box-shadow: 0 1px 2px rgba(15, 23, 42, .05);
-    transition: border-color .2s, box-shadow .2s;
+    box-shadow: var(--shadow-card);
+    transition: border-color .2s, box-shadow .2s, background .2s;
   }
 
   .search-bar-row:focus-within {
-    border-color: #059669;
-    box-shadow: 0 1px 2px rgba(5, 150, 105, .10), 0 2px 8px rgba(5, 150, 105, .08);
+    border-color: rgba(5, 150, 105, 0.65);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 2px 8px rgba(5, 150, 105, 0.10), 0 12px 28px -8px rgba(5, 150, 105, 0.14);
   }
 
   .search-box {
@@ -1910,8 +1965,9 @@ body {
   }
 
   .search-actions .tool-btn:hover {
-    background: var(--well);
-    border-color: rgba(15, 23, 42, 0.07);
+    background: var(--glass-bg-hover);
+    border-color: rgba(255, 255, 255, 0.72);
+    box-shadow: var(--shadow-btn);
     color: var(--ink);
   }
 
@@ -1949,7 +2005,9 @@ body {
   }
 
   #view-result {
-    background: var(--surface);
+    background: var(--glass-card-bg);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(150%);
+    backdrop-filter: blur(var(--glass-blur)) saturate(150%);
     border: 1px solid var(--card-border);
     border-radius: var(--radius-card);
     box-shadow: var(--shadow-card);
@@ -2132,7 +2190,9 @@ body {
   }
 
   .history-panel {
-    background: var(--surface);
+    background: var(--glass-card-bg);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(150%);
+    backdrop-filter: blur(var(--glass-blur)) saturate(150%);
     border: 1px solid var(--card-border);
     border-radius: var(--radius-card);
     box-shadow: var(--shadow-card);
