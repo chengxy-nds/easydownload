@@ -938,14 +938,14 @@ function render(data) {
   imageActionsEl.hidden = true;
   imgSec.dataset.hasMediaActions = '';
   if (showImageSection) {
-    $('imgCount').textContent = imgs.length ? `${imgs.length} 张图片` : '图片说明';
     const isXhs = data.platform === 'xiaohongshu' && imgs.length > 0;
-    const pct = isXhs ? Math.round((origTotal / imgs.length) * 100) : 0;
-    // 原图 0 张时不显示比例（负面信号）；只有 ≥1 张原图时才显示正向数字，预览状态由单张角标表达。
-    $('imgQualityPct').hidden = !isXhs || origTotal === 0;
-    $('imgQualityPct').textContent = isXhs ? `原图 ${origTotal}/${imgs.length}` : '';
-    $('qualityBarWrap').hidden = !isXhs || origTotal === 0;
-    if (isXhs) $('qualityBarFill').style.width = pct + '%';
+    const allOrig = isXhs && origTotal === imgs.length;
+    const partialOrig = isXhs && origTotal > 0 && origTotal < imgs.length;
+    $('imgCount').textContent = !imgs.length ? '图片说明' : allOrig ? `${imgs.length} 张原图` : `${imgs.length} 张图片`;
+    $('imgQualityPct').hidden = !partialOrig;
+    $('imgQualityPct').textContent = partialOrig ? `原图 ${origTotal}/${imgs.length}` : '';
+    $('qualityBarWrap').hidden = !partialOrig;
+    if (partialOrig) $('qualityBarFill').style.width = Math.round((origTotal / imgs.length) * 100) + '%';
 
     const mkActionBtn = (label, cls, onClick) => {
       const b = document.createElement('button');

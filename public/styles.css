@@ -843,8 +843,8 @@ body {
   gap: 8px 10px;
 }
 
-.result-card-head .card-title,
-.result-card-head .img-head-left {
+.result-card-head > .card-title,
+.result-card-head > .img-head-left {
   flex: 1;
   min-width: 0;
 }
