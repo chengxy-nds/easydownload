@@ -5,8 +5,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>EasyDownload · 小红书抖音快手B站视频图片无水印解析下载</title>
-  <meta name="description" content="粘贴链接，一键解析下载小红书、抖音、快手、哔哩哔哩、微博、X、Instagram、TikTok、Reddit、皮皮虾、今日头条的高清原图与无水印视频，支持图文、Live 实况与文案导出，免费在线解析工具。">
-  <meta name="keywords" content="小红书视频下载,小红书图片下载,小红书去水印,小红书解析,抖音视频下载,抖音去水印,抖音解析,抖音图文下载,快手视频下载,快手去水印,哔哩哔哩视频下载,B站视频下载,微博视频下载,微博图片下载,X视频下载,推特视频下载,Instagram下载,ins图片下载,TikTok视频下载,皮皮虾视频下载,皮皮虾去水印,皮皮虾解析,今日头条视频下载,头条视频下载,今日头条去水印,今日头条解析,视频去水印,图片下载工具,在线解析工具">
+  <meta name="description"
+    content="粘贴链接，一键解析下载小红书、抖音、快手、哔哩哔哩、微博、X、Instagram、TikTok、Reddit、皮皮虾、今日头条的高清原图与无水印视频，支持图文、Live 实况与文案导出，免费在线解析工具。">
+  <meta name="keywords"
+    content="小红书视频下载,小红书图片下载,小红书去水印,小红书解析,抖音视频下载,抖音去水印,抖音解析,抖音图文下载,快手视频下载,快手去水印,哔哩哔哩视频下载,B站视频下载,微博视频下载,微博图片下载,X视频下载,推特视频下载,Instagram下载,ins图片下载,TikTok视频下载,皮皮虾视频下载,皮皮虾去水印,皮皮虾解析,今日头条视频下载,头条视频下载,今日头条去水印,今日头条解析,视频去水印,图片下载工具,在线解析工具">
   <meta name="robots" content="index, follow">
   <meta name="theme-color" content="#059669">
   <link rel="canonical" href="https://easydownload.xiaofucode.com/">
@@ -42,7 +44,7 @@
   <!-- 百度统计 -->
   <script>
     var _hmt = _hmt || [];
-    (function() {
+    (function () {
       var hm = document.createElement("script");
       hm.src = "https://hm.baidu.com/hm.js?c5af718d4ff2811ef51927d6cdbcafce";
       var s = document.getElementsByTagName("script")[0];
@@ -89,23 +91,29 @@
       <div class="search-hero">
         <div id="searchBarRow" class="search-bar-row star-border">
           <div class="search-box">
-            <textarea id="input" rows="3" autocomplete="off" spellcheck="false" placeholder="粘贴分享链接或文案，按 Enter 解析…"></textarea>
+            <textarea id="input" rows="3" autocomplete="off" spellcheck="false"
+              placeholder="粘贴分享链接或文案，按 Enter 解析…"></textarea>
             <!-- 手机端输入框内右下角的清空 ×，有内容才显示 -->
             <button type="button" id="clearInlineBtn" class="input-clear" aria-label="清空输入">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5"
+                stroke-linecap="round">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
             </button>
           </div>
           <div class="search-actions">
             <div class="actions-left">
               <button id="platformCopyBtn" class="tool-btn" type="button" title="复制提取的链接" aria-label="复制链接">
-                <svg id="toolbarLinkIcon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <svg id="toolbarLinkIcon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor"
+                  stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
                   <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
                 </svg>
                 <span id="toolbarPlatformBadge" class="picon picon-input" hidden></span>
               </button>
               <button id="pasteBtn" class="tool-btn" type="button" title="粘贴剪贴板" aria-label="粘贴">
-                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
                   <rect x="8" y="2" width="8" height="4" rx="1" ry="1" />
                   <path d="M12 11v6" />
@@ -115,12 +123,14 @@
             </div>
             <div class="actions-right">
               <button id="clearBtn" class="tool-btn" type="button" title="清空输入与当前结果" aria-label="清空">
-                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M18 6L6 18" />
                   <path d="M6 6l12 12" />
                 </svg>
               </button>
-              <button id="parseBtn" class="btn-cta parse-main specular" type="button"><span class="specular-button__label" id="parseBtnLabel">立即解析</span></button>
+              <button id="parseBtn" class="btn-cta parse-main specular" type="button"><span
+                  class="specular-button__label" id="parseBtnLabel">立即解析</span></button>
             </div>
           </div>
         </div>
@@ -145,7 +155,8 @@
             <span id="historySub" class="page-sub"></span>
           </div>
           <button id="clearHistoryBtn" class="history-clear-btn" type="button" hidden>
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M3 6h18" />
               <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
               <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
@@ -158,7 +169,12 @@
         <div id="historyFilterTrack" class="filter-seg" hidden role="tablist" aria-label="按类型筛选"></div>
 
         <div id="historyEmpty" class="card-surface empty-card" hidden>
-          <div class="empty-circle"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2" /><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" /></svg></div>
+          <div class="empty-circle"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
+              stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M22 12h-6l-2 3h-4l-2-3H2" />
+              <path
+                d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" />
+            </svg></div>
           <p class="empty-title">暂无记录</p>
           <button id="emptyGoHomeBtn" class="btn-cta empty-cta" type="button">去解析</button>
         </div>
@@ -194,7 +210,8 @@
           <div id="imageSection" class="card-surface section-card" hidden>
             <div class="card-head result-card-head">
               <button id="backBtn" class="nav-back" type="button" aria-label="返回重新解析" title="重新解析">
-                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2"
+                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M19 12H5" />
                   <path d="M11 6l-6 6 6 6" />
                 </svg>
@@ -235,9 +252,115 @@
       <!-- 桌面端未解析时的右侧主区空态 -->
       <section id="resultEmpty" class="card-surface result-empty" hidden>
         <div class="result-empty-body">
-          <div class="empty-circle"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><line x1="20" y1="20" x2="16.2" y2="16.2" /></svg></div>
-          <p class="empty-title">粘贴一条链接，就能解析了</p>
-          <p class="empty-sub">小红书、抖音、快手、B站、微博都行</p>
+          <div class="empty-stage" aria-hidden="true">
+            <svg class="empty-svg" viewBox="0 0 360 156" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <radialGradient id="emptyPrismGlow" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stop-color="#10B981" stop-opacity="0.20" />
+                  <stop offset="100%" stop-color="#10B981" stop-opacity="0" />
+                </radialGradient>
+                <linearGradient id="emptyPrismFill" x1="144" y1="54" x2="192" y2="102" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#10B981" />
+                  <stop offset="100%" stop-color="#059669" />
+                </linearGradient>
+                <linearGradient id="emptyScanGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0" />
+                  <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.55" />
+                  <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+                </linearGradient>
+                <clipPath id="emptyPrismClip">
+                  <rect x="144" y="54" width="48" height="48" rx="14" />
+                </clipPath>
+              </defs>
+
+              <!-- 中心柔光底晕 -->
+              <circle cx="168" cy="78" r="56" fill="url(#emptyPrismGlow)" />
+
+              <!-- 左侧输入流虚线轨道 + 流动光点 -->
+              <path class="empty-track empty-track-in" d="M96 78 H140" stroke="#10B981" stroke-opacity="0.45"
+                stroke-width="1.6" stroke-linecap="round" stroke-dasharray="4 5" />
+              <circle class="empty-signal-dot" cx="100" cy="78" r="3" fill="#059669" />
+
+              <!-- 右侧分支输出虚线轨道 -->
+              <path class="empty-track empty-track-out" d="M192 78 C216 78 218 36 244 36" stroke="#94A3B8"
+                stroke-opacity="0.45" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="4 5" />
+              <path class="empty-track empty-track-out" d="M192 78 H258" stroke="#10B981" stroke-opacity="0.45"
+                stroke-width="1.5" stroke-linecap="round" stroke-dasharray="4 5" />
+              <path class="empty-track empty-track-out" d="M192 78 C216 78 218 120 244 120" stroke="#94A3B8"
+                stroke-opacity="0.45" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="4 5" />
+
+              <!-- 左侧：悬浮链接胶囊 -->
+              <g class="empty-node-link">
+                <rect x="14" y="58" width="82" height="40" rx="20" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" />
+                <circle cx="34" cy="78" r="10" fill="#ECFDF5" />
+                <path
+                  d="M31.5 80.5l-1 1a2.4 2.4 0 0 1-3.4-3.4l1.6-1.6a2.4 2.4 0 0 1 3.4 0m2.4-1l1-1a2.4 2.4 0 0 1 3.4 3.4l-1.6 1.6a2.4 2.4 0 0 1-3.4 0"
+                  stroke="#059669" stroke-width="1.4" stroke-linecap="round"
+                  transform="translate(1.5, -0.5) scale(0.92)" />
+                <rect x="50" y="72.5" width="32" height="4" rx="2" fill="#CBD5E1" />
+                <rect x="50" y="80" width="22" height="3.5" rx="1.75" fill="#E2E8F0" />
+              </g>
+
+              <!-- 中央：解析棱镜 + 呼吸波纹 + 轨道环 -->
+              <circle class="empty-ring" cx="168" cy="78" r="26" stroke="#10B981" stroke-width="1.4" />
+              <circle class="empty-ring empty-ring-2" cx="168" cy="78" r="26" stroke="#10B981" stroke-width="1.2" />
+              <circle class="empty-orbit" cx="168" cy="78" r="34" stroke="#10B981" stroke-opacity="0.28"
+                stroke-width="1.2" stroke-dasharray="5 6" />
+              <g class="empty-prism-core">
+                <rect x="144" y="54" width="48" height="48" rx="14" fill="url(#emptyPrismFill)" />
+                <rect x="144.75" y="54.75" width="46.5" height="46.5" rx="13.25" stroke="#FFFFFF" stroke-opacity="0.28"
+                  stroke-width="1.2" />
+                <g clip-path="url(#emptyPrismClip)">
+                  <rect class="empty-scan-beam" x="144" y="42" width="48" height="16" fill="url(#emptyScanGrad)" />
+                </g>
+                <path d="M168 67.5 L170.7 75.3 L178.5 78 L170.7 80.7 L168 88.5 L165.3 80.7 L157.5 78 L165.3 75.3 Z"
+                  fill="#FFFFFF" />
+              </g>
+
+              <!-- 右侧卡片 1：无水印视频 -->
+              <g class="empty-card empty-card-1">
+                <rect x="246" y="19" width="96" height="34" rx="9" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" />
+                <rect x="254" y="26" width="20" height="20" rx="6" fill="#ECFDF5" />
+                <path d="M261.8 32.4 L268.2 36 L261.8 39.6 Z" fill="#059669" />
+                <rect x="281" y="30" width="44" height="4.2" rx="2.1" fill="#94A3B8" />
+                <rect x="281" y="38.2" width="28" height="3.4" rx="1.7" fill="#E2E8F0" />
+              </g>
+
+              <!-- 右侧卡片 2：高清原图 -->
+              <g class="empty-card empty-card-2">
+                <rect x="260" y="61" width="92" height="34" rx="9" fill="#FFFFFF" stroke="#D1FAE5" stroke-width="1.3" />
+                <rect x="268" y="68" width="20" height="20" rx="6" fill="#E0F2FE" />
+                <circle cx="274.5" cy="74.5" r="2" fill="#0284C7" />
+                <path d="M270.5 84.5 L275 79.5 L278.5 82.5 L282 78.5 L285.5 84.5 Z" fill="#0EA5E9" />
+                <rect x="295" y="72" width="42" height="4.2" rx="2.1" fill="#64748B" />
+                <rect x="295" y="80.2" width="24" height="3.4" rx="1.7" fill="#CBD5E1" />
+              </g>
+
+              <!-- 右侧卡片 3：文案导出 -->
+              <g class="empty-card empty-card-3">
+                <rect x="246" y="103" width="96" height="34" rx="9" fill="#FFFFFF" stroke="#E2E8F0"
+                  stroke-width="1.2" />
+                <rect x="254" y="110" width="20" height="20" rx="6" fill="#FEF3C7" />
+                <path d="M259 116.5 H269 M259 120 H267 M259 123.5 H265" stroke="#D97706" stroke-width="1.6"
+                  stroke-linecap="round" />
+                <rect x="281" y="114" width="40" height="4.2" rx="2.1" fill="#94A3B8" />
+                <rect x="281" y="122.2" width="32" height="3.4" rx="1.7" fill="#E2E8F0" />
+              </g>
+
+              <!-- 点缀微闪星芒 -->
+              <path class="empty-spark empty-spark-1"
+                d="M124 38 L125.4 41.6 L129 43 L125.4 44.4 L124 48 L122.6 44.4 L119 43 L122.6 41.6 Z" fill="#10B981" />
+              <path class="empty-spark empty-spark-2"
+                d="M222 126 L223.1 128.9 L226 130 L223.1 131.1 L222 134 L220.9 131.1 L218 130 L220.9 128.9 Z"
+                fill="#34D399" />
+            </svg>
+          </div>
+          <p class="empty-title">粘贴任意平台分享链接，一键提取原素材</p>
+          <div class="empty-caps">
+            <span class="empty-cap">无水印视频</span>
+            <span class="empty-cap">高清原图</span>
+            <span class="empty-cap">文案一键导出</span>
+          </div>
         </div>
       </section>
     </div>
@@ -249,19 +372,22 @@
   <div id="lightbox" class="lightbox" hidden role="dialog" aria-modal="true" aria-label="图片预览">
     <button id="lightboxClose" class="lightbox-close" type="button" aria-label="关闭预览">×</button>
     <button id="lightboxPrev" class="lightbox-nav lightbox-prev" type="button" aria-label="上一张">
-      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4"
+        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M15 18l-6-6 6-6" />
       </svg>
     </button>
     <button id="lightboxNext" class="lightbox-nav lightbox-next" type="button" aria-label="下一张">
-      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4"
+        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M9 6l6 6-6 6" />
       </svg>
     </button>
     <img id="lightboxImg" alt="大图预览" referrerpolicy="no-referrer">
     <div id="lightboxCaption" class="lightbox-caption"></div>
     <button id="lightboxDownload" class="lightbox-download" type="button">
-      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2"
+        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
         <path d="M7 10l5 5 5-5" />
         <path d="M12 15V3" />

@@ -2022,25 +2022,137 @@ body {
     display: flex;
     align-items: center;
     justify-content: center;
-    min-height: 360px;
+    min-height: 340px;
     padding: 36px 24px;
+    background:
+      radial-gradient(circle, rgba(15, 23, 42, 0.055) 1px, transparent 1px) 0 0 / 18px 18px,
+      linear-gradient(180deg, rgba(255, 255, 255, 0.76) 0%, rgba(248, 250, 252, 0.56) 100%);
+    border: 1.5px dashed rgba(15, 23, 42, 0.13);
+    box-shadow: none;
+    transition: border-color .22s, background-color .22s;
+  }
+
+  .result-empty:hover {
+    border-color: rgba(5, 150, 105, 0.28);
   }
 
   .result-empty-body {
     text-align: center;
-    max-width: 420px;
+    max-width: 440px;
+    width: 100%;
+  }
+
+  .empty-stage {
+    width: 100%;
+    max-width: 360px;
+    margin: 0 auto 14px;
+  }
+
+  .empty-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+
+  .empty-track {
+    animation: empty-dash 2.2s linear infinite;
+  }
+
+  .empty-track-out {
+    animation-duration: 2.8s;
+  }
+
+  .empty-signal-dot {
+    animation: empty-signal 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+
+  .empty-node-link {
+    animation: empty-float-sm 3.8s ease-in-out infinite;
+  }
+
+  .empty-ring {
+    transform-origin: 168px 78px;
+    animation: empty-ripple 3s ease-out infinite;
+  }
+
+  .empty-ring-2 {
+    animation-delay: 1.5s;
+  }
+
+  .empty-orbit {
+    transform-origin: 168px 78px;
+    animation: empty-spin 20s linear infinite;
+  }
+
+  .empty-scan-beam {
+    animation: empty-scan 2.8s ease-in-out infinite;
+  }
+
+  .empty-card {
+    transition: translate .32s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .empty-card-1 {
+    animation: empty-float-card 3.6s ease-in-out infinite;
+  }
+
+  .empty-card-2 {
+    animation: empty-float-card 3.6s ease-in-out -1.2s infinite;
+  }
+
+  .empty-card-3 {
+    animation: empty-float-card 3.6s ease-in-out -2.4s infinite;
+  }
+
+  .result-empty:hover .empty-card-1 {
+    translate: 4px -3px;
+  }
+
+  .result-empty:hover .empty-card-2 {
+    translate: 6px 0;
+  }
+
+  .result-empty:hover .empty-card-3 {
+    translate: 4px 3px;
+  }
+
+  .empty-spark {
+    transform-origin: center;
+    transform-box: fill-box;
+    animation: empty-twinkle 2.6s ease-in-out infinite;
+  }
+
+  .empty-spark-2 {
+    animation-delay: 1.3s;
   }
 
   .result-empty-body .empty-title {
-    margin: 0 0 6px;
+    margin: 0 0 12px;
     font-size: 14.5px;
     font-weight: 600;
     color: var(--ink-2);
+    letter-spacing: -0.01em;
   }
 
-  .empty-sub {
-    margin: 0;
-    font-size: 12.5px;
+  .empty-caps {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .empty-cap {
+    display: inline-flex;
+    align-items: center;
+    height: 24px;
+    padding: 0 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.85);
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    font-size: 11.5px;
+    font-weight: 500;
     color: var(--ink-3);
   }
 
@@ -2253,6 +2365,105 @@ body {
     font-size: 13px;
     background: rgba(15, 23, 42, 0.9);
     box-shadow: 0 10px 28px -6px rgba(15, 23, 42, 0.22);
+  }
+}
+
+@keyframes empty-dash {
+  to {
+    stroke-dashoffset: -18;
+  }
+}
+
+@keyframes empty-signal {
+  0% {
+    transform: translateX(0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(42px);
+    opacity: 0;
+  }
+}
+
+@keyframes empty-float-sm {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes empty-float-card {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes empty-ripple {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.45;
+  }
+  100% {
+    transform: scale(1.62);
+    opacity: 0;
+  }
+}
+
+@keyframes empty-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes empty-scan {
+  0%, 100% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  95% {
+    transform: translateY(58px);
+    opacity: 0;
+  }
+}
+
+@keyframes empty-twinkle {
+  0%, 100% {
+    transform: scale(0.75);
+    opacity: 0.3;
+  }
+  50% {
+    transform: scale(1.15);
+    opacity: 0.95;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .empty-track,
+  .empty-signal-dot,
+  .empty-node-link,
+  .empty-ring,
+  .empty-orbit,
+  .empty-scan-beam,
+  .empty-card,
+  .empty-spark {
+    animation: none !important;
   }
 }
 
