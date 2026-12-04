@@ -1219,10 +1219,11 @@ function createEntryRow(h, prefix, tailEl) {
   row.className = prefix === 'recent' ? 'recent-row' : 'history-item';
 
   // 缩略图：封面 > 首图 > 视频封面；拿不到就回落到平台图标。
+  // 列表只用小图（url 预览版），不用高清原图（originalUrl），否则 48px 的小图也要下整张原图，打开太慢。
   const d = h.data || {};
   const thumbUrl =
     d.coverUrl ||
-    (d.images && d.images[0] && (d.images[0].originalUrl || d.images[0].url)) ||
+    (d.images && d.images[0] && (d.images[0].url || d.images[0].originalUrl)) ||
     (d.video && d.video.coverUrl) ||
     '';
   const thumb = document.createElement('div');
@@ -1230,6 +1231,7 @@ function createEntryRow(h, prefix, tailEl) {
   if (thumbUrl) {
     const img = document.createElement('img');
     img.loading = 'lazy';
+    img.decoding = 'async';
     img.referrerPolicy = 'no-referrer';
     img.alt = '';
     img.src = fileUrl(thumbUrl, '', 'inline');
