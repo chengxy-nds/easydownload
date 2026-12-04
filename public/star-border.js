@@ -498,28 +498,6 @@
     };
   }
 
-  // Auto-attach to the header brand mark, desktop and mobile.
-  // White star orbiting the 28px green mark; radius 6 matches the mark.
-  function init() {
-    var mark = document.querySelector('.brand-mark');
-    if (!mark) return;
-    attachStarBorder(mark, {
-      color: '#ffffff',
-      trailColor: '#ffffff',
-      duration: 4,
-      thickness: 1,
-      radius: 6,
-      trailLength: 0.3,
-      stars: 1,
-      glow: 0.6,
-      sparkle: false,
-      direction: 'clockwise',
-      hover: 'lap',
-      clickPulse: true,
-      theme: 'dark'
-    });
-  }
-
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
-  else init();
+  // Expose the attacher; callers (app.js) decide which element gets the star.
+  window.createStarBorder = attachStarBorder;
 })();

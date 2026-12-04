@@ -6,6 +6,39 @@ const inputEl = $('input'), parseBtn = $('parseBtn'), pasteBtn = $('pasteBtn'), 
 const parseBtnLabel = $('parseBtnLabel');
 const clearInlineBtn = $('clearInlineBtn');
 
+/* ---------- 输入框星光边框：StarBorder，只在电脑端生效 ---------- */
+(function initSearchStarBorder() {
+  var row = document.getElementById('searchBarRow');
+  if (!row || typeof window.createStarBorder !== 'function') return;
+  // 电脑端才有：宽屏 + 能悬停。手机上输入框是另外一套布局，不套这个。
+  var desktop = window.matchMedia('(min-width: 860px) and (hover: hover)');
+  var destroy = null;
+  function apply() {
+    if (desktop.matches && !destroy) {
+      destroy = window.createStarBorder(row, {
+        color: '#059669',
+        trailColor: '#059669',
+        duration: 5,
+        direction: 'clockwise',
+        stars: 1,
+        trailLength: 0.3,
+        thickness: 1.5,
+        radius: 24,
+        glow: 0.6,
+        sparkle: false,
+        hover: 'lap',
+        clickPulse: true,
+        theme: 'light'
+      });
+    } else if (!desktop.matches && destroy) {
+      destroy();
+      destroy = null;
+    }
+  }
+  apply();
+  if (desktop.addEventListener) desktop.addEventListener('change', apply);
+})();
+
 /* ---------- 立即解析按钮的镜面光效：SpecularButton，桌面 + 手机都生效 ---------- */
 (function initParseSpecular() {
   if (!parseBtn || typeof window.createSpecularButton !== 'function') return;

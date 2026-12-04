@@ -1,0 +1,19 @@
+/* StarBorder (React Bits) — vanilla port: only the stacking + canvas.
+   The element keeps its own background/text/border; this file just gives
+   it a stacking context and positions the 2D canvas 48px past every edge
+   (pointer-events:none, never blocks clicks or typing). The star travels
+   on the border; the label/text stays above the canvas. */
+.star-border {
+  position: relative;
+  isolation: isolate;
+}
+
+.star-border__light {
+  position: absolute;
+  top: -48px;
+  left: -48px;
+  z-index: -1;
+  width: calc(100% + 96px);
+  height: calc(100% + 96px);
+  pointer-events: none;
+}
