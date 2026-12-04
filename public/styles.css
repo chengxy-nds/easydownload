@@ -125,10 +125,10 @@ body {
   box-shadow: var(--shadow-card);
 }
 
-/* 结果区空状态（粘贴一条链接…）：不要白卡背景和阴影，只留居中文字 */
+/* 结果区空状态（粘贴一条链接…）：不要白卡背景和阴影，只留居中文字 + 细边框 */
 #resultEmpty {
   background: transparent;
-  border: none;
+  border: 1px solid var(--card-border);
   box-shadow: none;
 }
 
