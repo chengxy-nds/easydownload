@@ -1119,6 +1119,10 @@ async function doParse(loadingText) {
 
 parseBtn.addEventListener('click', doParse);
 inputEl.addEventListener('input', updateInputPlatform);
+// 粘贴长文案后滚回开头：光标在末尾会把输入框滚到尾部，只剩半截尾巴，滚回开头才能看到标题和链接
+inputEl.addEventListener('paste', () => {
+  requestAnimationFrame(() => { inputEl.scrollLeft = 0; });
+});
 inputEl.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !parseBtn.disabled) {
     e.preventDefault();

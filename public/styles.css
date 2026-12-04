@@ -399,7 +399,16 @@ body {
   background: transparent;
   color: var(--ink);
   resize: none;
-  overflow: hidden;
+  /* 单行横向滚动：长文案不再换行藏到看不见的第二行，滚动条藏起来保持胶囊干净 */
+  white-space: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.search-box textarea::-webkit-scrollbar {
+  display: none;
 }
 
 .search-box textarea:focus {
