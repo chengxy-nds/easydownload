@@ -4427,9 +4427,27 @@ async function parseReddit(inputUrl) {
   let info = extractRedditInfoFromUrl(inputUrl);
   let resolved = inputUrl;
   if (info && info.kind === 'share') {
-    // 分享短链 /r/<sub>/s/<code> 本身不含帖子 ID，必须跟随跳转拿到 /comments/<id>。
-    // 机房 IP 有时会被 Reddit 挡住跳转页，所以桌面 UA 与手机 UA 各试一次，
-    // 并从 finalUrl、canonical、og:url、页面正文里多处找 /comments/<id>。
+    // 分享短链 /r/<sub>/s/<code> 本身不含帖子 ID，必须拿到跳转后的 /comments/<id>。
+    // 优先用 redirect:'manual' 直接读 301/302 的 Location 头（不拉帖子页，最稳）；
+    // 再用桌面/手机 UA 跟随跳转，从 finalUrl、canonical、og:url、正文里找 ID。
+    try {
+      const headRes = await request({
+        url: inputUrl,
+        method: 'GET',
+        header: { 'User-Agent': DESKTOP_UA },
+        dataType: 'text',
+        timeout: FETCH_TIMEOUT_MS,
+        redirect: 'manual',
+      });
+      const loc = (headRes.header && (headRes.header.location || headRes.header.Location)) || '';
+      if (loc) {
+        resolved = loc;
+        const f0 = extractRedditInfoFromUrl(loc);
+        if (f0 && f0.kind === 'id') info = f0;
+      }
+    } catch (e) {
+      // 换跟随跳转再试
+    }
     const shareUAs = [DESKTOP_UA, MOBILE_UA];
     for (let i = 0; i < shareUAs.length && info.kind !== 'id'; i++) {
       try {
