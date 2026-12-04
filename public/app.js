@@ -1502,6 +1502,8 @@ function setHistoryFilter(value) {
 $('clearHistoryBtn').addEventListener('click', () => {
   try { localStorage.removeItem(HISTORY_KEY); } catch { }
   setHistoryFilter('all');
+  // 清空历史时结果区域也一起清空
+  clearCurrentResult();
   renderHomeWidgets();
   showToast('历史已清空', { ms: 2000 });
 });
