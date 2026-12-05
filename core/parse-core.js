@@ -282,8 +282,30 @@ async function getBuffer(url, headers, timeoutMs) {
   };
 }
 
+/** 清理粘贴来的链接：有些平台（微信/小红书等）复制出来的 URL 会带全角标点、HTML 实体或不可见字符，
+    直接拿去解析会乱码或认不出。先把全角转半角、实体解开、不可见字符去掉，再提取链接。 */
+function cleanUrlText(s) {
+  if (typeof s !== 'string') return s;
+  return s
+    .replace(/[‌​‌‍⁠﻿ ]/g, '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/：/g, ':')
+    .replace(/／/g, '/')
+    .replace(/？/g, '?')
+    .replace(/＆/g, '&')
+    .replace(/＝/g, '=')
+    .replace(/％/g, '%')
+    .replace(/＃/g, '#')
+    .replace(/＋/g, '+');
+}
+
 function extractUrls(text) {
-  const found = String(text || '').match(/https?:\/\/[^\s"'<>）】]+/g) || [];
+  const cleaned = cleanUrlText(String(text || ''));
+  const found = cleaned.match(/https?:\/\/[^\s"'<>）】。、，；！]+/g) || [];
   return found.map((u) => u.replace(/[.,;!?]+$/, ''));
 }
 

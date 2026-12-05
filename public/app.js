@@ -6,6 +6,27 @@ const inputEl = $('input'), parseBtn = $('parseBtn'), pasteBtn = $('pasteBtn'), 
 const parseBtnLabel = $('parseBtnLabel');
 const clearInlineBtn = $('clearInlineBtn');
 
+/* 清理粘贴来的链接：有些平台复制出来的 URL 会带全角标点、HTML 实体或不可见字符，
+   直接显示/解析会乱码。粘贴时就地清理，用户在输入框里看到的就是干净链接。 */
+function cleanPastedText(s) {
+  if (typeof s !== 'string') return s;
+  return s
+    .replace(/[‌​‌‍⁠﻿ ]/g, '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/：/g, ':')
+    .replace(/／/g, '/')
+    .replace(/？/g, '?')
+    .replace(/＆/g, '&')
+    .replace(/＝/g, '=')
+    .replace(/％/g, '%')
+    .replace(/＃/g, '#')
+    .replace(/＋/g, '+');
+}
+
 /* ---------- 输入框星光边框：StarBorder，只在电脑端且空闲无内容时生效 ---------- */
 let syncSearchStarBorder = () => {};
 (function initSearchStarBorder() {
@@ -1649,6 +1670,9 @@ function afterNextPaint() {
 /* ---------- 解析 ---------- */
 async function doParse(loadingText) {
   if (parseBtn.disabled) return;
+  // 发之前再清理一次（兜底：用户手动输入的链接也可能带全角/实体字符）
+  inputEl.value = cleanPastedText(inputEl.value);
+  updateInputPlatform();
   const value = inputEl.value.trim();
   if (!value) {
     showToast('请先粘贴链接', { ms: 2000 });
@@ -1694,7 +1718,11 @@ parseBtn.addEventListener('click', doParse);
 inputEl.addEventListener('input', updateInputPlatform);
 // 粘贴长文案后滚回开头：光标在末尾会把输入框滚到底部，只剩半截尾巴，滚回开头才能看到标题和链接
 inputEl.addEventListener('paste', () => {
-  requestAnimationFrame(() => { inputEl.scrollTop = 0; });
+  requestAnimationFrame(() => {
+    inputEl.value = cleanPastedText(inputEl.value);
+    inputEl.scrollTop = 0;
+    updateInputPlatform();
+  });
 });
 inputEl.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !parseBtn.disabled) {
@@ -1748,7 +1776,7 @@ pasteBtn.addEventListener('click', async () => {
     const text = await navigator.clipboard.readText();
     if (text) {
       lastAutoPasted = text;
-      inputEl.value = text;
+      inputEl.value = cleanPastedText(text);
       updateInputPlatform();
       showToast('已粘贴', { ms: 1500 });
     } else {
@@ -1772,7 +1800,7 @@ inputEl.addEventListener('focus', async () => {
     const text = await navigator.clipboard.readText();
     if (text && text !== lastAutoPasted && /https?:\/\//i.test(text)) {
       lastAutoPasted = text;
-      inputEl.value = text;
+      inputEl.value = cleanPastedText(text);
       updateInputPlatform();
     }
   } catch {
