@@ -105,7 +105,7 @@ function toResult(tpl, templateId, shareUrl) {
       qualityLabel: 'HD',
     } : null,
     duration: Math.round(Number(tpl.duration || 0) / 1000) || 0,
-    audioUrl: null,
+    audioUrl: (tpl.music_info && tpl.music_info.play_url) || null,
     audioNote: null,
     videoNote: null,
     imageNote: null,

@@ -38,6 +38,10 @@ const PLATFORM_CDN = [
     ],
   },
   {
+    referer: 'https://lv.ulikecam.com/',
+    suffixes: ['vlabvod.com'],
+  },
+  {
     referer: 'https://www.xiaohongshu.com/',
     suffixes: ['xhscdn.com', 'rednotecdn.com', 'xiaohongshu.com'],
   },
