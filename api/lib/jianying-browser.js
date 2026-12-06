@@ -11,9 +11,11 @@
  * Chromium 用 @sparticuz/chromium-min：包体只有 72K，不占部署体积；
  * 首次冷启动时从 GitHub Releases 下载 chromium pack（74MB）解压到 /tmp，
  * 之后同容器复用 /tmp/chromium，不再下载。Vercel maxDuration 60s。
+ *
+ * 注意：@sparticuz/chromium-min 是纯 ESM 包，Vercel 的 CommonJS 函数里
+ * 不能 require() 它，必须在函数内动态 import()（2026-12-06 线上实测
+ * require 报错 "require() of ES Module ... not supported"）。
  */
-const chromium = require('@sparticuz/chromium-min').default;
-const puppeteer = require('puppeteer-core');
 
 const CHROMIUM_PACK_URL = 'https://github.com/Sparticuz/chromium/releases/download/v158.0.0/chromium-v158.0.0-pack.x64.tar';
 const MULTI_GET_TEMPLATES = 'multi_get_templates';
@@ -91,6 +93,9 @@ async function parseJianyingTemplate(shareUrl) {
   }
   let browser = null;
   try {
+    // ESM 包动态导入（见文件头注释），同时保持懒加载：普通解析不付成本。
+    const chromium = (await import('@sparticuz/chromium-min')).default;
+    const puppeteer = (await import('puppeteer-core')).default;
     const launchArgs = [...chromium.args, '--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'];
     // 仅本地测试用：沙箱出口要走代理时设 JIANYING_PROXY=http://127.0.0.1:18080；
     // Vercel 上不设，直连。
