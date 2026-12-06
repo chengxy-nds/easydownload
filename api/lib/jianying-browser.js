@@ -32,6 +32,36 @@ function extractTemplateId(shareUrl) {
   }
 }
 
+// 和 core/parse-core.js 的 cleanUrlText / extractUrls 同一套清理逻辑
+// （浏览器通道不经过 core，这里自带一份）。
+function cleanUrlText(s) {
+  if (typeof s !== 'string') return s;
+  return s
+    .replace(/[\u200B-\u200D\uFEFF\u00A0]/g, '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/：/g, ':')
+    .replace(/／/g, '/')
+    .replace(/？/g, '?')
+    .replace(/＆/g, '&')
+    .replace(/＝/g, '=')
+    .replace(/％/g, '%')
+    .replace(/＃/g, '#')
+    .replace(/＋/g, '+');
+}
+
+// 用户常从剪映 App 粘贴整段分享文字（文案 + 链接），先提出干净的分享链接。
+function extractShareUrl(input) {
+  const cleaned = cleanUrlText(String(input || ''));
+  const found = cleaned.match(/https?:\/\/[^\s"'<>）】。、，；！]+/g) || [];
+  const hit = found.find((u) => /ulikecam\.com/i.test(u));
+  if (hit) return hit.replace(/[.,;!?]+$/, '');
+  return cleaned.trim();
+}
+
 function pickTemplate(data, templateId) {
   const list = (data && data.data && Array.isArray(data.data.templates)) ? data.data.templates : [];
   if (!list.length) return null;
@@ -87,9 +117,12 @@ function toResult(tpl, templateId, shareUrl) {
  * 返回标准解析结果；失败返回 {ok:false, errorCode, error}。
  */
 async function parseJianyingTemplate(shareUrl) {
-  const templateId = extractTemplateId(shareUrl);
+  // 先提出干净的分享链接：用户粘贴的常是整段分享文字（文案 + 链接），
+  // 直接拿整段文字当 URL 去 page.goto 会报 "Cannot navigate to invalid URL"。
+  const cleanUrl = extractShareUrl(shareUrl);
+  const templateId = extractTemplateId(cleanUrl);
   if (!templateId) {
-    return { ok: false, errorCode: 'bad_link', error: '没认出剪映模板链接，缺少 template_id。' };
+    return { ok: false, errorCode: 'bad_link', error: '没认出剪映模板链接，请粘贴 App 里复制的完整分享链接。' };
   }
   let browser = null;
   try {
@@ -121,7 +154,7 @@ async function parseJianyingTemplate(shareUrl) {
         captured = await res.text();
       } catch (_) { /* ignore */ }
     });
-    await page.goto(shareUrl, { waitUntil: 'domcontentloaded', timeout: PAGE_TIMEOUT_MS });
+    await page.goto(cleanUrl, { waitUntil: 'domcontentloaded', timeout: PAGE_TIMEOUT_MS });
     // 等接口返回（页面是 SPA，接口在 JS 跑起来后才发）
     const t0 = Date.now();
     while (!captured && Date.now() - t0 < 25000) {
@@ -143,9 +176,12 @@ async function parseJianyingTemplate(shareUrl) {
     if (!tpl || !tpl.video_url) {
       return { ok: false, errorCode: 'jianying_no_video', error: '这个剪映模板没有拿到视频地址，请重试一次。' };
     }
-    return toResult(tpl, templateId, shareUrl);
+    return toResult(tpl, templateId, cleanUrl);
   } catch (e) {
     const msg = (e && e.message) || '未知错误';
+    if (/invalid URL/i.test(msg)) {
+      return { ok: false, errorCode: 'bad_link', error: '没认出剪映分享链接，请粘贴 App 里复制的完整分享链接。' };
+    }
     if (/timeout/i.test(msg)) {
       return { ok: false, errorCode: 'jianying_timeout', error: '剪映模板页加载超时，请重试一次。' };
     }
@@ -157,4 +193,4 @@ async function parseJianyingTemplate(shareUrl) {
   }
 }
 
-module.exports = { parseJianyingTemplate, extractTemplateId, CHROMIUM_PACK_URL };
+module.exports = { parseJianyingTemplate, extractTemplateId, extractShareUrl, CHROMIUM_PACK_URL };
