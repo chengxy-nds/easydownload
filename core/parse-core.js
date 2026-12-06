@@ -83,6 +83,7 @@ const PLATFORM_HOSTS = {
   reddit: ['reddit.com', 'redd.it'],
   tiktok: ['tiktok.com'],
   channels: ['channels.weixin.qq.com', 'finder.video.qq.com'],
+  jianying: ['ulikecam.com'],
 };
 
 function extractHost(url) {
@@ -4833,6 +4834,7 @@ function detectPlatform(url) {
   if (isInstagramUrl(u)) return 'instagram';
   if (isRedditUrl(u)) return 'reddit';
   if (isTikTokUrl(u)) return 'tiktok';
+  if (hostMatches(u, PLATFORM_HOSTS.jianying)) return 'jianying';
   return null;
 }
 
@@ -4857,6 +4859,15 @@ async function parseNote(input) {
       ok: false,
       errorCode: 'channels_unsupported',
       error: '微信视频号不支持网页/小程序链接解析：视频号无公开外部链接且视频流为客户端加密，需要桌面端本地代理抓包解密，当前工具无法实现。',
+    };
+  }
+  if (target === 'jianying') {
+    // 剪映模板页是 JS 壳，数据接口要页面自己的 byted_acrawler SDK 签名；
+    // 共享核心跑不了浏览器，交给服务端 api/parse.js 的浏览器通道。
+    return {
+      ok: false,
+      errorCode: 'jianying_needs_server',
+      error: '剪映模板需要服务端浏览器解析，请通过网页版解析。',
     };
   }
   try {

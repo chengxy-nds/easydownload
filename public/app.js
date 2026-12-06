@@ -243,6 +243,7 @@ const PLATFORM_META = {
   tiktok: { name: 'TikTok', icon: 'picon-9' },
   pipixia: { name: '皮皮虾', icon: 'picon-10' },
   toutiao: { name: '今日头条', icon: 'picon-11' },
+  jianying: { name: '剪映', icon: 'picon-12' },
 };
 
 function platformMeta(p) {
@@ -268,6 +269,7 @@ const PLATFORM_HOST_RULES = [
   ['tiktok', ['tiktok.com']],
   ['pipixia', ['pipix.com']],
   ['toutiao', ['toutiao.com']],
+  ['jianying', ['ulikecam.com']],
   ['weibo', ['weibo.com', 'weibo.cn', 't.cn']],
 ];
 

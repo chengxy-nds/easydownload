@@ -29,6 +29,7 @@ const PLATFORM_CDN = [
       'douyinpic.com',
       'douyinvod.com',
       'zjcdn.com',
+      'bytecdn.com',
       'bytecdn.cn',
       'pstatp.com',
       'snssdk.com',

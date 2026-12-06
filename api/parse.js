@@ -105,6 +105,22 @@ module.exports = async function handler(req, res) {
     }
   }
   const input = String((body && body.input) || '').trim();
+  // 剪映模板：共享核心跑不了浏览器，服务端用真实浏览器打开分享页，
+  // 让页面自己的 byted_acrawler SDK 签名后拦截 multi_get_templates 响应。
+  // 懒加载浏览器模块，普通解析不付 Chromium 冷启动。
+  if (/ulikecam\.com/i.test(input)) {
+    try {
+      const { parseJianyingTemplate } = require('./lib/jianying-browser');
+      const result = await parseJianyingTemplate(input);
+      return res.status(200).json(result);
+    } catch (e) {
+      return res.status(200).json({
+        ok: false,
+        errorCode: 'jianying_error',
+        error: '剪映模板解析失败：' + ((e && e.message) || '未知错误') + '，请重试一次。',
+      });
+    }
+  }
   const result = await core.parseNote(input);
   if (!result.ok && (result.errorCode === 'bad_input' || result.errorCode === 'bad_link')) {
     return res.status(400).json(result);

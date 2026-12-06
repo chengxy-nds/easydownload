@@ -13,5 +13,9 @@
     "test:core": "node miniprogram/test/test-parse.js",
     "test:api": "node test/test-api.js",
     "test": "node scripts/sync-core.js --check && node test/test-api.js && node miniprogram/test/test-parse.js"
+  },
+  "dependencies": {
+    "@sparticuz/chromium-min": "^158.0.0",
+    "puppeteer-core": "^26.0.0"
   }
 }
