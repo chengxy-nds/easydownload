@@ -1142,19 +1142,22 @@ function render(data) {
     player.dataset.proxied = '';
     player.onerror = null;
     if (hasVideo) {
+      // 有 previewUrl（剪映干净原片是 HEVC，预览会卡）时播放器用 H.264 预览地址，
+      // 下载仍用 data.video.url（干净地址）。
+      const playUrl = (data.video.previewUrl || data.video.url);
       const posterUrl = data.video.coverUrl || data.coverUrl || '';
       player.onerror = () => {
         if (player.dataset.proxied) return;
         player.dataset.proxied = '1';
-        player.src = fileUrl(data.video.url, '', 'inline');
+        player.src = fileUrl(playUrl, '', 'inline');
         if (posterUrl) player.poster = fileUrl(posterUrl, '', 'inline');
       };
       // X/Instagram/Reddit/TikTok 的 CDN 国内直连会被墙，直接走代理，免得播不出来
-      if (needsProxy(data.video.url)) {
+      if (needsProxy(playUrl)) {
         player.dataset.proxied = '1';
-        player.src = fileUrl(data.video.url, '', 'inline');
+        player.src = fileUrl(playUrl, '', 'inline');
       } else {
-        player.src = data.video.url;
+        player.src = playUrl;
       }
       if (posterUrl) {
         player.poster = needsProxy(posterUrl) ? fileUrl(posterUrl, '', 'inline') : posterUrl;

@@ -142,6 +142,9 @@ function toResult(tpl, templateId, shareUrl, cleanVideoUrl) {
   const aweme = author.aweme_info || {};
   // 干净原片优先；App 接口拿不到时回退到网页的带水印预览地址。
   const videoUrl = cleanVideoUrl || tpl.video_url || '';
+  // 预览用带水印的 H.264 原地址：干净原片是 HEVC，手机浏览器软解很慢，
+  // 预览会卡；下载仍用干净地址（存文件不需要解码）。
+  const previewUrl = (cleanVideoUrl && tpl.video_url && tpl.video_url !== cleanVideoUrl) ? tpl.video_url : null;
   const coverUrl = tpl.cover_url || '';
   const title = tpl.title || tpl.short_title || '';
   const tags = [];
@@ -167,6 +170,7 @@ function toResult(tpl, templateId, shareUrl, cleanVideoUrl) {
     images: [],
     video: videoUrl ? {
       url: videoUrl,
+      previewUrl: previewUrl,
       coverUrl: coverUrl || null,
       qualityLabel: 'HD',
     } : null,
