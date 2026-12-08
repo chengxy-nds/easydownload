@@ -1725,7 +1725,12 @@ function lishipinStatusViaFetch(id) {
   const url = 'https://www.pearvideo.com/videoStatus.jsp?contId=' + id + '&mrd=' + Math.random();
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('fetch timeout')), 10000);
-    fetch(url, { headers: { 'Accept': 'application/json, */*' } })
+    // 梨视频接口认播放器 Ajax 上下文：必须带 X-Requested-With，且 Referer 要是分享页，
+    // 否则直接访问会回 resultCode 5“文章已下线”。Referer 用 fetch 的 referrer 选项指定。
+    fetch(url, {
+      headers: { 'Accept': 'application/json, */*', 'X-Requested-With': 'XMLHttpRequest' },
+      referrer: 'https://www.pearvideo.com/video_' + id,
+    })
       .then((r) => r.json())
       .then((d) => { clearTimeout(timer); resolve(d); })
       .catch((e) => { clearTimeout(timer); reject(e); });

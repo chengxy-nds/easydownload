@@ -2416,7 +2416,7 @@ async function parseLishipin(inputUrl) {
   try {
     const st = await getJson(
       'https://www.pearvideo.com/videoStatus.jsp?contId=' + id + '&mrd=' + Math.random(),
-      { 'User-Agent': MOBILE_UA, Referer: shareUrl, Accept: 'application/json, */*' }
+      { 'User-Agent': MOBILE_UA, Referer: shareUrl, Accept: 'application/json, */*', 'X-Requested-With': 'XMLHttpRequest' }
     );
     const data = st && st.data;
     if (data && String(data.resultCode) === '1' && data.videoInfo) {
