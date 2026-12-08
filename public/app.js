@@ -41,15 +41,15 @@ let syncSearchStarBorder = () => {};
     var hasContent = !!(inputEl && inputEl.value.trim().length > 0);
     if (desktop.matches && !destroy && !focused && !hasContent) {
       destroy = window.createStarBorder(row, {
-        color: '#059669',
+        color: '#ffffff',
         trailColor: '#059669',
-        duration: 5,
+        duration: 4,
         direction: 'clockwise',
-        stars: 1,
-        trailLength: 0.3,
-        thickness: 1.5,
+        stars: 2,
+        trailLength: 0.5,
+        thickness: 2,
         radius: 16,
-        glow: 0.6,
+        glow: 1,
         sparkle: false,
         hover: 'lap',
         clickPulse: true,
