@@ -1502,6 +1502,34 @@ async function main() {
   check('Reddit detectPlatform 识别分享短链', parse.detectPlatform('https://www.reddit.com/r/nextfuckinglevel/s/y5YtxZETKt') === 'reddit');
   check('梨视频 detectPlatform 识别 video_ 长链', parse.detectPlatform('https://www.pearvideo.com/video_1001481') === 'lishipin');
   check('梨视频长链取 id', parse.extractLishipinId('https://www.pearvideo.com/video_1001481') === '1001481');
+  check('腾讯频道 detectPlatform 识别 pd.qq.com 长链', parse.detectPlatform('https://pd.qq.com/g/pd00101699/post/B_76271d6a084e06001441152208377611990X60') === 'pindao');
+  check('腾讯频道长链取帖子 id（35 位 hex）', parse.extractPindaoPostId('https://pd.qq.com/g/pd00101699/post/B_76271d6a084e06001441152208377611990X60?subc=639926594') === '76271d6a084e06001441152208377611990');
+  check('腾讯频道 duration 换算：PT31H7M17S → 112 秒', parse.parsePindaoDuration('PT31H7M17S') === 112);
+  check('绿洲 detectPlatform 识别 m.oasis.weibo.cn 长链', parse.detectPlatform('https://m.oasis.weibo.cn/v1/h5/share?sid=4497689997350015') === 'oasis');
+  check('绿洲链接不被误认成微博', parse.detectPlatform('https://m.oasis.weibo.cn/v1/h5/share?sid=4497689997350015') !== 'weibo');
+  check('绿洲长链取 sid', parse.extractOasisSid('https://m.oasis.weibo.cn/v1/h5/share?sid=4497689997350015&luicode=10000011') === '4497689997350015');
+  check('绿洲时长换算：04:14 → 254 秒', parse.oasisDurationSeconds('04:14') === 254);
+  check('绿洲图片 nmw690 → orj1080', parse.oasisHdUrl('https://lz.sinaimg.cn/nmw690/6ade4348gy3gpjjhoh90zj20zk0zke1d.jpg') === 'https://lz.sinaimg.cn/orj1080/6ade4348gy3gpjjhoh90zj20zk0zke1d.jpg');
+  check('美拍 detectPlatform 识别 meipai.com 长链', parse.detectPlatform('https://www.meipai.com/media/1132146237') === 'meipai');
+  check('美拍长链取 id（10 位）', parse.extractMeipaiId('https://www.meipai.com/media/1132146237') === '1132146237');
+  check('美拍长链取 id（19 位）', parse.extractMeipaiId('https://www.meipai.com/media/6731501866700535391') === '6731501866700535391');
+  check(
+    '美拍 video 解混淆：去 junk + base64 得 mvvideo 地址',
+    parse.meipaiDecodeVideo('7761Ly9tdkn2DnPJnZpZGVvMTAubWVpdHVkYXRhLmNvbS81ZDQyYTIyZjVkMGE0c2I0anQwbHlrOTgyNV9IMjY0XzFfOGZkZGNiNjg5ZTc0ZDATubXA0') === '//mvvideo10.meitudata.com/5d42a22f5d0a4sb4jt0lyk9825_H264_1_8fddcb689e74d0.mp4'
+  );
+  check('配音秀 detectPlatform 识别 peiyinxiu.com 长链', parse.detectPlatform('https://peiyinxiu.com/m/148898069') === 'peiyinxiu');
+  check('配音秀长链取 id', parse.extractPeiyinxiuId('http://peiyinxiu.com/m/148898069') === '148898069');
+  check('配音秀长链取 id（https）', parse.extractPeiyinxiuId('https://peiyinxiu.com/m/140631778?from=share') === '140631778');
+  check('md5Hex：空串', parse.md5Hex('') === 'd41d8cd98f00b204e9800998ecf8427e');
+  check('md5Hex：abc', parse.md5Hex('abc') === '900150983cd24fb0d6963f7d28e17f72');
+  check('md5Hex：长句', parse.md5Hex('The quick brown fox jumps over the lazy dog') === '9e107d9d372bb6826bd81d3542a419d6');
+  check('快影 detectPlatform 识别 share.kwaiying.com 长链', parse.detectPlatform('https://share.kwaiying.com/share/template/index.html?id=8467216&userId=702561542395651960') === 'kuaiying');
+  check('快影长链取 id（带 userId）', parse.extractKuaiyingId('https://share.kwaiying.com/share/template/index.html?id=8467216&userId=702561542395651960') === '8467216');
+  check('快影长链取 templateId 参数', parse.extractKuaiyingId('https://share.kwaiying.com/share/template/index.html?templateId=37069795') === '37069795');
+  check(
+    '快影签名参数：timestamp 毫秒、nonce 12 位、sign 32 位 hex',
+    (() => { const p = parse.kuaiyingSignParams(); return typeof p.timestamp === 'number' && p.timestamp > 1700000000000 && String(p.nonce).length === 12 && /^[0-9a-f]{32}$/.test(p.sign); })()
+  );
   // freeapi 兜底：从 rapidsave 链接里取 video_url / audio_url 参数
   const rsLink = 'https://sd.rapidsave.com/download.php?permalink=https://reddit.com/r/SeenOnTheInternet/comments/1ya6pf0/nailed_it/&video_url=https://v.redd.it/eknrmkrhyy4i1/CMAF_360.mp4?source=fallback&audio_url=https://v.redd.it/eknrmkrhyy4i1/CMAF_AUDIO_128.mp4';
   const rsVm = rsLink.match(/[?&]video_url=([^&]+)/);

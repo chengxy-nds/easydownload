@@ -26,6 +26,11 @@ const PLATFORM_META = {
   cctv: { name: '央视', mono: '央', monoClass: 'mono-cctv', icon: 'picon-17' },
   yangshipin: { name: '央视频', mono: '央', monoClass: 'mono-yangshipin', icon: 'picon-18' },
   lishipin: { name: '梨视频', mono: '梨', monoClass: 'mono-lishipin', icon: 'picon-19' },
+  pindao: { name: '腾讯频道', mono: '频', monoClass: 'mono-pindao', icon: 'picon-20' },
+  oasis: { name: '绿洲', mono: '洲', monoClass: 'mono-oasis', icon: 'picon-21' },
+  meipai: { name: '美拍', mono: '拍', monoClass: 'mono-meipai', icon: 'picon-22' },
+  peiyinxiu: { name: '配音秀', mono: '配', monoClass: 'mono-peiyinxiu', icon: 'picon-23' },
+  kuaiying: { name: '快影', mono: '快', monoClass: 'mono-kuaiying', icon: 'picon-24' },
 };
 
 function platformMeta(p) {

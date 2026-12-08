@@ -251,6 +251,11 @@ const PLATFORM_META = {
   cctv: { name: '央视', icon: 'picon-17' },
   yangshipin: { name: '央视频', icon: 'picon-18' },
   lishipin: { name: '梨视频', icon: 'picon-19' },
+  pindao: { name: '腾讯频道', icon: 'picon-20' },
+  oasis: { name: '绿洲', icon: 'picon-21' },
+  meipai: { name: '美拍', icon: 'picon-22' },
+  peiyinxiu: { name: '配音秀', icon: 'picon-23' },
+  kuaiying: { name: '快影', icon: 'picon-24' },
 };
 
 function platformMeta(p) {
@@ -284,6 +289,11 @@ const PLATFORM_HOST_RULES = [
   ['cctv', ['tv.cctv.com', 'news.cctv.com', 'cctv.com']],
   ['yangshipin', ['yangshipin.cn']],
   ['lishipin', ['pearvideo.com']],
+  ['pindao', ['pd.qq.com']],
+  ['oasis', ['m.oasis.weibo.cn']],
+  ['meipai', ['meipai.com']],
+  ['peiyinxiu', ['peiyinxiu.com']],
+  ['kuaiying', ['share.kwaiying.com']],
   ['weibo', ['weibo.com', 'weibo.cn', 't.cn']],
 ];
 

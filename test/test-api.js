@@ -646,6 +646,418 @@ async function main() {
   check('梨视频 CDN 白名单放行 image.pearvideo.com 封面', cdn.hostAllowed('https://image.pearvideo.com/cont/20160929/cont-1001481-10011696.jpg') === true);
   check('梨视频 CDN Referer 是 www.pearvideo.com', cdn.refererFor('https://video.pearvideo.com/mp4/adshort/20240808/cont-1001481-10011696_adpkg-ad_hd.mp4') === 'https://www.pearvideo.com/');
 
+  console.log('--- 9. 腾讯频道（mock 分享页 JSON-LD，离线） ---');
+  // 罐头数据按真实 pd.qq.com 分享页结构写：application/ld+json（VideoObject），
+  // duration 是毫秒按秒格式化的 ISO-8601（PT31H7M17S = 112037ms = 112s）。
+  const pindaoCore = createParseCore({
+    request: async (opts) => {
+      const u = String(opts.url || '');
+      if (u.indexOf('B_76271d6a084e06001441152208377611990X60') !== -1) {
+        return {
+          statusCode: 200,
+          header: {},
+          cookies: [],
+          data:
+            '<html><head><script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoObject",' +
+            '"headline":"广州15馆2026毕业读者纪念视频","text":"广州15馆2026毕业读者纪念视频",' +
+            '"author":{"@type":"Person","name":"频道用户_1377","image":"https://qqchannel-profile-1251316161.file.myqcloud.com/wxxcxdefault/100"},' +
+            '"datePublished":"2026-06-01T00:00:00+08:00",' +
+            '"video":{"contentUrl":"https://qchannelvideo.photo.qq.com/50154_0b53f2kmy6qblqaowsa4gzvowlwdzsvqccka.f104002.mp4?dis_k=5a21fedf5819b6cbfd2ed4fb098d4627&dis_t=1796719622",' +
+            '"thumbnailUrl":"https://channelgz.photo.store.qq.com/psc?/channel/abc!/b=","width":720,"height":960,"duration":"PT31H7M17S"}}' +
+            '</script></head><body></body></html>',
+        };
+      }
+      if (u.indexOf('B_57acdd6a372002001441152190775601570X60') !== -1) {
+        return {
+          statusCode: 200,
+          header: {},
+          cookies: [],
+          data:
+            '<html><head><script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoObject",' +
+            '"headline":"成功男人的背后是自己","text":"成功男人的背后是自己",' +
+            '"author":{"@type":"Person","name":"小熊困了₀₇²³","image":"https://thirdqq.qlogo.cn/g?b=oidb"},' +
+            '"video":{"contentUrl":"https://qchannelvideo.photo.qq.com/50154_0bc3ncabsmqbeqallug4hnvow2gddgtacjsa.f104002.mp4?dis_k=4c3bab716d3353a445c2c7845233ca23&dis_t=1796719629",' +
+            '"thumbnailUrl":"https://channel.qpic.cn/psc?/channel/xyz!/b=","width":720,"height":1280,"duration":"PT8H40M31S"}}' +
+            '</script></head><body></body></html>',
+        };
+      }
+      if (u.indexOf('B_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaX60') !== -1) {
+        return {
+          statusCode: 200,
+          header: {},
+          cookies: [],
+          data:
+            '<html><head><script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoObject",' +
+            '"headline":"一张图文帖","text":"一张图文帖","author":{"@type":"Person","name":"某人"}}' +
+            '</script></head><body></body></html>',
+        };
+      }
+      if (u.indexOf('B_00000000000000000000000000000000000X60') !== -1) {
+        return { statusCode: 200, header: {}, cookies: [], data: '<html><head><title>404</title></head><body>页面不存在</body></html>' };
+      }
+      throw new Error('unexpected request: ' + u);
+    },
+    storage: { get: () => undefined, set: () => {}, remove: () => {} },
+    platform: 'web',
+  });
+  check('detectPlatform 识别腾讯频道 pd.qq.com 长链', pindaoCore.detectPlatform('https://pd.qq.com/g/pd00101699/post/B_76271d6a084e06001441152208377611990X60') === 'pindao');
+  check('腾讯频道长链取帖子 id（35 位 hex）', pindaoCore.extractPindaoPostId('https://pd.qq.com/g/pd00101699/post/B_76271d6a084e06001441152208377611990X60?subc=639926594') === '76271d6a084e06001441152208377611990');
+  check('腾讯频道 duration 换算：PT31H7M17S → 112 秒', pindaoCore.parsePindaoDuration('PT31H7M17S') === 112);
+  check('腾讯频道 duration 换算：PT8H40M31S → 31 秒', pindaoCore.parsePindaoDuration('PT8H40M31S') === 31);
+  const pindaoRes = await pindaoCore.parseNote('https://pd.qq.com/g/pd00101699/post/B_76271d6a084e06001441152208377611990X60');
+  check(
+    '腾讯频道解析成功：标题/作者/时长/视频直链取自 JSON-LD',
+    !!pindaoRes && pindaoRes.ok === true && pindaoRes.platform === 'pindao' && pindaoRes.noteId === '76271d6a084e06001441152208377611990' &&
+      pindaoRes.title === '广州15馆2026毕业读者纪念视频' && pindaoRes.author.name === '频道用户_1377' && pindaoRes.duration === 112 &&
+      pindaoRes.video && pindaoRes.video.url === 'https://qchannelvideo.photo.qq.com/50154_0b53f2kmy6qblqaowsa4gzvowlwdzsvqccka.f104002.mp4?dis_k=5a21fedf5819b6cbfd2ed4fb098d4627&dis_t=1796719622',
+    JSON.stringify(pindaoRes && { title: pindaoRes.title, duration: pindaoRes.duration, video: pindaoRes.video, error: pindaoRes.error })
+  );
+  const pindaoRes2 = await pindaoCore.parseNote('https://pd.qq.com/g/dtzvj7k00k/post/B_57acdd6a372002001441152190775601570X60');
+  check(
+    '腾讯频道第二条链接解析成功（时长 31 秒）',
+    !!pindaoRes2 && pindaoRes2.ok === true && pindaoRes2.title === '成功男人的背后是自己' && pindaoRes2.duration === 31,
+    JSON.stringify(pindaoRes2 && { title: pindaoRes2.title, duration: pindaoRes2.duration, error: pindaoRes2.error })
+  );
+  const pindaoText = await pindaoCore.parseNote('https://pd.qq.com/g/x/post/B_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaX60');
+  check(
+    '腾讯频道图文帖（无 contentUrl）返回 video_unsupported',
+    !!pindaoText && pindaoText.ok === false && pindaoText.errorCode === 'video_unsupported',
+    JSON.stringify(pindaoText)
+  );
+  const pindaoGone = await pindaoCore.parseNote('https://pd.qq.com/g/x/post/B_00000000000000000000000000000000000X60');
+  check(
+    '腾讯频道无 JSON-LD 时返回 note_unavailable',
+    !!pindaoGone && pindaoGone.ok === false && pindaoGone.errorCode === 'note_unavailable',
+    JSON.stringify(pindaoGone)
+  );
+  check('腾讯频道 CDN 白名单放行 qchannelvideo.photo.qq.com', cdn.hostAllowed('https://qchannelvideo.photo.qq.com/50154_0b53f2kmy6qblqaowsa4gzvowlwdzsvqccka.f104002.mp4?dis_k=x&dis_t=1') === true);
+  check('腾讯频道 CDN 白名单放行 channel.qpic.cn 封面', cdn.hostAllowed('https://channel.qpic.cn/psc?/channel/xyz!/b=') === true);
+  check('腾讯频道 CDN 白名单放行 channelgz.photo.store.qq.com 封面', cdn.hostAllowed('https://channelgz.photo.store.qq.com/psc?/channel/abc!/b=') === true);
+  check('腾讯频道 CDN Referer 是 pd.qq.com', cdn.refererFor('https://qchannelvideo.photo.qq.com/50154_x.f104002.mp4?dis_k=x&dis_t=1') === 'https://pd.qq.com/');
+
+  console.log('--- 10. 绿洲（mock 分享页 SSR HTML，离线） ---');
+  // 罐头数据按真实 m.oasis.weibo.cn 分享页结构写：<video src>（含 &amp; 实体）、
+  // .video-cover 的 background-image、.status-title/.status-text/.nickname/.duration；
+  // 图文帖用 lz.sinaimg.cn/nmw690 图片，解析时换成 orj1080。
+  const oasisCore = createParseCore({
+    request: async (opts) => {
+      const u = String(opts.url || '');
+      if (u.indexOf('sid=4497689997350015') !== -1) {
+        return {
+          statusCode: 200,
+          header: {},
+          cookies: [],
+          data:
+            '<div class="status-title">是你们喜欢的腿精女孩吗[挤眼]</div>' +
+            '<div class="status-text">三亚厦门婚纱摄影 旅拍婚纱照</div>' +
+            '<a class="avatar"><img src="https://tvax3.sinaimg.cn/crop.0.0.1024.1024.180/abc.jpg?KID=imgbed,tva&amp;Expires=1796732480&amp;ssig=x"></a>' +
+            '<div class="nickname">全球旅拍大叔</div>' +
+            '<div class="duration">00:13</div>' +
+            '<div class="video-cover" style="background-image:url(https://lz.sinaimg.cn/orj1080/d5eb53bfly3ge69n0ng0ej20k00zk4qp.jpg)"></div>' +
+            '<video src="http://oasis.video.weibocdn.com/2hYBUMLDlx07CMjdGQJy01041200meBi0E012.mp4?label=mp4_720p&amp;template=720x1280.25.0&amp;trans_finger=142044c002bd970f772f3f95e1c75bf3&amp;ori=2&amp;Expires=1796723215&amp;ssig=6dMxhxG08s&amp;KID=unistore,video" class="video"></video>',
+        };
+      }
+      if (u.indexOf('sid=4625979256866759') !== -1) {
+        return {
+          statusCode: 200,
+          header: {},
+          cookies: [],
+          data:
+            '<div class="status-text">岁岁平安</div>' +
+            '<div class="nickname">X玖少年团肖战DAYTOY</div>' +
+            '<div id="swiperContainer"><img src="https://lz.sinaimg.cn/nmw690/6ade4348gy3gpjjhoh90zj20zk0zke1d.jpg"></div>',
+        };
+      }
+      if (u.indexOf('sid=4567301141301563') !== -1) {
+        return { statusCode: 200, header: {}, cookies: [], data: '<html><body>内容已删除或不存在，正在跳转至绿洲...</body></html>' };
+      }
+      throw new Error('unexpected request: ' + u);
+    },
+    storage: { get: () => undefined, set: () => {}, remove: () => {} },
+    platform: 'web',
+  });
+  check('detectPlatform 识别绿洲 m.oasis.weibo.cn 长链', oasisCore.detectPlatform('https://m.oasis.weibo.cn/v1/h5/share?sid=4497689997350015') === 'oasis');
+  check('绿洲链接不被误认成微博', oasisCore.detectPlatform('https://m.oasis.weibo.cn/v1/h5/share?sid=4497689997350015') !== 'weibo');
+  check('绿洲长链取 sid', oasisCore.extractOasisSid('https://m.oasis.weibo.cn/v1/h5/share?sid=4497689997350015&luicode=10000011') === '4497689997350015');
+  check('绿洲时长换算：00:13 → 13 秒', oasisCore.oasisDurationSeconds('00:13') === 13);
+  check('绿洲时长换算：04:14 → 254 秒', oasisCore.oasisDurationSeconds('04:14') === 254);
+  check('绿洲图片 nmw690 → orj1080', oasisCore.oasisHdUrl('https://lz.sinaimg.cn/nmw690/6ade4348gy3gpjjhoh90zj20zk0zke1d.jpg') === 'https://lz.sinaimg.cn/orj1080/6ade4348gy3gpjjhoh90zj20zk0zke1d.jpg');
+  const oasisRes = await oasisCore.parseNote('https://m.oasis.weibo.cn/v1/h5/share?sid=4497689997350015');
+  check(
+    '绿洲视频解析成功：标题/作者/时长/视频直链取自 SSR 页，且 &amp; 已解开、http 已升 https',
+    !!oasisRes && oasisRes.ok === true && oasisRes.platform === 'oasis' && oasisRes.noteType === 'video' && oasisRes.noteId === '4497689997350015' &&
+      oasisRes.title === '是你们喜欢的腿精女孩吗[挤眼]' && oasisRes.author.name === '全球旅拍大叔' && oasisRes.duration === 13 &&
+      oasisRes.video && oasisRes.video.url === 'https://oasis.video.weibocdn.com/2hYBUMLDlx07CMjdGQJy01041200meBi0E012.mp4?label=mp4_720p&template=720x1280.25.0&trans_finger=142044c002bd970f772f3f95e1c75bf3&ori=2&Expires=1796723215&ssig=6dMxhxG08s&KID=unistore,video' &&
+      oasisRes.coverUrl === 'https://lz.sinaimg.cn/orj1080/d5eb53bfly3ge69n0ng0ej20k00zk4qp.jpg',
+    JSON.stringify(oasisRes && { title: oasisRes.title, duration: oasisRes.duration, video: oasisRes.video, error: oasisRes.error })
+  );
+  const oasisPhoto = await oasisCore.parseNote('https://m.oasis.weibo.cn/v1/h5/share?sid=4625979256866759');
+  check(
+    '绿洲图文帖解析成功：图片换成 orj1080 原图',
+    !!oasisPhoto && oasisPhoto.ok === true && oasisPhoto.platform === 'oasis' && oasisPhoto.noteType === 'image' &&
+      oasisPhoto.images && oasisPhoto.images.length === 1 &&
+      oasisPhoto.images[0].url === 'https://lz.sinaimg.cn/orj1080/6ade4348gy3gpjjhoh90zj20zk0zke1d.jpg',
+    JSON.stringify(oasisPhoto && { noteType: oasisPhoto.noteType, images: oasisPhoto.images, error: oasisPhoto.error })
+  );
+  const oasisGone = await oasisCore.parseNote('https://m.oasis.weibo.cn/v1/h5/share?sid=4567301141301563');
+  check(
+    '绿洲已删除帖子返回 note_unavailable',
+    !!oasisGone && oasisGone.ok === false && oasisGone.errorCode === 'note_unavailable',
+    JSON.stringify(oasisGone)
+  );
+  check('绿洲 CDN 白名单放行 oasis.video.weibocdn.com', cdn.hostAllowed('https://oasis.video.weibocdn.com/2hYBUMLDlx07CMjdGQJy01041200meBi0E012.mp4?label=mp4_720p') === true);
+  check('绿洲 CDN 白名单放行 aliproxy.video.weibocdn.com（302 落点）', cdn.hostAllowed('https://aliproxy.video.weibocdn.com/KbfSlGxLlx07HHSeGK2401041201QvKK0E012.mp4?label=mp4_720p') === true);
+  check('绿洲 CDN 白名单放行 lz.sinaimg.cn 图片', cdn.hostAllowed('https://lz.sinaimg.cn/orj1080/6ade4348gy3gpjjhoh90zj20zk0zke1d.jpg') === true);
+  check('绿洲 CDN Referer 是 m.oasis.weibo.cn', cdn.refererFor('https://oasis.video.weibocdn.com/2hYBUMLDlx07CMjdGQJy01041200meBi0E012.mp4?label=mp4_720p') === 'https://m.oasis.weibo.cn/');
+
+  console.log('--- 11. 美拍（mock 分享页 mediaInfo + 解混淆，离线） ---');
+  // 罐头数据按真实 www.meipai.com/media/<id> 手机页结构写：mediaInfo JSON，
+  // video 字段是 2017 年公开算法混淆过的字符串（junk 每次抓取随机，两条是
+  // 2026-12-08 实测抓到的真值，解出地址与调查结论一致）。
+  const meipaiCore = createParseCore({
+    request: async (opts) => {
+      const u = String(opts.url || '');
+      if (u.indexOf('/media/1132146237') !== -1) {
+        return {
+          statusCode: 200,
+          header: {},
+          cookies: [],
+          data:
+            '<html><body><script>"mediaInfo":{"caption_origin":"感觉可以帮总监报名参加一下中国新说唱？@恋与川- @美拍小助手","caption":"感觉可以帮总监报名参加一下中国新说唱？","user":{"screen_name":"小助理甜筒","id":1624469873,"avatar":"https://maavatar1.meitudata.com/5f01abcd9c65d9164.jpg"},"cover_pic":"https://mvimg10.meitudata.com/5d42a22f6e652go5ul3q9s3817.jpg!thumb480","time":43,"video":"7761Ly9tdkn2DnPJnZpZGVvMTAubWVpdHVkYXRhLmNvbS81ZDQyYTIyZjVkMGE0c2I0anQwbHlrOTgyNV9IMjY0XzFfOGZkZGNiNjg5ZTc0ZDATubXA0"}</script></body></html>',
+        };
+      }
+      if (u.indexOf('/media/986146807') !== -1) {
+        return {
+          statusCode: 200,
+          header: {},
+          cookies: [],
+          data:
+            '<html><body><script>"mediaInfo":{"caption_origin":"#金泰猷##公演##舞蹈#20180413汝矣岛公演【BTS—best of me】","user":{"screen_name":"sweetie_you","id":1509402244,"avatar":"https://maavatar1.meitudata.com/59db3c34004ed6427.jpg"},"cover_pic":"https://mvimg10.meitudata.com/5ad1a6cd3b33d3031.jpg!thumb480","time":220,"video":"9551Ly9tdTHeGnZpZGVvMTAubWVpdHVkYXRhLmNvbS81YWQxYTU0NDg4NzkwOTc5X0gyNjRfMyAq6U45tcDQ="}</script></body></html>',
+        };
+      }
+      if (u.indexOf('/media/999999999999999999') !== -1) {
+        return { statusCode: 404, header: {}, cookies: [], data: '<html><head><title>出错啦</title></head><body>页面不存在</body></html>' };
+      }
+      throw new Error('unexpected request: ' + u);
+    },
+    storage: { get: () => undefined, set: () => {}, remove: () => {} },
+    platform: 'web',
+  });
+  check('detectPlatform 识别美拍 meipai.com 长链', meipaiCore.detectPlatform('https://www.meipai.com/media/1132146237') === 'meipai');
+  check('美拍长链取 id（10 位）', meipaiCore.extractMeipaiId('https://www.meipai.com/media/1132146237') === '1132146237');
+  check('美拍长链取 id（19 位）', meipaiCore.extractMeipaiId('https://www.meipai.com/media/6731501866700535391') === '6731501866700535391');
+  check(
+    '美拍 video 解混淆：去 junk + base64 得 mvvideo 地址',
+    meipaiCore.meipaiDecodeVideo('7761Ly9tdkn2DnPJnZpZGVvMTAubWVpdHVkYXRhLmNvbS81ZDQyYTIyZjVkMGE0c2I0anQwbHlrOTgyNV9IMjY0XzFfOGZkZGNiNjg5ZTc0ZDATubXA0') === '//mvvideo10.meitudata.com/5d42a22f5d0a4sb4jt0lyk9825_H264_1_8fddcb689e74d0.mp4'
+  );
+  check(
+    '美拍 video 解混淆：第二条不同 junk 解出对应地址',
+    meipaiCore.meipaiDecodeVideo('9551Ly9tdTHeGnZpZGVvMTAubWVpdHVkYXRhLmNvbS81YWQxYTU0NDg4NzkwOTc5X0gyNjRfMyAq6U45tcDQ=') === '//mvvideo10.meitudata.com/5ad1a54488790979_H264_3.mp4'
+  );
+  check('美拍解混淆：空/短串返回空', meipaiCore.meipaiDecodeVideo('') === '' && meipaiCore.meipaiDecodeVideo('abc') === '');
+  const meipaiRes = await meipaiCore.parseNote('https://www.meipai.com/media/1132146237');
+  check(
+    '美拍解析成功：标题/作者/时长/视频直链取自 mediaInfo，封面去 !thumb480',
+    !!meipaiRes && meipaiRes.ok === true && meipaiRes.platform === 'meipai' && meipaiRes.noteId === '1132146237' &&
+      meipaiRes.title.indexOf('感觉可以帮总监报名参加一下中国新说唱') === 0 && meipaiRes.author.name === '小助理甜筒' && meipaiRes.duration === 43 &&
+      meipaiRes.video && meipaiRes.video.url === 'https://mvvideo10.meitudata.com/5d42a22f5d0a4sb4jt0lyk9825_H264_1_8fddcb689e74d0.mp4' &&
+      meipaiRes.coverUrl === 'https://mvimg10.meitudata.com/5d42a22f6e652go5ul3q9s3817.jpg',
+    JSON.stringify(meipaiRes && { title: meipaiRes.title, duration: meipaiRes.duration, video: meipaiRes.video, coverUrl: meipaiRes.coverUrl, error: meipaiRes.error })
+  );
+  const meipaiRes2 = await meipaiCore.parseNote('https://www.meipai.com/media/986146807');
+  check(
+    '美拍第二条链接解析成功（时长 220 秒）',
+    !!meipaiRes2 && meipaiRes2.ok === true && meipaiRes2.author.name === 'sweetie_you' && meipaiRes2.duration === 220 &&
+      meipaiRes2.video && meipaiRes2.video.url === 'https://mvvideo10.meitudata.com/5ad1a54488790979_H264_3.mp4',
+    JSON.stringify(meipaiRes2 && { author: meipaiRes2.author, duration: meipaiRes2.duration, video: meipaiRes2.video, error: meipaiRes2.error })
+  );
+  const meipaiGone = await meipaiCore.parseNote('https://www.meipai.com/media/999999999999999999');
+  check(
+    '美拍不存在的 id（404 无 mediaInfo）返回 note_unavailable',
+    !!meipaiGone && meipaiGone.ok === false && meipaiGone.errorCode === 'note_unavailable',
+    JSON.stringify(meipaiGone)
+  );
+  check('美拍 CDN 白名单放行 mvvideo10.meitudata.com', cdn.hostAllowed('https://mvvideo10.meitudata.com/5d42a22f5d0a4sb4jt0lyk9825_H264_1_8fddcb689e74d0.mp4') === true);
+  check('美拍 CDN 白名单放行 mvvideoshare1.meitudata.com（签名地址）', cdn.hostAllowed('https://mvvideoshare1.meitudata.com/5d42a22f5d0a4sb4jt0lyk9825_H264_1_8fddcb689e74d0.mp4?k=x&t=y') === true);
+  check('美拍 CDN 白名单放行 mvimg10.meitudata.com 封面', cdn.hostAllowed('https://mvimg10.meitudata.com/5d42a22f6e652go5ul3q9s3817.jpg') === true);
+  check('美拍 CDN 白名单放行 cracl.meitubase.com 中转', cdn.hostAllowed('https://cracl.meitubase.com/resource/get_cdn_url?url=https://mvvideo10.meitudata.com/x.mp4') === true);
+  check('美拍 CDN Referer 是 www.meipai.com', cdn.refererFor('https://mvvideo10.meitudata.com/5d42a22f5d0a4sb4jt0lyk9825_H264_1_8fddcb689e74d0.mp4') === 'https://www.meipai.com/');
+
+  console.log('--- 12. 配音秀（mock 分享页 + 合并接口，离线） ---');
+  // 罐头数据按真实 peiyinxiu.com/m/<id> 手机页结构写：data-title / .athorName /
+  // filmimg: / videotime: / filmurl: / #wlui data-code。合并接口返回的 videoUrl
+  // 用 2026-12-08 实测的真值。
+  const pyxCore = createParseCore({
+    request: async (opts) => {
+      const u = String(opts.url || '');
+      if (u.indexOf('/m/148898069') !== -1) {
+        return {
+          statusCode: 200,
+          header: {},
+          cookies: [],
+          data:
+            '<html><body><div class="filmName" data-title="沉默杀手3官方预告片 英配"></div><div class="athorName"><span>@喜只狼狼</span></div><script>PlayByShowplay.play({filmimg:\'https://img7.peiyinxiu.com/202008232351dac488ba1ce10b58.jpg\',videotime:\'77\',filmurl:\'https://video7.peiyinxiu.com/download/2026120816473e34052b_159952515.mp4\'});</script><div id="wlui" data-code="uvRTyV8hXc%2bHZhRVuNK%2fll6B8Y0jYnPL%2fWYjWulUB%2bGHSiKU0%2by6JdKT3EDAZi8s%2f4zui1KxjyzlBUGEdgrgDg%3d%3d"></div></body></html>',
+        };
+      }
+      if (u.indexOf('/m/140631778') !== -1) {
+        return {
+          statusCode: 200,
+          header: {},
+          cookies: [],
+          data:
+            '<html><body><div class="filmName" data-title="我要做你的妻子"></div><div class="athorName"><span>@Serena藕花深处</span></div><script>PlayByShowplay.play({filmimg:\'https://img7.peiyinxiu.com/20200408130149d44f3b7ce89371.jpg\',videotime:\'149\',filmurl:\'\'});</script><div id="wlui" data-code="AqjarSVGl4rJjCmjTNZCwa141lCVZBGfowQuiRSULY6kPk9BPiLTRzZKj%2bTEST%3d%3d"></div></body></html>',
+        };
+      }
+      if (u.indexOf('GetFilmMergeStatus') !== -1) {
+        check(
+          '配音秀合并接口带 Referer（host 为 peiyinxiu.com）',
+          String((opts.header && opts.header.Referer) || '').indexOf('peiyinxiu.com') !== -1,
+          JSON.stringify(opts.header)
+        );
+        return {
+          statusCode: 200,
+          header: {},
+          cookies: [],
+          data: { code: 0, videoUrl: 'https://video7.peiyinxiu.com/download/202601130442c6a47e4b_161394692.mp4' },
+        };
+      }
+      if (u.indexOf('/m/99999999999') !== -1) {
+        return { statusCode: 200, header: {}, cookies: [], data: '<html><body><h1>Error</h1><p>页面不存在</p></body></html>', finalUrl: 'https://peiyinxiu.com/Error' };
+      }
+      throw new Error('unexpected request: ' + u);
+    },
+    storage: { get: () => undefined, set: () => {}, remove: () => {} },
+    platform: 'web',
+  });
+  check('detectPlatform 识别配音秀 peiyinxiu.com 长链', pyxCore.detectPlatform('https://peiyinxiu.com/m/148898069') === 'peiyinxiu');
+  check('配音秀长链取 id', pyxCore.extractPeiyinxiuId('http://peiyinxiu.com/m/148898069') === '148898069');
+  const pyxRes = await pyxCore.parseNote('http://peiyinxiu.com/m/148898069');
+  check(
+    '配音秀解析成功（filmurl 直取）：标题/作者去 @/时长/视频直链/封面',
+    !!pyxRes && pyxRes.ok === true && pyxRes.platform === 'peiyinxiu' && pyxRes.noteId === '148898069' &&
+      pyxRes.title === '沉默杀手3官方预告片 英配' && pyxRes.author.name === '喜只狼狼' && pyxRes.duration === 77 &&
+      pyxRes.video && pyxRes.video.url === 'https://video7.peiyinxiu.com/download/2026120816473e34052b_159952515.mp4' &&
+      pyxRes.coverUrl === 'https://img7.peiyinxiu.com/202008232351dac488ba1ce10b58.jpg',
+    JSON.stringify(pyxRes && { title: pyxRes.title, author: pyxRes.author, duration: pyxRes.duration, video: pyxRes.video, coverUrl: pyxRes.coverUrl, error: pyxRes.error })
+  );
+  const pyxRes2 = await pyxCore.parseNote('http://peiyinxiu.com/m/140631778');
+  check(
+    '配音秀 filmurl 为空时走合并接口（带 Referer）拿到视频地址',
+    !!pyxRes2 && pyxRes2.ok === true && pyxRes2.author.name === 'Serena藕花深处' && pyxRes2.duration === 149 &&
+      pyxRes2.video && pyxRes2.video.url === 'https://video7.peiyinxiu.com/download/202601130442c6a47e4b_161394692.mp4',
+    JSON.stringify(pyxRes2 && { author: pyxRes2.author, duration: pyxRes2.duration, video: pyxRes2.video, error: pyxRes2.error })
+  );
+  const pyxGone = await pyxCore.parseNote('https://peiyinxiu.com/m/99999999999');
+  check(
+    '配音秀不存在的 id（跳到 /Error、无作品字段）返回 note_unavailable',
+    !!pyxGone && pyxGone.ok === false && pyxGone.errorCode === 'note_unavailable',
+    JSON.stringify(pyxGone)
+  );
+  check('配音秀 CDN 白名单放行 video7.peiyinxiu.com', cdn.hostAllowed('https://video7.peiyinxiu.com/download/202601130442c6a47e4b_161394692.mp4') === true);
+  check('配音秀 CDN 白名单放行 img7.peiyinxiu.com 封面', cdn.hostAllowed('https://img7.peiyinxiu.com/20200408130149d44f3b7ce89371.jpg') === true);
+  check('配音秀 CDN Referer 是 peiyinxiu.com', cdn.refererFor('https://video7.peiyinxiu.com/download/202601130442c6a47e4b_161394692.mp4') === 'https://peiyinxiu.com/');
+
+  console.log('--- 13. 快影（mock 模板 API，离线） ---');
+  // 罐头数据按真实 getTemplateById 响应结构写（2026-12-08 实测真值）：
+  // result==1 + resource；bogus id → result==11，无 resource。
+  const kyCore = createParseCore({
+    request: async (opts) => {
+      const u = String(opts.url || '');
+      if (u.indexOf('templateId=8467216') !== -1) {
+        return {
+          statusCode: 200,
+          header: {},
+          cookies: [],
+          data: {
+            result: 1,
+            resource: {
+              id: 8467216,
+              name: '复古氛围感',
+              videoUrl: 'https://ali-ky.video.yximgs.com/mediacloud/suo/suo_video/7629df0d82f0a1e0-f32b6daa8af8c25a2c852bd4eaf6b888-mp4_265_turbo.mp4?urlModule=templateVideo',
+              templateBean: {
+                description: '幸福都是马赛克 唯有痛苦是高清',
+                coverUrl: 'https://ali-ky.static.yximgs.com/kimg/mediacloud/suo/image/CjBfd1ByUHQ2MHBtNDZQSjhTcUR1eno4M1NzbmNmNEFoNDVoWXpQX2tVRUEwLmpwZWcQ_crXLw.webp?urlModule=templateCover',
+                videoDuration: 27767,
+              },
+              user: { nickName: '影子yy.', userId: '702561542395651960', iconUrlList: ['https://p4-ky.wsukwai.com/mediacloud/suo/image/e1M4iDSkNC2LLlLM3OspvkkvjqJRf_e8gQYvtfQS6tA'] },
+              music: {},
+            },
+          },
+        };
+      }
+      if (u.indexOf('templateId=37069795') !== -1) {
+        return {
+          statusCode: 200,
+          header: {},
+          cookies: [],
+          data: {
+            result: 1,
+            resource: {
+              id: 37069795,
+              name: '鬼灭之刃',
+              videoUrl: 'https://ali-ky.video.yximgs.com/mediacloud/suo/suo_video/77f6562952fed281-ed33a2d0e5f9a9464187472b417b50cf-mp4_265_turbo.mp4?urlModule=templateVideo',
+              templateBean: {
+                description: '导入一张黑色图片即可',
+                coverUrl: 'https://ali-ky.static.yximgs.com/kimg/mediacloud/suo/image/CjBGRHpZUGFQMU5CNkgtVUZsSnRPS3doSTBVUTZnTVZmekdaRWJyWlA3LVdjLmpwZWcQ_crXLw.webp?urlModule=templateCover',
+                videoDuration: 10300,
+              },
+              user: { nickName: '缘尽于此-', userId: '664843898673931655', iconUrlList: ['https://p5-ky.wsukwai.com/mediacloud/suo/image/-mKFYD5P2cd-A7o8826Y3rMURuFJ3oZZKoPtcTYKTfA'] },
+              music: {},
+            },
+          },
+        };
+      }
+      if (u.indexOf('templateId=999999999999') !== -1) {
+        return { statusCode: 200, header: {}, cookies: [], data: { result: 11, errorMsg: '系统繁忙，请稍后重试' } };
+      }
+      throw new Error('unexpected request: ' + u);
+    },
+    storage: { get: () => undefined, set: () => {}, remove: () => {} },
+    platform: 'web',
+  });
+  check('md5Hex：空串', kyCore.md5Hex('') === 'd41d8cd98f00b204e9800998ecf8427e');
+  check('md5Hex：abc', kyCore.md5Hex('abc') === '900150983cd24fb0d6963f7d28e17f72');
+  check('md5Hex：长句', kyCore.md5Hex('The quick brown fox jumps over the lazy dog') === '9e107d9d372bb6826bd81d3542a419d6');
+  check('md5Hex：20 位数字', kyCore.md5Hex('12345678901234567890') === 'fd85e62d9beb45428771ec688418b271');
+  const kySign = kyCore.kuaiyingSignParams();
+  check(
+    '快影签名参数：timestamp 毫秒、nonce 12 位、sign 32 位 hex',
+    typeof kySign.timestamp === 'number' && kySign.timestamp > 1700000000000 &&
+      String(kySign.nonce).length === 12 && /^[0-9a-f]{32}$/.test(kySign.sign),
+    JSON.stringify(kySign)
+  );
+  check('detectPlatform 识别快影 share.kwaiying.com 长链', kyCore.detectPlatform('https://share.kwaiying.com/share/template/index.html?id=8467216&userId=702561542395651960') === 'kuaiying');
+  check('快影长链取 id（带 userId）', kyCore.extractKuaiyingId('https://share.kwaiying.com/share/template/index.html?id=8467216&userId=702561542395651960') === '8467216');
+  check('快影长链取 templateId 参数', kyCore.extractKuaiyingId('https://share.kwaiying.com/share/template/index.html?templateId=37069795') === '37069795');
+  const kyRes = await kyCore.parseNote('https://share.kwaiying.com/share/template/index.html?id=8467216&userId=702561542395651960');
+  check(
+    '快影解析成功：标题/作者/时长（毫秒→秒）/视频直链/WebP 封面/HEVC 提示',
+    !!kyRes && kyRes.ok === true && kyRes.platform === 'kuaiying' && kyRes.noteId === '8467216' &&
+      kyRes.title === '复古氛围感' && kyRes.author.name === '影子yy.' && kyRes.author.id === '702561542395651960' && kyRes.duration === 28 &&
+      kyRes.video && kyRes.video.url === 'https://ali-ky.video.yximgs.com/mediacloud/suo/suo_video/7629df0d82f0a1e0-f32b6daa8af8c25a2c852bd4eaf6b888-mp4_265_turbo.mp4?urlModule=templateVideo' &&
+      kyRes.coverUrl && kyRes.coverUrl.indexOf('ali-ky.static.yximgs.com') !== -1 && kyRes.coverUrl.indexOf('.webp') !== -1 &&
+      typeof kyRes.videoNote === 'string' && kyRes.videoNote.indexOf('HEVC') !== -1,
+    JSON.stringify(kyRes && { title: kyRes.title, author: kyRes.author, duration: kyRes.duration, video: kyRes.video, coverUrl: kyRes.coverUrl, videoNote: kyRes.videoNote, error: kyRes.error })
+  );
+  const kyRes2 = await kyCore.parseNote('https://share.kwaiying.com/share/template/index.html?id=37069795');
+  check(
+    '快影第二条模板解析成功（时长 10 秒）',
+    !!kyRes2 && kyRes2.ok === true && kyRes2.title === '鬼灭之刃' && kyRes2.author.name === '缘尽于此-' && kyRes2.duration === 10 &&
+      kyRes2.video && kyRes2.video.url === 'https://ali-ky.video.yximgs.com/mediacloud/suo/suo_video/77f6562952fed281-ed33a2d0e5f9a9464187472b417b50cf-mp4_265_turbo.mp4?urlModule=templateVideo',
+    JSON.stringify(kyRes2 && { title: kyRes2.title, author: kyRes2.author, duration: kyRes2.duration, video: kyRes2.video, error: kyRes2.error })
+  );
+  const kyGone = await kyCore.parseNote('https://share.kwaiying.com/share/template/index.html?id=999999999999');
+  check(
+    '快影不存在的模板（result==11）返回 note_unavailable',
+    !!kyGone && kyGone.ok === false && kyGone.errorCode === 'note_unavailable',
+    JSON.stringify(kyGone)
+  );
+  check('快影 CDN 白名单放行 ali-ky.video.yximgs.com', cdn.hostAllowed('https://ali-ky.video.yximgs.com/mediacloud/suo/suo_video/7629df0d82f0a1e0-f32b6daa8af8c25a2c852bd4eaf6b888-mp4_265_turbo.mp4?urlModule=templateVideo') === true);
+  check('快影 CDN 白名单放行 ali-ky.static.yximgs.com 封面', cdn.hostAllowed('https://ali-ky.static.yximgs.com/kimg/mediacloud/suo/image/CjBfd1ByUHQ2MHBtNDZQSjhTcUR1eno4M1NzbmNmNEFoNDVoWXpQX2tVRUEwLmpwZWcQ_crXLw.webp?urlModule=templateCover') === true);
+  check('快影 CDN 白名单放行 p4-ky.wsukwai.com 头像', cdn.hostAllowed('https://p4-ky.wsukwai.com/mediacloud/suo/image/e1M4iDSkNC2LLlLM3OspvkkvjqJRf_e8gQYvtfQS6tA') === true);
+  check('快影 CDN 白名单放行 p5-ky.wsukwai.com 头像', cdn.hostAllowed('https://p5-ky.wsukwai.com/mediacloud/suo/image/-mKFYD5P2cd-A7o8826Y3rMURuFJ3oZZKoPtcTYKTfA') === true);
+  check('快影 wsukwai.com 的 Referer 是 share.kwaiying.com', cdn.refererFor('https://p4-ky.wsukwai.com/mediacloud/suo/image/e1M4iDSkNC2LLlLM3OspvkkvjqJRf_e8gQYvtfQS6tA') === 'https://share.kwaiying.com/');
+
   console.log('---');
   console.log('通过 ' + passes + ' 项，失败 ' + failures + ' 项');
   process.exit(failures ? 1 : 0);

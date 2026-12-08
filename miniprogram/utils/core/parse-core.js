@@ -82,6 +82,11 @@ const PLATFORM_HOSTS = {
   cctv: ['tv.cctv.com', 'news.cctv.com', 'cctv.com'],
   yangshipin: ['yangshipin.cn'],
   lishipin: ['pearvideo.com'],
+  pindao: ['pd.qq.com'],
+  oasis: ['m.oasis.weibo.cn'],
+  meipai: ['meipai.com'],
+  peiyinxiu: ['peiyinxiu.com'],
+  kuaiying: ['share.kwaiying.com'],
   bilibili: ['b23.tv', 'bilibili.com'],
   douyin: ['douyin.com', 'iesdouyin.com'],
   xiaohongshu: ['xiaohongshu.com', 'rednote.com', 'xhslink.cn', 'xhslink.com'],
@@ -2452,6 +2457,637 @@ async function parseLishipin(inputUrl) {
     audioUrl: null,
     audioNote: '音乐在视频文件里。',
     imageNote: null,
+  };
+}
+
+// ---------- 腾讯频道 ----------
+// 腾讯频道（原 QQ 频道，pd.qq.com；与微信视频号是不同产品）：
+// - 分享页 https://pd.qq.com/g/<guild>/post/B_<32 hex>X60，纯服务端 GET，需浏览器 UA
+//   （无 UA 返回 JS 空壳、无数据）。页内只有一块 application/ld+json（VideoObject），
+//   直接取 video.contentUrl / thumbnailUrl / headline / author.name。
+// - video.duration 是 ISO-8601，但数值是毫秒按秒格式化（PT31H7M17S = 112037ms = 112.0s），
+//   所以解析出的秒数要再除以 1000 才是真实秒数。
+// - 视频直链是 time-signed（dis_k/dis_t，与微视同款腾讯视频 infra），约半天有效，
+//   29 天前的旧链已 403：解析完尽快用，别缓存。
+// - 封面是尽力而为（个别帖子 thumbnailUrl 会 404，视频本身正常）；无 JSON-LD = 帖子
+//   不存在/不公开 → note_unavailable；有 JSON-LD 但无 contentUrl = 图文帖 → video_unsupported。
+// - 干净原片，无平台水印（上传者自带字幕除外）。
+
+function isPindaoUrl(url) {
+  return hostMatches(url, PLATFORM_HOSTS.pindao);
+}
+
+function extractPindaoPostId(url) {
+  // 实测帖子 id 是 35 位 hex（不是文档里写的 32 位），按 B_<hex>X60 通配取。
+  const m = String(url || '').match(/\/post\/B_([0-9a-fA-F]+)X60/i);
+  return m ? m[1] : '';
+}
+
+/** PT31H7M17S 这类值实际是毫秒数按秒格式化：先按秒解析，再除以 1000 得真实秒数。 */
+function parsePindaoDuration(iso) {
+  if (!iso || typeof iso !== 'string') return 0;
+  const m = iso.match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?$/);
+  if (!m) return 0;
+  const total = Number(m[1] || 0) * 3600 + Number(m[2] || 0) * 60 + Number(m[3] || 0);
+  return Math.round(total / 1000);
+}
+
+function pindaoJsonLd(html) {
+  if (!html) return null;
+  const m = html.match(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/i);
+  if (!m) return null;
+  try {
+    const j = JSON.parse(m[1].trim());
+    return j && typeof j === 'object' ? j : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+async function parsePindao(inputUrl) {
+  const postId = extractPindaoPostId(inputUrl);
+  if (!postId) {
+    return { ok: false, errorCode: 'bad_link', error: '没找到腾讯频道帖子 ID，请粘贴 App 里复制的完整分享链接。' };
+  }
+  let html = '';
+  try {
+    const r = await getText(inputUrl, inputUrl);
+    if (r.status === 200) html = r.text;
+  } catch (e) {
+    html = '';
+  }
+  const ld = pindaoJsonLd(html);
+  if (!ld) {
+    return { ok: false, errorCode: 'note_unavailable', error: '腾讯频道没读到这条帖子（可能已删除或不公开），换一条链接试试。' };
+  }
+  const video = ld.video && typeof ld.video === 'object' ? ld.video : null;
+  const videoUrl = video && typeof video.contentUrl === 'string' ? video.contentUrl.trim() : '';
+  if (!videoUrl) {
+    return { ok: false, errorCode: 'video_unsupported', error: '该腾讯频道帖子不是视频（图文暂不支持），请换一条视频链接。' };
+  }
+  const title = (ld.headline || ld.text || '').trim();
+  const author = ld.author && typeof ld.author === 'object' ? ld.author : {};
+  const coverRaw = video.thumbnailUrl && typeof video.thumbnailUrl === 'string' ? video.thumbnailUrl.trim() : '';
+  const coverUrl = coverRaw ? toHttps(decodeEntities(coverRaw)) : null;
+  return {
+    ok: true,
+    platform: 'pindao',
+    noteType: 'video',
+    noteId: postId,
+    sourceUrl: inputUrl,
+    title: title.slice(0, 60),
+    author: {
+      name: author.name || '',
+      avatar: author.image ? toHttps(decodeEntities(String(author.image))) : '',
+      id: '',
+    },
+    body: (ld.text || title).trim(),
+    tags: ((ld.text || title).match(/#[^\s#]+/g) || []).map((t) => t.slice(1)),
+    coverUrl: coverUrl,
+    images: [],
+    video: { url: toHttps(decodeEntities(videoUrl)), coverUrl: coverUrl },
+    audioUrl: null,
+    audioNote: '音乐在视频文件里。',
+    imageNote: null,
+    videoNote: '视频链接有时效，请尽快下载。',
+    duration: parsePindaoDuration(video.duration),
+  };
+}
+
+// ---------- 绿洲 Oasis ----------
+// 绿洲（微博的生活方式/图片分享 App，m.oasis.weibo.cn）：
+// - 分享页 https://m.oasis.weibo.cn/v1/h5/share?sid=<16–19 位数字>，纯服务端 GET，
+//   任意 UA（甚至无 UA）都返回完整 SSR HTML，无登录/签名/浏览器通道。
+// - 视频在 <video src>（直接 MP4，单 720p，干净无水印），封面在 .video-cover 的
+//   background-image（已是 orj1080 原图尺寸），标题 .status-title，作者 .nickname，
+//   时长 .duration（"00:13" / "04:14"）。
+// - 图文帖没有 <video>，图片在 #swiperContainer 的 <img src=".../nmw690/...">，
+//   把 nmw690 换成 orj1080 就是 HD 原图（已验证 1080×1080）。
+// - 两个坑：① CDN 拒 HEAD（403 deny by url auth），校验/下载要用 GET 或 Range GET；
+//   ② 视频直链带 Expires + ssig，约 1 小时有效，解析完尽快用，别缓存。
+// - 视频 URL 是 http  scheme，返回时统一升 https（小程序 downloadFile 要 https）。
+// - 已删除帖子返回 200 + “内容已删除或不存在” → note_unavailable。
+
+function isOasisUrl(url) {
+  return hostMatches(url, PLATFORM_HOSTS.oasis);
+}
+
+function extractOasisSid(url) {
+  const m = String(url || '').match(/[?&]sid=(\d{10,25})/);
+  return m ? m[1] : '';
+}
+
+/** "00:13" / "04:14" → 秒数。 */
+function oasisDurationSeconds(s) {
+  if (!s) return 0;
+  const parts = String(s).trim().split(':').map(Number);
+  if (!parts.length || parts.some((n) => Number.isNaN(n))) return 0;
+  let total = 0;
+  for (const p of parts) total = total * 60 + p;
+  return total;
+}
+
+/** 绿洲图片 nmw690 → orj1080（HD 原图）。 */
+function oasisHdUrl(u) {
+  return String(u || '').replace(/\/nmw690\//, '/orj1080/');
+}
+
+function oasisTextAfter(html, className) {
+  if (!html) return '';
+  const m = html.match(new RegExp('class=(["\'])' + className + '\\1[^>]*>([^<]+)', 'i'));
+  return m ? m[2].trim() : '';
+}
+
+async function parseOasis(inputUrl) {
+  const sid = extractOasisSid(inputUrl);
+  if (!sid) {
+    return { ok: false, errorCode: 'bad_link', error: '没找到绿洲帖子 ID，请粘贴 App 里复制的完整分享链接。' };
+  }
+  const shareUrl = 'https://m.oasis.weibo.cn/v1/h5/share?sid=' + sid;
+  let html = '';
+  try {
+    const r = await getText(shareUrl, shareUrl);
+    if (r.status === 200) html = r.text;
+  } catch (e) {
+    html = '';
+  }
+  if (!html) {
+    return { ok: false, errorCode: 'note_unavailable', error: '绿洲没读到这条帖子，链接可能失效或被拦截，换个网络或稍后再试。' };
+  }
+  if (html.indexOf('内容已删除或不存在') !== -1) {
+    return { ok: false, errorCode: 'note_unavailable', error: '绿洲这条帖子已删除或不存在，换一条链接试试。' };
+  }
+  const title = oasisTextAfter(html, 'status-title');
+  const text = oasisTextAfter(html, 'status-text');
+  const authorName = oasisTextAfter(html, 'nickname');
+  let avatar = '';
+  const avm = html.match(/<a[^>]*class=(["'])avatar\1[^>]*>[\s\S]*?<img[^>]*src=(["'])(https?:\/\/[^"']+)\2/i);
+  if (avm) avatar = avm[3].split('&amp;').join('&');
+  const duration = oasisDurationSeconds(oasisTextAfter(html, 'duration'));
+  let coverUrl = null;
+  const cm = html.match(/background-image:\s*url\((https?:\/\/[^)]+)\)/i);
+  if (cm) coverUrl = toHttps(cm[1].trim().split('&amp;').join('&'));
+  const vm = html.match(/<video[^>]*src=(["'])([^"']+)\1/i);
+  const videoUrl = vm ? toHttps(vm[2].trim().split('&amp;').join('&')) : '';
+  const body = text || title;
+  if (videoUrl) {
+    return {
+      ok: true,
+      platform: 'oasis',
+      noteType: 'video',
+      noteId: sid,
+      sourceUrl: inputUrl,
+      title: title.slice(0, 60),
+      author: { name: authorName, avatar: avatar ? toHttps(decodeEntities(avatar)) : '', id: '' },
+      body: body,
+      tags: (body.match(/#[^\s#]+/g) || []).map((t) => t.slice(1)),
+      coverUrl: coverUrl,
+      images: [],
+      video: { url: videoUrl, coverUrl: coverUrl },
+      audioUrl: null,
+      audioNote: '音乐在视频文件里。',
+      imageNote: null,
+      videoNote: '视频链接约 1 小时有效，请尽快下载。',
+      duration: duration,
+    };
+  }
+  // 图文帖：收集 lz.sinaimg.cn 图片，nmw690 → orj1080 取 HD 原图。
+  const seen = new Set();
+  const images = [];
+  const imgRe = /<img[^>]*src=(["'])(https:\/\/lz\.sinaimg\.cn\/[^"']+)\1/gi;
+  let im;
+  while ((im = imgRe.exec(html)) !== null) {
+    const hd = oasisHdUrl(im[2].trim());
+    if (!hd || seen.has(hd)) continue;
+    seen.add(hd);
+    images.push({ index: images.length, url: hd, width: null, height: null, liveVideoUrl: null, quality: 'original', originalUrl: hd });
+  }
+  if (images.length) {
+    return {
+      ok: true,
+      platform: 'oasis',
+      noteType: 'image',
+      noteId: sid,
+      sourceUrl: inputUrl,
+      title: (text || '').slice(0, 60),
+      author: { name: authorName, avatar: avatar ? toHttps(decodeEntities(avatar)) : '', id: '' },
+      body: body,
+      tags: (body.match(/#[^\s#]+/g) || []).map((t) => t.slice(1)),
+      coverUrl: images[0].url,
+      images: images,
+      video: null,
+      audioUrl: null,
+      audioNote: null,
+      imageNote: null,
+      duration: 0,
+    };
+  }
+  return { ok: false, errorCode: 'video_unsupported', error: '该绿洲帖子没有视频或图片，请换一条链接。' };
+}
+
+// ---------- 美拍 Meipai ----------
+// 美拍（meipai.com）：
+// - 分享页 https://www.meipai.com/media/<数字 id>，必须用手机 UA（桌面页只有
+//   “请打开美拍APP查看~”，没有数据）。页内嵌 "mediaInfo":{...} JSON，
+//   用大括号配对取出：标题 caption_origin、作者 user.screen_name、
+//   封面 cover_pic（去 !thumb480 后缀得 HD 原图）、时长 time（秒）、
+//   视频 video（被混淆过的字符串，不是 URL）。
+// - video 字段是 2017 年公开的 base64 加 junk 算法（见 meipaiDecodeVideo）：
+//   前 4 字符是 hex，倒序后按 16 进制解析为 4 位十进制，前 2 位是前端 junk 的
+//   位置/长度，后 2 位是尾部 junk；去掉 junk 后 base64 解码得 //mvvideo*.meitudata.com/….mp4。
+//   junk 每次抓取随机，但解码结果稳定（同一视频两次抓取解出同一 URL）。
+// - 解出的地址本身不带签名，HEAD 会 302 到 cracl.meitubase.com，再解析出带
+//   k/t 参数的 mvvideoshare*.meitudata.com 签名地址（约 2 小时有效）。
+//   工具存解出地址、下载/代理时跟随重定向解析，不缓存签名地址。
+// - 干净原片，无平台水印。删除/不存在的 id 返回 HTTP 404 且无 mediaInfo → note_unavailable。
+
+function isMeipaiUrl(url) {
+  return hostMatches(url, PLATFORM_HOSTS.meipai);
+}
+
+function extractMeipaiId(url) {
+  const m = String(url || '').match(/\/media\/(\d{6,25})/);
+  return m ? m[1] : '';
+}
+
+/** 纯 JS base64 解码（Node/浏览器/小程序通用，不依赖 Buffer；解出的是 ASCII URL）。 */
+function decodeBase64ToString(b64) {
+  const clean = String(b64 || '').replace(/[^A-Za-z0-9+/=]/g, '');
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  let out = '';
+  let i = 0;
+  while (i < clean.length) {
+    const e1 = chars.indexOf(clean.charAt(i++));
+    const e2 = chars.indexOf(clean.charAt(i++));
+    const e3 = chars.indexOf(clean.charAt(i++));
+    const e4 = chars.indexOf(clean.charAt(i++));
+    if (e1 < 0 || e2 < 0) break;
+    out += String.fromCharCode((e1 << 2) | (e2 >> 4));
+    if (e3 >= 0) out += String.fromCharCode(((e2 & 15) << 4) | (e3 >> 2));
+    if (e4 >= 0) out += String.fromCharCode(((e3 & 3) << 6) | e4);
+  }
+  return out;
+}
+
+/** 美拍 video 字段解混淆（2017 年公开算法，2026-12-08 实测仍有效）。 */
+function meipaiDecodeVideo(encoded) {
+  if (!encoded || typeof encoded !== 'string' || encoded.length < 5) return '';
+  try {
+    const hex = encoded.slice(0, 4).split('').reverse().join('');
+    const dec = String(parseInt(hex, 16));
+    const pre = dec.slice(0, 2).split('');
+    const tail = dec.slice(2).split('');
+    const substr = (p1, p2) => {
+      const loc3 = p1.slice(0, Number(p2[0]));
+      const loc4 = p1.slice(Number(p2[0]), Number(p2[0]) + Number(p2[1]));
+      return loc3 + p1.slice(Number(p2[0])).replace(loc4, '');
+    };
+    const getPos = (p1, p2) => {
+      p2[0] = String(p1.length - Number(p2[0]) - Number(p2[1]));
+      return p2;
+    };
+    const str4 = substr(encoded.slice(4), pre);
+    const cleaned = substr(str4, getPos(str4, tail));
+    const url = decodeBase64ToString(cleaned).trim();
+    return /^(\/\/|https?:\/\/)/.test(url) ? url : '';
+  } catch (e) {
+    return '';
+  }
+}
+
+async function parseMeipai(inputUrl) {
+  const id = extractMeipaiId(inputUrl);
+  if (!id) {
+    return { ok: false, errorCode: 'bad_link', error: '没找到美拍作品 ID，请粘贴 App 里复制的完整分享链接。' };
+  }
+  const shareUrl = 'https://www.meipai.com/media/' + id;
+  let html = '';
+  try {
+    const r = await getText(shareUrl, shareUrl);
+    if (r.status === 200) html = r.text;
+  } catch (e) {
+    html = '';
+  }
+  const mi = html ? extractBalancedJson(html, '"mediaInfo":') : null;
+  if (!mi) {
+    return { ok: false, errorCode: 'note_unavailable', error: '美拍没读到这条作品（可能已删除），换一条链接试试。' };
+  }
+  const decoded = meipaiDecodeVideo(mi.video || '');
+  if (!decoded) {
+    return { ok: false, errorCode: 'video_unsupported', error: '该美拍作品不是视频（图文暂不支持），请换一条视频链接。' };
+  }
+  // 解出的地址是协议相对形式（//mvvideo….meitudata.com/…），补 https:。
+  const videoUrl = decoded.indexOf('//') === 0 ? 'https:' + decoded : toHttps(decoded);
+  const title = (mi.caption_origin || mi.caption || '').trim();
+  const user = mi.user && typeof mi.user === 'object' ? mi.user : {};
+  let avatarUrl = '';
+  if (typeof user.avatar === 'string' && user.avatar.trim()) {
+    const a = user.avatar.trim();
+    avatarUrl = a.indexOf('//') === 0 ? 'https:' + a : toHttps(a);
+  }
+  let coverUrl = null;
+  if (typeof mi.cover_pic === 'string' && mi.cover_pic.trim()) {
+    coverUrl = toHttps(mi.cover_pic.trim().replace(/!thumb\d+$/, ''));
+  }
+  return {
+    ok: true,
+    platform: 'meipai',
+    noteType: 'video',
+    noteId: id,
+    sourceUrl: inputUrl,
+    title: title.slice(0, 60),
+    author: {
+      name: user.screen_name || '',
+      avatar: avatarUrl,
+      id: user.id ? String(user.id) : '',
+    },
+    body: title,
+    tags: (title.match(/#[^\s#]+/g) || []).map((t) => t.slice(1)),
+    coverUrl: coverUrl,
+    images: [],
+    video: { url: videoUrl, coverUrl: coverUrl },
+    audioUrl: null,
+    audioNote: '音乐在视频文件里。',
+    imageNote: null,
+    videoNote: '视频链接有时效，请尽快下载。',
+    duration: Math.round(Number(mi.time) || 0),
+  };
+}
+
+// ---------- 配音秀 Peiyinxiu ----------
+// 配音秀（peiyinxiu.com，配音 UGC App，杭州秀秀科技有限公司）：
+// - 分享页 https://peiyinxiu.com/m/<数字 id>，必须用手机 UA（桌面模板缺字段）。
+//   服务端渲染 HTML 里嵌着全部字段：标题 .filmName 的 data-title、作者
+//   .athorName > span（注意类名拼写 athor，值带前导 @）、封面 filmimg:、
+//   时长 videotime:'77'（秒）、视频 filmurl:（有时为空）、合并令牌 #wlui 的 data-code。
+// - filmurl 为空时调合并接口（一次即可，不轮询）：
+//   GET https://peiyinxiu.com/Home/GetFilmMergeStatus?code=<data-code 原样>
+//   必须带 Referer（host 为 peiyinxiu.com；无 Referer 或外站 Referer →
+//   {"code":100,"msg":"参数错误"}；垃圾 code → code 101；Origin 不能替代）。
+//   成功 {"code":0,"videoUrl":"https://video7.peiyinxiu.com/download/<ts><hex>_<uid>.mp4"}。
+//   同一作品每次渲染的 code 不同，但解析出的 videoUrl 相同。
+// - 视频是 H.264 + 混音 AAC 配音的 MP4，单 720p，无 HLS；地址长期有效
+//   （2026-01-13 生成的地址 11 个月后仍可用）。干净原片，无平台水印。
+// - 字幕是播放器叠加的独立 .srt（GetFilmProfile 的 data.srt），不是烧录进
+//   MP4 的——解析器只取视频，不调 GetFilmProfile。
+// - 删除/不存在的 id 返回 HTTP 302 到 /Error → note_unavailable。
+
+function isPeiyinxiuUrl(url) {
+  return hostMatches(url, PLATFORM_HOSTS.peiyinxiu);
+}
+
+function extractPeiyinxiuId(url) {
+  const m = String(url || '').match(/\/m\/(\d{6,25})/);
+  return m ? m[1] : '';
+}
+
+async function parsePeiyinxiu(inputUrl) {
+  const id = extractPeiyinxiuId(inputUrl);
+  if (!id) {
+    return { ok: false, errorCode: 'bad_link', error: '没找到配音秀作品 ID，请粘贴 App 里复制的完整分享链接。' };
+  }
+  const shareUrl = 'https://peiyinxiu.com/m/' + id;
+  let html = '';
+  try {
+    const r = await getText(shareUrl, shareUrl);
+    if (r.status === 200 && !(r.finalUrl && r.finalUrl.indexOf('/Error') !== -1)) html = r.text;
+  } catch (e) {
+    html = '';
+  }
+  const hasFilm = html && (html.indexOf('data-title=') !== -1 || html.indexOf('filmimg') !== -1 || html.indexOf('data-code=') !== -1);
+  if (!hasFilm) {
+    return { ok: false, errorCode: 'note_unavailable', error: '配音秀没读到这条作品（可能已删除），换一条链接试试。' };
+  }
+  const pick = (re) => {
+    const m = html.match(re);
+    return m ? m[m.length - 1] : '';
+  };
+  const title = (pick(/data-title=(["'])([^"']+)\1/) || '').trim();
+  let authorName = (pick(/athorName[^>]*>[\s\S]*?<span[^>]*>([^<]+)/) || '').trim();
+  authorName = authorName.replace(/^@/, '');
+  const cover = pick(/filmimg\s*:\s*['"]([^'"]+)['"]/);
+  const duration = Math.round(Number(pick(/videotime\s*:\s*['"](\d+)['"]/) || 0));
+  let videoUrl = pick(/filmurl\s*:\s*['"]([^'"]*)['"]/) || '';
+  if (!videoUrl) {
+    // filmurl 为空时走合并接口（一次，不轮询）；code 是 #wlui 上已 URL 编码的 base64，原样拼进查询串。
+    const code = pick(/id=(["'])wlui\1[^>]*data-code=(["'])([^"']+)\2/);
+    if (code) {
+      try {
+        const r = await getJson(
+          'https://peiyinxiu.com/Home/GetFilmMergeStatus?code=' + code,
+          { 'User-Agent': MOBILE_UA, Referer: shareUrl, Accept: 'application/json, */*' }
+        );
+        if (r.status === 200 && r.data && r.data.code === 0 && typeof r.data.videoUrl === 'string') {
+          videoUrl = r.data.videoUrl.trim();
+        }
+      } catch (e) {
+        videoUrl = '';
+      }
+    }
+  }
+  if (!videoUrl) {
+    return { ok: false, errorCode: 'video_unsupported', error: '该配音秀作品还没生成视频（或不是视频），请换一条视频链接。' };
+  }
+  const coverUrl = cover ? toHttps(cover.trim()) : null;
+  return {
+    ok: true,
+    platform: 'peiyinxiu',
+    noteType: 'video',
+    noteId: id,
+    sourceUrl: inputUrl,
+    title: title.slice(0, 60),
+    author: { name: authorName, avatar: '', id: '' },
+    body: title,
+    tags: [],
+    coverUrl: coverUrl,
+    images: [],
+    video: { url: toHttps(videoUrl), coverUrl: coverUrl },
+    audioUrl: null,
+    audioNote: '配音在视频文件里。',
+    imageNote: null,
+    videoNote: null,
+    duration: duration,
+  };
+}
+
+// ---------- 快影 Kuaiying ----------
+// 快影（share.kwaiying.com，快手官方剪辑 App，NOT 字节跳动/剪映）：
+// - 分享页 https://share.kwaiying.com/share/template/index.html?id=<模板 id>[&userId=…]
+//   （也接受 ?templateId=<id>），本身是 40 KB JS SPA 壳，没有视频数据——必须调 API。
+// - 解析：GET https://api.kmovie.gifshow.com/rest/n/kmovie/app/resource/getTemplateById
+//   ?templateId=<id>&timestamp=<ms>&nonce=<12 位随机>&sign=<md5 hex>，手机 UA 即可，
+//   不需要 Origin/Referer/登录/cookie。
+// - 签名（公开常数，无密钥交换）：SIGN_KEY = "yiuhjkbvhbjisjchgdnx38uejd"，
+//   取每个字符码点的 hex（2 位）拼起来，去掉字母 a–f，取前 16 位数字 → a；
+//   s = (a ^ now_ms) | a；sign = md5(String(nonce ^ s))。
+//   a、now_ms、nonce 都超过 32 位，JS 的位运算会截断——用 BigInt 算（ES2020，
+//   Node/现代浏览器/微信小程序都支持）。
+// - 成功 result == 1 且有 resource；失败（bogus id）result == 11，
+//   errorMsg "系统繁忙，请稍后重试"，无 resource → note_unavailable。
+// - 字段：标题 resource.name、视频 resource.videoUrl（单版本）、描述
+//   resource.templateBean.description、封面 resource.templateBean.coverUrl
+//   （WebP；coverWebPUrl 是动态 .mp4.webp，不要用）、时长
+//   resource.templateBean.videoDuration（毫秒）、作者 resource.user.nickName /
+//   userId、头像 resource.user.iconUrlList[0]、音频 resource.music.url（两条
+//   实测模板都是空 {}，只有 music.url 存在时才返回音频）。
+// - videoUrlBackupUrls（v4/v5-ky.wsukwai.com）实测 404，不要用；只用主地址
+//   ali-ky.video.yximgs.com。视频地址不带 token，视为长期有效。
+// - 干净原片，无平台水印（6 帧检查过；API 里的 watermarkCode 只管用户用模板
+//   导出自己的成片，不影响这里的演示视频）。
+// - HEVC 限制（唯一真正限制）：演示视频是 H.265 MP4，720p，单版本，没有 H.264
+//   版本。桌面 Chrome 的 H5 <video> 播不了 HEVC（和剪映干净原片一样）；
+//   Safari/iOS 和小程序原生 <video> 能播；下载/存相册不受影响。
+//   没有可用的 H.264 预览地址，所以 video.previewUrl 不设，用 videoNote 说明。
+
+function isKuaiyingUrl(url) {
+  return hostMatches(url, PLATFORM_HOSTS.kuaiying);
+}
+
+function extractKuaiyingId(url) {
+  const m = String(url || '').match(/[?&](?:id|templateId)=(\d{1,25})/);
+  return m ? m[1] : '';
+}
+
+/** 纯 JS MD5（RFC 1321），返回 32 位小写 hex。Node/浏览器/小程序通用。 */
+function md5Hex(input) {
+  function rl(n, c) { return (n << c) | (n >>> (32 - c)); }
+  function add(x, y) {
+    const l = (x & 0xffff) + (y & 0xffff);
+    const m = (x >> 16) + (y >> 16) + (l >> 16);
+    return (m << 16) | (l & 0xffff);
+  }
+  function f(x, y, z) { return (x & y) | (~x & z); }
+  function g(x, y, z) { return (x & z) | (y & ~z); }
+  function h(x, y, z) { return x ^ y ^ z; }
+  function i2(x, y, z) { return y ^ (x | ~z); }
+  const bytes = [];
+  for (let n = 0; n < input.length; n++) {
+    let code = input.charCodeAt(n);
+    if (code < 0x80) bytes.push(code);
+    else if (code < 0x800) bytes.push(0xc0 | (code >> 6), 0x80 | (code & 0x3f));
+    else if (code < 0xd800 || code >= 0xe000) bytes.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 0x3f), 0x80 | (code & 0x3f));
+    else {
+      n++;
+      code = 0x10000 + (((code & 0x3ff) << 10) | (input.charCodeAt(n) & 0x3ff));
+      bytes.push(0xf0 | (code >> 18), 0x80 | ((code >> 12) & 0x3f), 0x80 | ((code >> 6) & 0x3f), 0x80 | (code & 0x3f));
+    }
+  }
+  const bitLen = bytes.length * 8;
+  bytes.push(0x80);
+  while (bytes.length % 64 !== 56) bytes.push(0);
+  for (let n = 0; n < 8; n++) bytes.push((bitLen / Math.pow(2, n * 8)) & 0xff);
+  const K = [
+    0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c62a, 0xa8304613, 0xfd469501,
+    0x698098d8, 0x8b44f7af, 0xffff5bb1, 0x895cd7be, 0x6b901122, 0xfd987193, 0xa679438e, 0x49b40821,
+    0xf61e2562, 0xc040b340, 0x265e5a51, 0xe9b6c7aa, 0xd62f105d, 0x02441453, 0xd8a1e681, 0xe7d3fbc8,
+    0x21e1cde6, 0xc33707d6, 0xf4d50d87, 0x455a14ed, 0xa9e3e905, 0xfcefa3f8, 0x676f02d9, 0x8d2a4c8a,
+    0xfffa3942, 0x8771f681, 0x6d9d6122, 0xfde5380c, 0xa4beea44, 0x4bdecfa9, 0xf6bb4b60, 0xbebfbc70,
+    0x289b7ec6, 0xeaa127fa, 0xd4ef3085, 0x04881d05, 0xd9d4d039, 0xe6db99e5, 0x1fa27cf8, 0xc4ac5665,
+    0xf4292244, 0x432aff97, 0xab9423a7, 0xfc93a039, 0x655b59c3, 0x8f0ccc92, 0xffeff47d, 0x85845dd1,
+    0x6fa87e4f, 0xfe2ce6e0, 0xa3014314, 0x4e0811a1, 0xf7537e82, 0xbd3af235, 0x2ad7d2bb, 0xeb86d391,
+  ];
+  const S = [
+    7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22,
+    5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20,
+    4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23,
+    6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21,
+  ];
+  let a0 = 0x67452301, b0 = 0xefcdab89, c0 = 0x98badcfe, d0 = 0x10325476;
+  for (let off = 0; off < bytes.length; off += 64) {
+    const M = [];
+    for (let n = 0; n < 16; n++) {
+      M[n] = bytes[off + n * 4] | (bytes[off + n * 4 + 1] << 8) | (bytes[off + n * 4 + 2] << 16) | (bytes[off + n * 4 + 3] << 24);
+    }
+    let a = a0, b = b0, c = c0, d = d0;
+    for (let n = 0; n < 64; n++) {
+      let fn, gIdx;
+      if (n < 16) { fn = f; gIdx = n; }
+      else if (n < 32) { fn = g; gIdx = (5 * n + 1) % 16; }
+      else if (n < 48) { fn = h; gIdx = (3 * n + 5) % 16; }
+      else { fn = i2; gIdx = (7 * n) % 16; }
+      const fVal = fn(b, c, d);
+      const sum = add(add(add(a, fVal), K[n]), M[gIdx]);
+      const newB = add(b, rl(sum, S[n]));
+      a = d; d = c; c = b; b = newB;
+    }
+    a0 = add(a0, a); b0 = add(b0, b); c0 = add(c0, c); d0 = add(d0, d);
+  }
+  function hex(n) {
+    let s = '';
+    for (let i = 0; i < 4; i++) {
+      s += ('0' + ((n >> (i * 8 + 4)) & 0x0f).toString(16)).slice(-1);
+      s += ('0' + ((n >> (i * 8)) & 0x0f).toString(16)).slice(-1);
+    }
+    return s;
+  }
+  return hex(a0) + hex(b0) + hex(c0) + hex(d0);
+}
+
+/** 快影 API 签名：SIGN_KEY 是公开常数；返回 { timestamp, nonce, sign }。 */
+function kuaiyingSignParams() {
+  const SIGN_KEY = 'yiuhjkbvhbjisjchgdnx38uejd';
+  const nowMs = Date.now();
+  const nonce = Math.floor(100000000000 + Math.random() * 900000000000);
+  const hexStr = SIGN_KEY.split('').map((c) => ('0' + c.charCodeAt(0).toString(16)).slice(-2)).join('');
+  const digitsOnly = hexStr.replace(/[a-fA-F]/g, '').slice(0, 16);
+  const a = BigInt(digitsOnly);
+  const s = (a ^ BigInt(nowMs)) | a;
+  const sign = md5Hex(String(BigInt(nonce) ^ s));
+  return { timestamp: nowMs, nonce: nonce, sign: sign };
+}
+
+async function parseKuaiying(inputUrl) {
+  const id = extractKuaiyingId(inputUrl);
+  if (!id) {
+    return { ok: false, errorCode: 'bad_link', error: '没找到快影模板 ID，请粘贴 App 里复制的完整分享链接。' };
+  }
+  const p = kuaiyingSignParams();
+  const apiUrl =
+    'https://api.kmovie.gifshow.com/rest/n/kmovie/app/resource/getTemplateById' +
+    '?templateId=' + id + '&timestamp=' + p.timestamp + '&nonce=' + p.nonce + '&sign=' + p.sign;
+  let data = null;
+  try {
+    const r = await getJson(apiUrl, { 'User-Agent': MOBILE_UA, Accept: 'application/json, */*' });
+    if (r.status === 200 && r.data && typeof r.data === 'object') data = r.data;
+  } catch (e) {
+    data = null;
+  }
+  if (!data || data.result !== 1 || !data.resource || typeof data.resource !== 'object') {
+    return { ok: false, errorCode: 'note_unavailable', error: '快影没读到这个模板（可能已删除），换一条链接试试。' };
+  }
+  const res = data.resource;
+  if (!res.videoUrl || typeof res.videoUrl !== 'string') {
+    return { ok: false, errorCode: 'video_unsupported', error: '该快影模板没有视频，请换一条视频模板链接。' };
+  }
+  const tb = res.templateBean && typeof res.templateBean === 'object' ? res.templateBean : {};
+  const user = res.user && typeof res.user === 'object' ? res.user : {};
+  const music = res.music && typeof res.music === 'object' ? res.music : {};
+  const coverUrl = tb.coverUrl ? toHttps(String(tb.coverUrl)) : null;
+  const avatarList = Array.isArray(user.iconUrlList) ? user.iconUrlList : [];
+  const title = (res.name || '').trim();
+  const desc = (tb.description || '').trim();
+  return {
+    ok: true,
+    platform: 'kuaiying',
+    noteType: 'video',
+    noteId: id,
+    sourceUrl: inputUrl,
+    title: title.slice(0, 60),
+    author: {
+      name: user.nickName || '',
+      avatar: avatarList.length && avatarList[0] ? toHttps(String(avatarList[0])) : '',
+      id: user.userId ? String(user.userId) : '',
+    },
+    body: desc,
+    tags: [],
+    coverUrl: coverUrl,
+    images: [],
+    video: { url: toHttps(String(res.videoUrl)), coverUrl: coverUrl },
+    audioUrl: music.url ? toHttps(String(music.url)) : null,
+    audioNote: music.url ? null : '音频在视频文件里。',
+    imageNote: null,
+    videoNote: '该视频为 HEVC 编码，电脑浏览器可能无法预览；手机/小程序可直接播放，下载后任意播放器都能看。',
+    duration: Math.round(Number(tb.videoDuration || 0) / 1000),
   };
 }
 
@@ -5390,6 +6026,10 @@ function isWeixinChannelsUrl(url) {
 function detectPlatform(url) {
   const u = String(url || '');
   if (isWeixinChannelsUrl(u)) return 'channels';
+  if (isOasisUrl(u)) return 'oasis'; // 先于微博：m.oasis.weibo.cn 以 weibo.cn 结尾，会被微博规则误认
+  if (isMeipaiUrl(u)) return 'meipai';
+  if (isPeiyinxiuUrl(u)) return 'peiyinxiu';
+  if (isKuaiyingUrl(u)) return 'kuaiying';
   if (isWeiboUrl(u)) return 'weibo';
   if (isKuaishouUrl(u)) return 'kuaishou';
   if (isPipixiaUrl(u)) return 'pipixia';
@@ -5401,6 +6041,7 @@ function detectPlatform(url) {
   if (isCctvUrl(u)) return 'cctv';
   if (isYangshipinUrl(u)) return 'yangshipin';
   if (isLishipinUrl(u)) return 'lishipin';
+  if (isPindaoUrl(u)) return 'pindao';
   if (hostMatches(u, PLATFORM_HOSTS.bilibili)) return 'bilibili';
   if (hostMatches(u, PLATFORM_HOSTS.douyin)) return 'douyin';
   if (hostMatches(u, PLATFORM_HOSTS.xiaohongshu)) return 'xiaohongshu';
@@ -5465,6 +6106,11 @@ async function parseNote(input) {
     if (target === 'pipigx') return await parsePipigx(url);
     if (target === 'cctv') return await parseCctv(url);
     if (target === 'lishipin') return await parseLishipin(url);
+    if (target === 'pindao') return await parsePindao(url);
+    if (target === 'oasis') return await parseOasis(url);
+    if (target === 'meipai') return await parseMeipai(url);
+    if (target === 'peiyinxiu') return await parsePeiyinxiu(url);
+    if (target === 'kuaiying') return await parseKuaiying(url);
     if (target === 'bilibili') return await parseBilibili(url);
     if (target === 'douyin') return await parseDouyin(url);
     if (target === 'xiaohongshu') return await parseXiaohongshu(url);
@@ -5598,6 +6244,28 @@ async function parseNote(input) {
     parseLishipin,
     isLishipinUrl,
     extractLishipinId,
+    parsePindao,
+    isPindaoUrl,
+    extractPindaoPostId,
+    parsePindaoDuration,
+    parseOasis,
+    isOasisUrl,
+    extractOasisSid,
+    oasisDurationSeconds,
+    oasisHdUrl,
+    parseMeipai,
+    isMeipaiUrl,
+    extractMeipaiId,
+    meipaiDecodeVideo,
+    decodeBase64ToString,
+    parsePeiyinxiu,
+    isPeiyinxiuUrl,
+    extractPeiyinxiuId,
+    parseKuaiying,
+    isKuaiyingUrl,
+    extractKuaiyingId,
+    kuaiyingSignParams,
+    md5Hex,
     isYangshipinUrl,
     extractKuaishouIdFromUrl,
     extractKuaishouIdFromHtml,

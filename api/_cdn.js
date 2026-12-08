@@ -107,6 +107,26 @@ const PLATFORM_CDN = [
     referer: 'https://www.pearvideo.com/',
     suffixes: ['pearvideo.com'],
   },
+  {
+    referer: 'https://pd.qq.com/',
+    suffixes: ['qchannelvideo.photo.qq.com', 'channel.qpic.cn', 'channelgz.photo.store.qq.com', 'photo.qq.com'],
+  },
+  {
+    referer: 'https://m.oasis.weibo.cn/',
+    suffixes: ['oasis.video.weibocdn.com', 'aliproxy.video.weibocdn.com', 'lz.sinaimg.cn', 'sinaimg.cn'],
+  },
+  {
+    referer: 'https://www.meipai.com/',
+    suffixes: ['meitudata.com', 'meitubase.com'],
+  },
+  {
+    referer: 'https://peiyinxiu.com/',
+    suffixes: ['peiyinxiu.com'],
+  },
+  {
+    referer: 'https://share.kwaiying.com/',
+    suffixes: ['wsukwai.com'],
+  },
 ];
 
 const ALLOWED_SUFFIXES = PLATFORM_CDN.reduce((acc, g) => acc.concat(g.suffixes), []);
@@ -134,9 +154,19 @@ function hostAllowed(raw) {
 function refererFor(raw) {
   const host = parseHttpsHost(raw);
   if (host) {
+    // 取最长匹配的后缀分组（最具体者胜）：绿洲的 oasis.video.weibocdn.com /
+    // lz.sinaimg.cn 不能被微博条目里更宽泛的 weibocdn.com / sinaimg.cn 抢走。
+    let best = null;
+    let bestLen = -1;
     for (const g of PLATFORM_CDN) {
-      if (matchSuffix(host, g.suffixes)) return g.referer;
+      for (const s of g.suffixes) {
+        if ((host === s || host.endsWith('.' + s)) && s.length > bestLen) {
+          best = g;
+          bestLen = s.length;
+        }
+      }
     }
+    if (best) return best.referer;
   }
   return 'https://www.xiaohongshu.com/';
 }
