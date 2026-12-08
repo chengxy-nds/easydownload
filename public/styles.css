@@ -2015,7 +2015,7 @@ body {
   /* 空状态才居中：输入框像 Google 首页一样落在页面中间偏上，不贴顶。
      一旦出结果/有历史，margin 消失，输入框回到顶部（紧贴 header 下方） */
   .page.is-empty .home-hero {
-    margin-top: clamp(100px, 22vh, 260px);
+    margin-top: clamp(100px, 19vh, 260px);
   }
 
   .page.is-empty .platform-strip {
@@ -2053,7 +2053,7 @@ body {
     flex-direction: column;
     align-items: center;
     gap: 6px;
-    margin-bottom: 8px;
+    margin-bottom: 0;
   }
 
   .search-bar-row:focus-within {
