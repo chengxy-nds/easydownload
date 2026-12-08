@@ -1997,21 +1997,20 @@ body {
     margin: 0 auto;
   }
 
-  /* 空状态（第一次进来，没历史没结果）：只留一个大输入框，页面不再分两栏 */
+  /* 空状态（第一次进来，没历史没结果）：只留一个大输入框，纵向居中，
+     像 Google 首页一样，输入框在页面中间偏上的位置，不贴顶 */
   .page.is-empty {
-    display: block;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
   }
 
   .page.is-empty .platform-strip {
-    margin-top: clamp(36px, 8vh, 88px);
+    margin-top: 0;
   }
 
   .page.is-empty .search-hero {
     margin-top: 0;
-  }
-
-  .page.is-empty .home-footer {
-    margin-top: 48px;
   }
 
   /* 桌面端聊天式大输入框：上边是多行文本区，下边是工具栏（平台图标/粘贴/清空在左，立即解析在右） */
