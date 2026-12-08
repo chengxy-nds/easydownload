@@ -878,8 +878,8 @@ body {
   /* footer 是 body 的直接子元素，宽度与正文对齐、居中；贴底靠 body flex + main flex:1 */
   max-width: 680px;
   width: 100%;
-  margin: 28px auto 0;
-  padding: 16px 16px 24px;
+  margin: 16px auto 0;
+  padding: 10px 16px 14px;
   border-top: 1px solid var(--hairline);
   text-align: center;
   font-size: 12px;
@@ -891,6 +891,13 @@ body {
 /* footer 里的支持平台：只在桌面端显示（手机端仍用输入框上方的 #platformStrip） */
 .footer-platforms {
   display: none;
+}
+
+/* footer 里的平台图标比别处小一号（28px → 22px），footer 更矮 */
+.home-footer .picon-hero {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
 }
 
 /* ==================== 结果页 ==================== */
@@ -1983,7 +1990,7 @@ body {
   /* 桌面端 footer 与正文同宽（1180px）居中 */
   .home-footer {
     max-width: 1180px;
-    padding: 16px 24px 24px;
+    padding: 10px 24px 14px;
   }
 
   .home-hero {
@@ -2038,8 +2045,8 @@ body {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 10px;
-    margin-bottom: 14px;
+    gap: 6px;
+    margin-bottom: 8px;
   }
 
   .search-bar-row:focus-within {
