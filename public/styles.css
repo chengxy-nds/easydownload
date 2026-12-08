@@ -1990,6 +1990,8 @@ body {
     grid-column: 1 / -1;
     /* 不吸顶：往上滑时输入框跟着页面一起滑走 */
     padding: 12px 0;
+    /* 输入框像 Google 首页一样落在页面中间偏上，不贴顶（有历史时也一样下移） */
+    margin-top: clamp(100px, 22vh, 260px);
   }
 
   .search-hero {
@@ -1997,12 +1999,9 @@ body {
     margin: 0 auto;
   }
 
-  /* 空状态（第一次进来，没历史没结果）：只留一个大输入框，纵向居中，
-     像 Google 首页一样，输入框在页面中间偏上的位置，不贴顶 */
+  /* 空状态（第一次进来，没历史没结果）：只留一个大输入框，页面不再分两栏 */
   .page.is-empty {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
+    display: block;
   }
 
   .page.is-empty .platform-strip {
