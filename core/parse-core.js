@@ -2342,7 +2342,7 @@ function isLishipinUrl(url) {
 }
 
 function extractLishipinId(url) {
-  const m = String(url || '').match(/video_(\d+)/);
+  const m = String(url || '').match(/(?:video_|detail_)(\d+)/);
   return m ? m[1] : '';
 }
 
