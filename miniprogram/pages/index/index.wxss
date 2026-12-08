@@ -26,8 +26,9 @@
 
 .platform-icons {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  gap: 16rpx;
   margin-top: 22rpx;
   padding-top: 22rpx;
   border-top: 1px solid rgba(5, 150, 105, 0.09);

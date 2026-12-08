@@ -79,6 +79,22 @@ const PLATFORM_CDN = [
     referer: 'https://m.toutiao.com/',
     suffixes: ['toutiaovod.com', 'toutiaoimg.com'],
   },
+  {
+    referer: 'https://haokan.baidu.com/',
+    suffixes: ['bdstatic.com', 'baidu.com'],
+  },
+  {
+    referer: 'https://h5.weishi.qq.com/',
+    suffixes: ['v.weishi.qq.com', 'xp.qpic.cn', 'qpic.cn'],
+  },
+  {
+    referer: 'https://h5.izuiyou.com/',
+    suffixes: ['izuiyou.com'],
+  },
+  {
+    referer: 'https://h5.ippzone.com/',
+    suffixes: ['szsttkj.com', 'ippzone.com'],
+  },
 ];
 
 const ALLOWED_SUFFIXES = PLATFORM_CDN.reduce((acc, g) => acc.concat(g.suffixes), []);

@@ -244,6 +244,10 @@ const PLATFORM_META = {
   pipixia: { name: '皮皮虾', icon: 'picon-10' },
   toutiao: { name: '今日头条', icon: 'picon-11' },
   jianying: { name: '剪映', icon: 'picon-12' },
+  haokan: { name: '好看视频', icon: 'picon-13' },
+  weishi: { name: '微视', icon: 'picon-14' },
+  zuiyou: { name: '最右', icon: 'picon-15' },
+  pipigx: { name: '皮皮搞笑', icon: 'picon-16' },
 };
 
 function platformMeta(p) {
@@ -270,6 +274,10 @@ const PLATFORM_HOST_RULES = [
   ['pipixia', ['pipix.com']],
   ['toutiao', ['toutiao.com']],
   ['jianying', ['ulikecam.com']],
+  ['haokan', ['haokan.baidu.com']],
+  ['weishi', ['h5.weishi.qq.com', 'm.weishi.qq.com']],
+  ['zuiyou', ['izuiyou.com']],
+  ['pipigx', ['ippzone.com']],
   ['weibo', ['weibo.com', 'weibo.cn', 't.cn']],
 ];
 

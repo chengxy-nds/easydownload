@@ -75,6 +75,10 @@ const PLATFORM_HOSTS = {
   kuaishou: ['kuaishou.com', 'chenzhongtech.com', 'gifshow.com'],
   pipixia: ['pipix.com'],
   toutiao: ['toutiao.com'],
+  haokan: ['haokan.baidu.com'],
+  weishi: ['h5.weishi.qq.com', 'm.weishi.qq.com'],
+  zuiyou: ['izuiyou.com'],
+  pipigx: ['ippzone.com'],
   bilibili: ['b23.tv', 'bilibili.com'],
   douyin: ['douyin.com', 'iesdouyin.com'],
   xiaohongshu: ['xiaohongshu.com', 'rednote.com', 'xhslink.cn', 'xhslink.com'],
@@ -2002,6 +2006,310 @@ async function parseToutiao(inputUrl) {
       error: '今日头条视频地址请求失败，换个网络或稍后再试。',
     };
   }
+}
+
+// ---------- 好看视频 / 微视 / 最右 / 皮皮搞笑 ----------
+// 四个短视频平台（2026-12-08 实测，均可免费免登录服务端解析，均为直接 MP4）：
+// - 好看视频：移动分享页嵌 window.__PRELOADED_STATE__，curVideoMeta.clarityUrl[]
+//   按 key 取最高清晰度（1080p > sc > hd > sd），视频在 vd*.bdstatic.com，无水印，
+//   地址 ~3h 有效。必须用移动 UA（桌面 UA 只返回 JS 壳）。
+// - 微视：h5.weishi.qq.com/weishi/feed/<id>/wsfeed 302 到 m.weishi.qq.com/vise/share/，
+//   页内 window.Vise.initState.feedsList[0]，videoSpecUrls 按分辨率取 haveWatermark=0
+//   的最高项，兜底 videoUrl；视频在 v.weishi.qq.com，无水印，地址 ~12h 有效。
+//   视频地址是 http:，统一升成 https:（小程序要求）。
+// - 最右：h5.izuiyou.com/detail/<pid> 302 到 /hybrid/share/post?pid=<pid>，页内
+//   window.APP_INITIAL_STATE.sharePost.postDetail.post.videos[<vid>].url；
+//   视频在 web-v01.izuiyou.com，无水印，auth_key ~1h 有效。www 域名是 SPA 空壳，别直接解析。
+// - 皮皮搞笑：与皮皮虾无关（深圳腾淘科技，与最右同后端）。分享页是 SPA 空壳，调
+//   POST https://h5.ippzone.com/ppapi/share/fetch_content {pid, mid:null, type:'post'}，
+//   取 data.post.videos[].url（干净），千万别取 .urlwm（带移动水印+片尾）。
+//   作者名接口不返回，只有数字 mid。
+
+function toHttps(u) {
+  return typeof u === 'string' ? u.replace(/^http:\/\//i, 'https://') : u;
+}
+
+function isHaokanUrl(url) {
+  return hostMatches(url, PLATFORM_HOSTS.haokan);
+}
+
+function extractHaokanVid(url) {
+  const m = String(url || '').match(/[?&]vid=(\d{10,25})/);
+  return m ? m[1] : '';
+}
+
+async function parseHaokan(inputUrl) {
+  const vid = extractHaokanVid(inputUrl);
+  if (!vid) {
+    return { ok: false, errorCode: 'bad_link', error: '没找到好看视频作品 ID，请粘贴 App 里复制的完整分享链接。' };
+  }
+  let html = '';
+  try {
+    const r = await getText('https://haokan.baidu.com/v?vid=' + vid, 'https://haokan.baidu.com/');
+    if (r.status === 200) html = r.text;
+  } catch (e) {
+    html = '';
+  }
+  if (!html) {
+    return { ok: false, errorCode: 'note_unavailable', error: '好看视频没读到这条作品，链接可能失效或被拦截，换个网络或稍后再试。' };
+  }
+  const state = extractBalancedJson(html, 'window.__PRELOADED_STATE__');
+  const meta = state && state.curVideoMeta;
+  if (!meta || !Array.isArray(meta.clarityUrl) || !meta.clarityUrl.length) {
+    return { ok: false, errorCode: 'video_unsupported', error: '该好看视频作品不是视频（图文/文章暂不支持），请换一条视频链接。' };
+  }
+  const rank = { '1080p': 3, sc: 2, hd: 1, sd: 0 };
+  let best = null;
+  for (const c of meta.clarityUrl) {
+    if (!c || !c.url) continue;
+    const r = rank[String(c.key || '').toLowerCase()];
+    if (r === undefined) continue;
+    if (!best || r > best._r) best = { url: c.url, _r: r };
+  }
+  if (!best || !best.url) {
+    return { ok: false, errorCode: 'note_unavailable', error: '好看视频没拿到可下载的视频地址，请重试一次。' };
+  }
+  const videoUrl = decodeEntities(best.url);
+  const title = meta.title || '';
+  return {
+    ok: true,
+    platform: 'haokan',
+    noteType: 'video',
+    noteId: vid,
+    sourceUrl: inputUrl,
+    title: title.slice(0, 60),
+    author: { name: meta.source_name || '', avatar: meta.avatar || '', id: '' },
+    body: title,
+    tags: (title.match(/#[^\s#]+/g) || []).map((t) => t.slice(1)),
+    coverUrl: meta.poster || null,
+    images: [],
+    video: { url: videoUrl, coverUrl: meta.poster || null },
+    audioUrl: null,
+    audioNote: '音乐在视频文件里。',
+    imageNote: null,
+  };
+}
+
+function isWeishiUrl(url) {
+  return hostMatches(url, PLATFORM_HOSTS.weishi);
+}
+
+function extractWeishiFeedId(url) {
+  const s = String(url || '');
+  let m = s.match(/weishi\/feed\/([^/?#]+)/);
+  if (m) return m[1];
+  m = s.match(/[?&]id=([^&#]+)/);
+  return m ? m[1] : '';
+}
+
+async function parseWeishi(inputUrl) {
+  const feedId = extractWeishiFeedId(inputUrl);
+  if (!feedId) {
+    return { ok: false, errorCode: 'bad_link', error: '没找到微视作品 ID，请粘贴 App 里复制的完整分享链接。' };
+  }
+  let html = '';
+  try {
+    const r = await getText(
+      'https://h5.weishi.qq.com/weishi/feed/' + encodeURIComponent(feedId) + '/wsfeed?wxplay=1&id=' + encodeURIComponent(feedId),
+      'https://h5.weishi.qq.com/'
+    );
+    if (r.status === 200) html = r.text;
+  } catch (e) {
+    html = '';
+  }
+  if (!html) {
+    return { ok: false, errorCode: 'note_unavailable', error: '微视没读到这条作品，链接可能失效或被拦截，换个网络或稍后再试。' };
+  }
+  const state = extractBalancedJson(html, 'window.Vise.initState');
+  const feeds = state && Array.isArray(state.feedsList) ? state.feedsList : [];
+  if (!feeds.length) {
+    return { ok: false, errorCode: 'note_unavailable', error: '微视没读到这条作品（可能已删除），换一条链接试试。' };
+  }
+  const f = feeds[0] || {};
+  const specs = f.videoSpecUrls || {};
+  let bestUrl = '';
+  let bestArea = -1;
+  for (const key of Object.keys(specs)) {
+    const s = specs[key] || {};
+    if (!s.url) continue;
+    if (s.haveWatermark !== 0 && s.haveWatermark !== '0') continue;
+    const area = (Number(s.width) || 0) * (Number(s.height) || 0);
+    if (area > bestArea) {
+      bestArea = area;
+      bestUrl = s.url;
+    }
+  }
+  const videoUrl = toHttps(decodeEntities(bestUrl || f.videoUrl || ''));
+  if (!videoUrl) {
+    return { ok: false, errorCode: 'video_unsupported', error: '该微视作品不是视频（图文暂不支持），请换一条视频链接。' };
+  }
+  const title = f.feedDesc || '';
+  const poster = f.poster || {};
+  return {
+    ok: true,
+    platform: 'weishi',
+    noteType: 'video',
+    noteId: feedId,
+    sourceUrl: inputUrl,
+    title: title.slice(0, 60),
+    author: { name: poster.nick || '', avatar: poster.avatar || '', id: f.posterId ? String(f.posterId) : '' },
+    body: title,
+    tags: (title.match(/#[^\s#]+/g) || []).map((t) => t.slice(1)),
+    coverUrl: f.videoCover || null,
+    images: [],
+    video: { url: videoUrl, coverUrl: f.videoCover || null },
+    audioUrl: null,
+    audioNote: '音乐在视频文件里。',
+    imageNote: null,
+  };
+}
+
+function isZuiyouUrl(url) {
+  return hostMatches(url, PLATFORM_HOSTS.zuiyou);
+}
+
+function extractZuiyouPid(url) {
+  const m = String(url || '').match(/detail\/(\d+)/);
+  return m ? m[1] : '';
+}
+
+async function parseZuiyou(inputUrl) {
+  const pid = extractZuiyouPid(inputUrl);
+  if (!pid) {
+    return { ok: false, errorCode: 'bad_link', error: '没找到最右作品 ID，请粘贴 App 里复制的完整分享链接。' };
+  }
+  let html = '';
+  try {
+    const r = await getText('https://h5.izuiyou.com/detail/' + pid, 'https://h5.izuiyou.com/');
+    if (r.status === 200) html = r.text;
+  } catch (e) {
+    html = '';
+  }
+  if (!html) {
+    return { ok: false, errorCode: 'note_unavailable', error: '最右没读到这条作品，链接可能失效或被拦截，换个网络或稍后再试。' };
+  }
+  const state = extractBalancedJson(html, 'window.APP_INITIAL_STATE');
+  const post = state && state.sharePost && state.sharePost.postDetail && state.sharePost.postDetail.post;
+  if (!post) {
+    return { ok: false, errorCode: 'note_unavailable', error: '最右没读到这条作品（可能已删除），换一条链接试试。' };
+  }
+  const videos = post.videos || {};
+  let videoUrl = '';
+  for (const key of Object.keys(videos)) {
+    const v = videos[key] || {};
+    if (v.url) {
+      videoUrl = v.url;
+      break;
+    }
+  }
+  if (!videoUrl) {
+    return { ok: false, errorCode: 'video_unsupported', error: '该最右作品不是视频（图文/文字暂不支持），请换一条视频链接。' };
+  }
+  videoUrl = toHttps(decodeEntities(videoUrl));
+  let coverUrl = null;
+  const imgs = Array.isArray(post.imgs) ? post.imgs : [];
+  for (const img of imgs) {
+    if (img && img.video === 1 && img.urls) {
+      coverUrl = (img.urls.origin && img.urls.origin.urls && img.urls.origin.urls[0])
+        || (img.urls['540'] && img.urls['540'].urls && img.urls['540'].urls[0])
+        || null;
+      if (coverUrl) break;
+    }
+  }
+  if (!coverUrl && imgs.length) {
+    const img0 = imgs[0] || {};
+    const urls = img0.urls || {};
+    coverUrl = (urls.origin && urls.origin.urls && urls.origin.urls[0])
+      || (urls['540'] && urls['540'].urls && urls['540'].urls[0])
+      || null;
+  }
+  if (coverUrl) coverUrl = toHttps(decodeEntities(coverUrl));
+  const title = post.content || '';
+  const member = post.member || {};
+  return {
+    ok: true,
+    platform: 'zuiyou',
+    noteType: 'video',
+    noteId: pid,
+    sourceUrl: inputUrl,
+    title: title.slice(0, 60),
+    author: { name: member.name || '', avatar: '', id: member.id ? String(member.id) : '' },
+    body: title,
+    tags: (title.match(/#[^\s#]+/g) || []).map((t) => t.slice(1)),
+    coverUrl: coverUrl,
+    images: [],
+    video: { url: videoUrl, coverUrl: coverUrl },
+    audioUrl: null,
+    audioNote: '音乐在视频文件里。',
+    imageNote: null,
+  };
+}
+
+function isPipigxUrl(url) {
+  return hostMatches(url, PLATFORM_HOSTS.pipigx);
+}
+
+function extractPipigxPid(url) {
+  const m = String(url || '').match(/\/pp\/post\/(\d+)/);
+  return m ? m[1] : '';
+}
+
+async function parsePipigx(inputUrl) {
+  const pid = extractPipigxPid(inputUrl);
+  if (!pid) {
+    return { ok: false, errorCode: 'bad_link', error: '没找到皮皮搞笑作品 ID，请粘贴 App 里复制的完整分享链接。' };
+  }
+  let res = null;
+  try {
+    res = await postJson(
+      'https://h5.ippzone.com/ppapi/share/fetch_content',
+      { pid: Number(pid), mid: null, type: 'post' },
+      20000,
+      { 'User-Agent': MOBILE_UA, Referer: 'https://h5.ippzone.com/' }
+    );
+  } catch (e) {
+    res = null;
+  }
+  const data = res && res.data;
+  if (!data || data.ret !== 1 || !data.data || !data.data.post) {
+    return { ok: false, errorCode: 'note_unavailable', error: '皮皮搞笑没读到这条作品（可能已删除），换一条链接试试。' };
+  }
+  const post = data.data.post;
+  const videos = post.videos || {};
+  let videoUrl = '';
+  let coverUrl = null;
+  for (const key of Object.keys(videos)) {
+    const v = videos[key] || {};
+    // 只取 .url（干净）；.urlwm 带移动水印+片尾，千万别用。
+    if (v.url) {
+      videoUrl = v.url;
+      if (Array.isArray(v.cover_urls) && v.cover_urls[0]) coverUrl = v.cover_urls[0];
+      break;
+    }
+  }
+  if (!videoUrl) {
+    return { ok: false, errorCode: 'video_unsupported', error: '该皮皮搞笑作品不是视频（图文/文字暂不支持），请换一条视频链接。' };
+  }
+  videoUrl = toHttps(decodeEntities(videoUrl));
+  if (coverUrl) coverUrl = toHttps(decodeEntities(coverUrl));
+  const title = post.content || '';
+  return {
+    ok: true,
+    platform: 'pipigx',
+    noteType: 'video',
+    noteId: pid,
+    sourceUrl: inputUrl,
+    title: title.slice(0, 60),
+    author: { name: '', avatar: '', id: post.mid ? String(post.mid) : '' },
+    body: title,
+    tags: (title.match(/#[^\s#]+/g) || []).map((t) => t.slice(1)),
+    coverUrl: coverUrl,
+    images: [],
+    video: { url: videoUrl, coverUrl: coverUrl },
+    audioUrl: null,
+    audioNote: '音乐在视频文件里。',
+    imageNote: null,
+  };
 }
 
 // ---------- 哔哩哔哩 ----------
@@ -4827,6 +5135,10 @@ function detectPlatform(url) {
   if (isKuaishouUrl(u)) return 'kuaishou';
   if (isPipixiaUrl(u)) return 'pipixia';
   if (isToutiaoUrl(u)) return 'toutiao';
+  if (isHaokanUrl(u)) return 'haokan';
+  if (isWeishiUrl(u)) return 'weishi';
+  if (isZuiyouUrl(u)) return 'zuiyou';
+  if (isPipigxUrl(u)) return 'pipigx';
   if (hostMatches(u, PLATFORM_HOSTS.bilibili)) return 'bilibili';
   if (hostMatches(u, PLATFORM_HOSTS.douyin)) return 'douyin';
   if (hostMatches(u, PLATFORM_HOSTS.xiaohongshu)) return 'xiaohongshu';
@@ -4876,6 +5188,10 @@ async function parseNote(input) {
     if (target === 'kuaishou') return await parseKuaishou(url);
     if (target === 'pipixia') return await parsePipixia(url);
     if (target === 'toutiao') return await parseToutiao(url);
+    if (target === 'haokan') return await parseHaokan(url);
+    if (target === 'weishi') return await parseWeishi(url);
+    if (target === 'zuiyou') return await parseZuiyou(url);
+    if (target === 'pipigx') return await parsePipigx(url);
     if (target === 'bilibili') return await parseBilibili(url);
     if (target === 'douyin') return await parseDouyin(url);
     if (target === 'xiaohongshu') return await parseXiaohongshu(url);
@@ -4992,6 +5308,18 @@ async function parseNote(input) {
     decodeToutiaoPlayToken,
     pickToutiaoBestMp4,
     isToutiaoUrl,
+    parseHaokan,
+    isHaokanUrl,
+    extractHaokanVid,
+    parseWeishi,
+    isWeishiUrl,
+    extractWeishiFeedId,
+    parseZuiyou,
+    isZuiyouUrl,
+    extractZuiyouPid,
+    parsePipigx,
+    isPipigxUrl,
+    extractPipigxPid,
     extractKuaishouIdFromUrl,
     extractKuaishouIdFromHtml,
     unescapeEmbeddedText,

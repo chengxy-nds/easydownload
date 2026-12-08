@@ -1,0 +1,79 @@
+# 域名白名单
+
+> 统一记录 EasyDownload 用到的全部域名白名单。微信小程序的白名单在微信公众平台后台提交，**每月最多改 5 次**，要一次提交齐；网页 `/api/file` 代理的白名单在代码 `api/_cdn.js` 里，改代码即生效。
+
+## 一、小程序 request 白名单（wx.request）
+
+小程序直接发请求的域名。解析走 Vercel API，所以 `easydownload.xiaofucode.com` 必须在列。
+
+| 域名 | 用途 |
+|---|---|
+| `easydownload.xiaofucode.com` | Vercel API（解析、文件代理） |
+| `x.com` | X |
+| `twitter.com` | X |
+| `h5.pipix.com` | 皮皮虾 |
+| `m.toutiao.com` | 今日头条 |
+| `www.toutiao.com` | 今日头条 |
+| `vod.bytedanceapi.com` | 今日头条视频接口 |
+| `zjcdn.com` | 剪映视频（干净原片，`v5-dy-ov-experiment.zjcdn.com`） |
+| `vlabvod.com` | 剪映音频（`v26-jianying.vlabvod.com` 等） |
+| `haokan.baidu.com` | 好看视频 |
+| `h5.weishi.qq.com` | 微视 |
+| `m.weishi.qq.com` | 微视（分享页 302 落点） |
+| `h5.izuiyou.com` | 最右 |
+| `h5.ippzone.com` | 皮皮搞笑 |
+
+## 二、小程序 downloadFile 白名单（wx.downloadFile，保存到相册）
+
+保存图片/视频/音频到相册时，文件所在域名必须在列。
+
+| 域名 | 用途 |
+|---|---|
+| `easydownload.xiaofucode.com` | 经代理下载的文件 |
+| `video.twimg.com` | X 视频 |
+| `pbs.twimg.com` | X 图片 |
+| `v26-cdn-tos.ppxvod.com` | 皮皮虾视频 |
+| `v3-cdn-tos.ppxvod.com` | 皮皮虾视频 |
+| `p3-ppx-sign.byteimg.com` | 皮皮虾图片 |
+| `p6-ppx-sign.byteimg.com` | 皮皮虾图片 |
+| `p9-ppx-sign.byteimg.com` | 皮皮虾图片 |
+| `v5-tt.toutiaovod.com` | 今日头条视频 |
+| `p3-sign.toutiaoimg.com` | 今日头条图片 |
+| `sf6-cdn-tos.toutiaostatic.com` | 今日头条静态资源 |
+| `zjcdn.com` | 剪映视频（干净原片） |
+| `vlabvod.com` | 剪映音频 |
+| `v.weishi.qq.com` | 微视视频 |
+| `xp.qpic.cn` | 微视封面 |
+| `web-v01.izuiyou.com` | 最右视频 |
+| `web-f01.izuiyou.com` | 最右封面 |
+
+> 好看视频、皮皮搞笑的视频 CDN 子域名不固定（`vd*.bdstatic.com`、`video01/video03.szsttkj.com`），小程序白名单不支持通配符，所以这两个平台在小程序里走 Vercel `/api/file` 中转（已在 `miniprogram/utils/parse.js` 的 `PROXIED_PLATFORMS` 里），不用加下载域名。
+
+## 三、网页 `/api/file` 代理白名单（代码 `api/_cdn.js`）
+
+网页端下载/预览走 `/api/file` 代理时允许的域名，按平台分组，代理按分组带对应 Referer。改这里要改代码重新部署，不走小程序后台。
+
+| 平台 | Referer | 域名 |
+|---|---|---|
+| 快手 | `https://www.kuaishou.com/` | `kuaishou.com`、`kwimgs.com`、`kwaicdn.com`、`yximgs.com` |
+| 哔哩哔哩 | `https://www.bilibili.com/` | `bilivideo.com`、`bilivideo.cn`、`hdslb.com`、`bilibili.com`、`akamaized.net` |
+| 微博 | `https://weibo.com/` | `sinaimg.cn`、`weibocdn.com` |
+| 抖音 | `https://www.douyin.com/` | `douyin.com`、`douyincdn.com`、`douyinpic.com`、`douyinvod.com`、`zjcdn.com`、`bytecdn.com`、`bytecdn.cn`、`pstatp.com`、`snssdk.com`、`iesdouyin.com`、`toutiao.com` |
+| 剪映 | `https://lv.ulikecam.com/` | `vlabvod.com` |
+| 小红书 | `https://www.xiaohongshu.com/` | `xhscdn.com`、`rednotecdn.com`、`xiaohongshu.com` |
+| X | `https://x.com/` | `twimg.com`、`x.com`、`twitter.com` |
+| Instagram | `https://www.instagram.com/` | `cdninstagram.com`、`fbcdn.net`、`instagram.com` |
+| Reddit | `https://www.reddit.com/` | `redd.it`、`redditmedia.com`、`redditstatic.com`、`reddit.com` |
+| TikTok | `https://www.tiktok.com/` | `tiktokcdn.com`、`tiktokcdn-us.com`、`tiktokcdn-eu.com`、`tiktokv.com`、`tiktok.com`、`muscdn.com`、`musical.ly`、`ibytedtos.com`、`byteoversea.com` |
+| 皮皮虾 | `https://h5.pipix.com/` | `ppxvod.com`、`byteimg.com` |
+| 今日头条 | `https://m.toutiao.com/` | `toutiaovod.com`、`toutiaoimg.com` |
+| 好看视频 | `https://haokan.baidu.com/` | `bdstatic.com`、`baidu.com` |
+| 微视 | `https://h5.weishi.qq.com/` | `v.weishi.qq.com`、`xp.qpic.cn`、`qpic.cn` |
+| 最右 | `https://h5.izuiyou.com/` | `izuiyou.com` |
+| 皮皮搞笑 | `https://h5.ippzone.com/` | `szsttkj.com`、`ippzone.com` |
+
+## 待办
+
+- 小程序白名单一次提交：把上面一、二两表里还没加的域名（X、皮皮虾、头条、剪映的 `zjcdn.com` / `vlabvod.com`、好看视频、微视、最右、皮皮搞笑）一次性在微信后台提交。每月限 5 次修改，不要分开提。
+- 剪映干净视频在小程序里直接走 `zjcdn.com` 播放/保存，白名单加好后需在开发者工具重新编译并真机验证。
+- 新接的 4 个平台（好看视频、微视、最右、皮皮搞笑）白名单加好后，同样需在开发者工具重新编译并真机验证；好看视频、皮皮搞笑在小程序里走 `/api/file` 中转，验证时确认中转下载到相册正常。

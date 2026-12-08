@@ -105,8 +105,10 @@ async function parseWithFallback(input) {
   return { result: direct, via: 'none', directError: direct.error };
 }
 
-// 海外平台（X / Instagram / Reddit / TikTok）CDN 在国内受限且子域名多，统一走 Vercel /api/file 中转
-const PROXIED_PLATFORMS = { x: true, twitter: true, instagram: true, reddit: true, tiktok: true };
+// 海外平台（X / Instagram / Reddit / TikTok）CDN 在国内受限且子域名多，统一走 Vercel /api/file 中转。
+// 好看视频、皮皮搞笑的视频 CDN 子域名也不固定（vd*.bdstatic.com、video01/video03.szsttkj.com），
+// 小程序白名单不支持通配符，同样走中转；微视、最右的 CDN 域名固定，直连即可。
+const PROXIED_PLATFORMS = { x: true, twitter: true, instagram: true, reddit: true, tiktok: true, haokan: true, pipigx: true };
 
 function normalizeMediaUrl(url, forceProxy) {
   if (!url || !/^https?:\/\//i.test(url)) return url;

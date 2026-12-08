@@ -18,6 +18,11 @@ const PLATFORM_META = {
   tiktok: { name: 'TikTok', mono: 'TT', monoClass: 'mono-tiktok', icon: 'picon-9' },
   pipixia: { name: '皮皮虾', mono: '皮', monoClass: 'mono-pipixia', icon: 'picon-10' },
   toutiao: { name: '今日头条', mono: '头', monoClass: 'mono-toutiao', icon: 'picon-11' },
+  jianying: { name: '剪映', mono: '剪', monoClass: 'mono-jianying', icon: 'picon-12' },
+  haokan: { name: '好看视频', mono: '好', monoClass: 'mono-haokan', icon: 'picon-13' },
+  weishi: { name: '微视', mono: '微', monoClass: 'mono-weishi', icon: 'picon-14' },
+  zuiyou: { name: '最右', mono: '最', monoClass: 'mono-zuiyou', icon: 'picon-15' },
+  pipigx: { name: '皮皮搞笑', mono: '搞', monoClass: 'mono-pipigx', icon: 'picon-16' },
 };
 
 function platformMeta(p) {
