@@ -480,7 +480,10 @@ body {
   height: 36px;
   border: none;
   padding: 0;
+  /* 输入内容用更耐看的字体：苹方/冬青黑体优先，字距略松，读起来不挤 */
+  font-family: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
   font-size: 15px;
+  letter-spacing: 0.01em;
 
   line-height: 36px;
   background: transparent;
@@ -1997,8 +2000,6 @@ body {
     grid-column: 1 / -1;
     /* 不吸顶：往上滑时输入框跟着页面一起滑走 */
     padding: 12px 0;
-    /* 输入框像 Google 首页一样落在页面中间偏上，不贴顶（有历史时也一样下移） */
-    margin-top: clamp(100px, 22vh, 260px);
   }
 
   .search-hero {
@@ -2009,6 +2010,12 @@ body {
   /* 空状态（第一次进来，没历史没结果）：只留一个大输入框，页面不再分两栏 */
   .page.is-empty {
     display: block;
+  }
+
+  /* 空状态才居中：输入框像 Google 首页一样落在页面中间偏上，不贴顶。
+     一旦出结果/有历史，margin 消失，输入框回到顶部（紧贴 header 下方） */
+  .page.is-empty .home-hero {
+    margin-top: clamp(100px, 22vh, 260px);
   }
 
   .page.is-empty .platform-strip {
@@ -2075,7 +2082,8 @@ body {
     height: auto;
     min-height: 66px;
     font-size: 16px;
-    line-height: 1.55;
+    line-height: 1.6;
+    letter-spacing: 0.015em;
     /* 聊天式多行输入：长文案自动换行，不再单行横向滚动 */
     white-space: normal;
     overflow-x: hidden;
