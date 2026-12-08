@@ -1697,6 +1697,109 @@ function afterNextPaint() {
 }
 
 /* ---------- 解析 ---------- */
+/* 梨视频浏览器端兜底：梨视频会按 IP 拦机房出口，Vercel 服务端去要经常是空响应，
+   但用户自己的家庭网络不被拦。所以服务端返回 note_unavailable 时，改从浏览器直接
+   调 videoStatus.jsp（与服务端同一套取链逻辑：srcUrl 里 systemTime 换成 cont-<id>）。
+   跨域要过 CORS：先试 fetch，不行再试 JSONP（script 标签 + callback 参数），
+   两个都不行就老实返回 null，走服务端原来的报错。标题/封面顺带从分享页取，取不到就
+   用“梨视频”兜底，不阻塞视频地址本身。 */
+function lishipinIdFromUrl(url) {
+  const m = String(url || '').match(/(?:video_|detail_)(\d+)/);
+  return m ? m[1] : '';
+}
+function lishipinPickVideoUrlClient(videos, systemTime, id) {
+  if (!videos || typeof videos !== 'object') return '';
+  const order = ['srcUrl', 'hdUrl', 'sdUrl', 'ldUrl', 'hdflvUrl', 'sdflvUrl', 'ldflvUrl'];
+  for (const key of order) {
+    let u = videos[key];
+    if (!u || typeof u !== 'string') continue;
+    u = u.trim();
+    if (!u) continue;
+    if (key === 'srcUrl' && systemTime) u = u.split(systemTime).join('cont-' + id);
+    if (u.indexOf('//') === 0) u = 'https:' + u;
+    if (/^https?:\/\//i.test(u)) return u;
+  }
+  return '';
+}
+function lishipinStatusViaFetch(id) {
+  const url = 'https://www.pearvideo.com/videoStatus.jsp?contId=' + id + '&mrd=' + Math.random();
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('fetch timeout')), 10000);
+    fetch(url, { headers: { 'Accept': 'application/json, */*' } })
+      .then((r) => r.json())
+      .then((d) => { clearTimeout(timer); resolve(d); })
+      .catch((e) => { clearTimeout(timer); reject(e); });
+  });
+}
+function lishipinStatusViaJsonp(id) {
+  return new Promise((resolve, reject) => {
+    const cb = '__lishipinCb_' + Date.now() + '_' + Math.floor(Math.random() * 1e6);
+    const timer = setTimeout(() => { cleanup(); reject(new Error('jsonp timeout')); }, 10000);
+    function cleanup() {
+      clearTimeout(timer);
+      try { delete window[cb]; } catch (_) { window[cb] = undefined; }
+      if (script.parentNode) script.parentNode.removeChild(script);
+    }
+    window[cb] = (d) => { cleanup(); resolve(d); };
+    const script = document.createElement('script');
+    script.src = 'https://www.pearvideo.com/videoStatus.jsp?contId=' + id + '&mrd=' + Math.random() + '&callback=' + cb;
+    script.onerror = () => { cleanup(); reject(new Error('jsonp load error')); };
+    document.head.appendChild(script);
+  });
+}
+async function parseLishipinClientSide(inputUrl) {
+  const id = lishipinIdFromUrl(inputUrl);
+  if (!id) return null;
+  let status = null;
+  try {
+    status = await lishipinStatusViaFetch(id);
+  } catch (_) {
+    try {
+      status = await lishipinStatusViaJsonp(id);
+    } catch (_) {
+      return null;
+    }
+  }
+  if (!status || String(status.resultCode) !== '1' || !status.videoInfo) return null;
+  const videoUrl = lishipinPickVideoUrlClient(status.videoInfo.videos, status.systemTime ? String(status.systemTime) : '', id);
+  if (!videoUrl) return null;
+  let title = '梨视频';
+  let coverUrl = '';
+  try {
+    const shareUrl = 'https://www.pearvideo.com/video_' + id;
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 8000);
+    const r = await fetch(shareUrl, { signal: ctrl.signal });
+    clearTimeout(t);
+    const html = await r.text();
+    const tm = html.match(/<h1[^>]*class="video-tt"[^>]*>([\s\S]*?)<\/h1>/i) || html.match(/data-title="([^"]+)"/);
+    if (tm && tm[1]) title = tm[1].replace(/<[^>]+>/g, '').trim() || title;
+    const cm = html.match(/data-picurl="([^"]+)"/) || html.match(/<img[^>]*class="img"[^>]*src="([^"]+)"/);
+    if (cm && cm[1]) coverUrl = cm[1].indexOf('//') === 0 ? 'https:' + cm[1] : cm[1];
+  } catch (_) {
+    // 标题/封面取不到不阻塞，只用视频地址
+  }
+  return {
+    ok: true,
+    platform: 'lishipin',
+    noteType: 'video',
+    noteId: id,
+    sourceUrl: inputUrl,
+    title,
+    author: { name: '', avatar: '', id: '' },
+    body: title,
+    tags: [],
+    coverUrl,
+    images: [],
+    video: { url: videoUrl, coverUrl },
+    audioUrl: null,
+    audioNote: '音乐在视频文件里。',
+    imageNote: null,
+    videoNote: '视频链接有时效，请尽快下载。',
+    duration: 0,
+  };
+}
+
 async function doParse(loadingText) {
   if (parseBtn.disabled) return;
   // 发之前再清理一次（兜底：用户手动输入的链接也可能带全角/实体字符）
@@ -1720,6 +1823,22 @@ async function doParse(loadingText) {
     });
     const data = await res.json();
     if (!data.ok) {
+      // 梨视频：服务端被拦时改走浏览器端兜底（用户家庭网络不被拦）
+      if (/pearvideo\.com/i.test(value) && lishipinIdFromUrl(value)) {
+        showLoading('服务端被拦，改从浏览器直接解析…');
+        const clientData = await parseLishipinClientSide(value);
+        if (clientData) {
+          render(clientData);
+          saveHistory(clientData);
+          if (isDesktop()) {
+            views.result.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          } else {
+            go('result');
+          }
+          await afterNextPaint();
+          return;
+        }
+      }
       failedToast = true;
       showToast(data.error || '解析失败，请重试一次', { ms: 3200 });
       return;
