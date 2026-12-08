@@ -248,6 +248,8 @@ const PLATFORM_META = {
   weishi: { name: '微视', icon: 'picon-14' },
   zuiyou: { name: '最右', icon: 'picon-15' },
   pipigx: { name: '皮皮搞笑', icon: 'picon-16' },
+  cctv: { name: '央视', icon: 'picon-17' },
+  yangshipin: { name: '央视频', icon: 'picon-18' },
 };
 
 function platformMeta(p) {
@@ -278,6 +280,8 @@ const PLATFORM_HOST_RULES = [
   ['weishi', ['h5.weishi.qq.com', 'm.weishi.qq.com']],
   ['zuiyou', ['izuiyou.com']],
   ['pipigx', ['ippzone.com']],
+  ['cctv', ['tv.cctv.com', 'news.cctv.com', 'cctv.com']],
+  ['yangshipin', ['yangshipin.cn']],
   ['weibo', ['weibo.com', 'weibo.cn', 't.cn']],
 ];
 

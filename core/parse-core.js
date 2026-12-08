@@ -79,6 +79,8 @@ const PLATFORM_HOSTS = {
   weishi: ['h5.weishi.qq.com', 'm.weishi.qq.com'],
   zuiyou: ['izuiyou.com'],
   pipigx: ['ippzone.com'],
+  cctv: ['tv.cctv.com', 'news.cctv.com', 'cctv.com'],
+  yangshipin: ['yangshipin.cn'],
   bilibili: ['b23.tv', 'bilibili.com'],
   douyin: ['douyin.com', 'iesdouyin.com'],
   xiaohongshu: ['xiaohongshu.com', 'rednote.com', 'xhslink.cn', 'xhslink.com'],
@@ -2310,6 +2312,122 @@ async function parsePipigx(inputUrl) {
     audioNote: '音乐在视频文件里。',
     imageNote: null,
   };
+}
+
+// ---------- 央视 CCTV ----------
+// 央视（纯服务端抓取，无需登录/签名/浏览器）：
+// - 分享页 tv.cctv.com/<yyyy>/<mm>/<dd>/VIDEO...shtml 或 news.cctv.com/.../ARTI...shtml，
+//   页内取 32 位 guid（tv 页 `guid = "..."`，新闻文章页 `videoCenterId: "..."`）。
+// - 再调播放器接口 GET https://vdn.apps.cntv.cn/api/getHttpVideoInfo.do?pid=<guid>，
+//   返回 ack/title/image/play_channel/column/video.totalLength，MP4 在
+//   video.chapters[] / chapters2[] / chapters3[] / chapters4[]（每档 {duration,image,url}），
+//   取有非空 url 的最高档（chapters4 > chapters3 > chapters2 > chapters）。
+// - 只有新闻联播及分段短片返回 MP4；焦点访谈等其他栏目同一接口 MP4 全空，只有 HLS
+//   （manifest.hls_h5e_url，工具暂无 HLS 支持）——返回 video_unsupported 明说。
+// - 长节目会拆成 N 段 MP4（如 30 分钟新闻联播 = 16 段 × 120 秒），工具目前单视频模型，
+//   取第 1 段为 video.url 并把全部段列在 chapters 里 + videoNote 说明；短片单文件直接可用。
+// - 画面自带央视台标（CCTV 13 新闻 / CCTV 央视网 com，播出母带烧录），不是可去水印，
+//   别宣称“干净原片”。无作者字段，用栏目名（column）当作者。
+
+function isCctvUrl(url) {
+  return hostMatches(url, PLATFORM_HOSTS.cctv);
+}
+
+async function parseCctv(inputUrl) {
+  let html = '';
+  try {
+    const r = await getText(inputUrl, 'https://tv.cctv.com/');
+    if (r.status === 200) html = r.text;
+  } catch (e) {
+    html = '';
+  }
+  if (!html) {
+    return { ok: false, errorCode: 'note_unavailable', error: '央视没读到这条作品，链接可能失效或被拦截，换个网络或稍后再试。' };
+  }
+  let m = html.match(/guid\s*=\s*"([0-9a-f]{32})"/i);
+  let pid = m ? m[1] : '';
+  if (!pid) {
+    m = html.match(/videoCenterId:\s*"([0-9a-f]{32})"/i);
+    pid = m ? m[1] : '';
+  }
+  if (!pid) {
+    return { ok: false, errorCode: 'bad_link', error: '没找到央视视频 ID，请粘贴央视 App/网站里复制的完整分享链接。' };
+  }
+  let d = null;
+  try {
+    const r2 = await getJson('https://vdn.apps.cntv.cn/api/getHttpVideoInfo.do?pid=' + pid, {}, 20000);
+    if (r2.status === 200 && r2.data && typeof r2.data === 'object') d = r2.data;
+  } catch (e) {
+    d = null;
+  }
+  if (!d || d.ack !== 'yes') {
+    return { ok: false, errorCode: 'note_unavailable', error: '央视没读到这条作品，链接可能失效或被拦截，换个网络或稍后再试。' };
+  }
+  if (String(d.title || '') === 'MonitorTest') {
+    return { ok: false, errorCode: 'note_unavailable', error: '央视没读到这条作品（链接可能失效），换一条链接试试。' };
+  }
+  const video = d.video || {};
+  const tiers = ['chapters4', 'chapters3', 'chapters2', 'chapters'];
+  let urls = [];
+  let tierName = '';
+  for (const t of tiers) {
+    const list = Array.isArray(video[t]) ? video[t] : [];
+    const got = list.map((c) => (c && c.url) || '').filter(Boolean);
+    if (got.length) {
+      urls = got;
+      tierName = t;
+      break;
+    }
+  }
+  if (!urls.length) {
+    return {
+      ok: false,
+      errorCode: 'video_unsupported',
+      error: '这条央视视频只有 HLS 流（该栏目暂不支持 MP4 下载，新闻联播及分段短片支持），请换一条新闻联播链接。',
+    };
+  }
+  const title = d.title || '';
+  const authorName = d.column || d.play_channel || '';
+  const coverUrl = d.image || null;
+  const videoUrl = decodeEntities(urls[0]);
+  const chapters = urls.map((u, i) => ({ index: i + 1, url: decodeEntities(u) }));
+  const videoNote = urls.length > 1
+    ? '本节目共 ' + urls.length + ' 段，每段约 2 分钟，当前为第 1 段（完整节目需分段下载）。'
+    : null;
+  return {
+    ok: true,
+    platform: 'cctv',
+    noteType: 'video',
+    noteId: pid,
+    sourceUrl: inputUrl,
+    title: title.slice(0, 60),
+    author: { name: authorName, avatar: '', id: '' },
+    body: title,
+    tags: (title.match(/#[^\s#]+/g) || []).map((t) => t.slice(1)),
+    coverUrl: coverUrl,
+    images: [],
+    video: { url: videoUrl, coverUrl: coverUrl, qualityLabel: 'HD' },
+    chapters: chapters,
+    chapterTier: tierName,
+    audioUrl: null,
+    audioNote: '音乐在视频文件里。',
+    videoNote: videoNote,
+    imageNote: null,
+  };
+}
+
+// ---------- 央视频 Yangshipin ----------
+// 央视频（点播视频直接 MP4 最高 1080p，但视频地址必须浏览器通道）：
+// - 标题/封面/作者可纯抓取：m.yangshipin.cn/video?type=0&vid=<vid> 的
+//   window.__STATE_video__.payloads.sharevideo（title/cover_pic/om_info.title）。
+// - 视频地址来自 playvv.yangshipin.cn/playvinfo，需页面内混淆 JS 实时生成的
+//   cKey 令牌（无 cKey 返回 em:14，旧 cKey 重放返回 em:200），服务端造不出，
+//   只能在浏览器里让页面自己的播放器生成——与剪映浏览器通道同一路子。
+//   共享核心跑不了浏览器，交给服务端 api/parse.js 的浏览器通道（api/lib/yangshipin-browser.js）。
+// - 画面自带央视频角标（播出母带烧录），不是可去水印，别宣称“干净原片”。
+
+function isYangshipinUrl(url) {
+  return hostMatches(url, PLATFORM_HOSTS.yangshipin);
 }
 
 // ---------- 哔哩哔哩 ----------
@@ -5139,6 +5257,8 @@ function detectPlatform(url) {
   if (isWeishiUrl(u)) return 'weishi';
   if (isZuiyouUrl(u)) return 'zuiyou';
   if (isPipigxUrl(u)) return 'pipigx';
+  if (isCctvUrl(u)) return 'cctv';
+  if (isYangshipinUrl(u)) return 'yangshipin';
   if (hostMatches(u, PLATFORM_HOSTS.bilibili)) return 'bilibili';
   if (hostMatches(u, PLATFORM_HOSTS.douyin)) return 'douyin';
   if (hostMatches(u, PLATFORM_HOSTS.xiaohongshu)) return 'xiaohongshu';
@@ -5182,6 +5302,15 @@ async function parseNote(input) {
       error: '剪映模板需要服务端浏览器解析，请通过网页版解析。',
     };
   }
+  if (target === 'yangshipin') {
+    // 央视频视频地址要页面自己的播放器实时生成 cKey；
+    // 共享核心跑不了浏览器，交给服务端 api/parse.js 的浏览器通道。
+    return {
+      ok: false,
+      errorCode: 'yangshipin_needs_server',
+      error: '央视频需要服务端浏览器解析，请通过网页版解析。',
+    };
+  }
   try {
     if (target === 'x') return await parseX(url);
     if (target === 'weibo') return await parseWeibo(url);
@@ -5192,6 +5321,7 @@ async function parseNote(input) {
     if (target === 'weishi') return await parseWeishi(url);
     if (target === 'zuiyou') return await parseZuiyou(url);
     if (target === 'pipigx') return await parsePipigx(url);
+    if (target === 'cctv') return await parseCctv(url);
     if (target === 'bilibili') return await parseBilibili(url);
     if (target === 'douyin') return await parseDouyin(url);
     if (target === 'xiaohongshu') return await parseXiaohongshu(url);
@@ -5320,6 +5450,9 @@ async function parseNote(input) {
     parsePipigx,
     isPipigxUrl,
     extractPipigxPid,
+    parseCctv,
+    isCctvUrl,
+    isYangshipinUrl,
     extractKuaishouIdFromUrl,
     extractKuaishouIdFromHtml,
     unescapeEmbeddedText,

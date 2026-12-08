@@ -121,6 +121,21 @@ module.exports = async function handler(req, res) {
       });
     }
   }
+  // 央视频：视频地址要页面自己的播放器实时生成 cKey，服务端用真实浏览器
+  // 打开分享页，拦截 playvinfo 响应拿 MP4 地址（与剪映浏览器通道同一路子）。
+  if (/yangshipin\.cn/i.test(input)) {
+    try {
+      const { parseYangshipinVideo } = require('./lib/yangshipin-browser');
+      const result = await parseYangshipinVideo(input);
+      return res.status(200).json(result);
+    } catch (e) {
+      return res.status(200).json({
+        ok: false,
+        errorCode: 'yangshipin_error',
+        error: '央视频解析失败：' + ((e && e.message) || '未知错误') + '，请重试一次。',
+      });
+    }
+  }
   const result = await core.parseNote(input);
   if (!result.ok && (result.errorCode === 'bad_input' || result.errorCode === 'bad_link')) {
     return res.status(400).json(result);

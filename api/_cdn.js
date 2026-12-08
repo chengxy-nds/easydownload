@@ -95,6 +95,14 @@ const PLATFORM_CDN = [
     referer: 'https://h5.ippzone.com/',
     suffixes: ['szsttkj.com', 'ippzone.com'],
   },
+  {
+    referer: 'https://tv.cctv.com/',
+    suffixes: ['cntv.cn', 'cctv.com', 'cctvpic.com', 'cntv.cdn20.com'],
+  },
+  {
+    referer: 'https://m.yangshipin.cn/',
+    suffixes: ['ysp.cctv.cn', 'yangshipin.cn'],
+  },
 ];
 
 const ALLOWED_SUFFIXES = PLATFORM_CDN.reduce((acc, g) => acc.concat(g.suffixes), []);

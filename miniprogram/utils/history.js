@@ -23,6 +23,8 @@ const PLATFORM_META = {
   weishi: { name: '微视', mono: '微', monoClass: 'mono-weishi', icon: 'picon-14' },
   zuiyou: { name: '最右', mono: '最', monoClass: 'mono-zuiyou', icon: 'picon-15' },
   pipigx: { name: '皮皮搞笑', mono: '搞', monoClass: 'mono-pipigx', icon: 'picon-16' },
+  cctv: { name: '央视', mono: '央', monoClass: 'mono-cctv', icon: 'picon-17' },
+  yangshipin: { name: '央视频', mono: '央', monoClass: 'mono-yangshipin', icon: 'picon-18' },
 };
 
 function platformMeta(p) {

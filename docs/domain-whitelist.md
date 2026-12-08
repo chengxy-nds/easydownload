@@ -22,6 +22,13 @@
 | `m.weishi.qq.com` | 微视（分享页 302 落点） |
 | `h5.izuiyou.com` | 最右 |
 | `h5.ippzone.com` | 皮皮搞笑 |
+| `tv.cctv.com` | 央视 |
+| `news.cctv.com` | 央视（新闻文章视频） |
+| `api.cntv.cn` | 央视接口 |
+| `vdn.apps.cntv.cn` | 央视视频信息接口 |
+| `m.yangshipin.cn` | 央视频 |
+| `w.yangshipin.cn` | 央视频（桌面分享页） |
+| `playvv.yangshipin.cn` | 央视频视频接口（浏览器通道用） |
 
 ## 二、小程序 downloadFile 白名单（wx.downloadFile，保存到相册）
 
@@ -47,7 +54,7 @@
 | `web-v01.izuiyou.com` | 最右视频 |
 | `web-f01.izuiyou.com` | 最右封面 |
 
-> 好看视频、皮皮搞笑的视频 CDN 子域名不固定（`vd*.bdstatic.com`、`video01/video03.szsttkj.com`），小程序白名单不支持通配符，所以这两个平台在小程序里走 Vercel `/api/file` 中转（已在 `miniprogram/utils/parse.js` 的 `PROXIED_PLATFORMS` 里），不用加下载域名。
+> 好看视频、皮皮搞笑的视频 CDN 子域名不固定（`vd*.bdstatic.com`、`video01/video03.szsttkj.com`），小程序白名单不支持通配符，所以这两个平台在小程序里走 Vercel `/api/file` 中转（已在 `miniprogram/utils/parse.js` 的 `PROXIED_PLATFORMS` 里），不用加下载域名。央视、央视频同理（`vod.cntv.cdn20.com`、`mp4outplaycloud-cdn.ysp.cctv.cn` 及封面 `p*.img.cctvpic.com`），也走 `/api/file` 中转。
 
 ## 三、网页 `/api/file` 代理白名单（代码 `api/_cdn.js`）
 
@@ -71,9 +78,12 @@
 | 微视 | `https://h5.weishi.qq.com/` | `v.weishi.qq.com`、`xp.qpic.cn`、`qpic.cn` |
 | 最右 | `https://h5.izuiyou.com/` | `izuiyou.com` |
 | 皮皮搞笑 | `https://h5.ippzone.com/` | `szsttkj.com`、`ippzone.com` |
+| 央视 | `https://tv.cctv.com/` | `cntv.cn`、`cctv.com`、`cctvpic.com`、`cntv.cdn20.com` |
+| 央视频 | `https://m.yangshipin.cn/` | `ysp.cctv.cn`、`yangshipin.cn` |
 
 ## 待办
 
-- 小程序白名单一次提交：把上面一、二两表里还没加的域名（X、皮皮虾、头条、剪映的 `zjcdn.com` / `vlabvod.com`、好看视频、微视、最右、皮皮搞笑）一次性在微信后台提交。每月限 5 次修改，不要分开提。
+- 小程序白名单一次提交：把上面一、二两表里还没加的域名（X、皮皮虾、头条、剪映的 `zjcdn.com` / `vlabvod.com`、好看视频、微视、最右、皮皮搞笑、央视、央视频）一次性在微信后台提交。每月限 5 次修改，不要分开提。
 - 剪映干净视频在小程序里直接走 `zjcdn.com` 播放/保存，白名单加好后需在开发者工具重新编译并真机验证。
 - 新接的 4 个平台（好看视频、微视、最右、皮皮搞笑）白名单加好后，同样需在开发者工具重新编译并真机验证；好看视频、皮皮搞笑在小程序里走 `/api/file` 中转，验证时确认中转下载到相册正常。
+- 央视、央视频白名单加好后，同样需在开发者工具重新编译并真机验证；两个平台在小程序里走 `/api/file` 中转，验证时确认中转下载到相册正常。央视只支持新闻联播及分段短片的 MP4（其他栏目只有 HLS，暂不支持）；央视频走服务端浏览器通道，小程序解析走 Vercel。
