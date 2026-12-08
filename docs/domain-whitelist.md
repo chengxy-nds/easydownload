@@ -29,6 +29,7 @@
 | `m.yangshipin.cn` | 央视频 |
 | `w.yangshipin.cn` | 央视频（桌面分享页） |
 | `playvv.yangshipin.cn` | 央视频视频接口（浏览器通道用） |
+| `www.pearvideo.com` | 梨视频（分享页 + videoStatus.jsp） |
 
 ## 二、小程序 downloadFile 白名单（wx.downloadFile，保存到相册）
 
@@ -80,6 +81,7 @@
 | 皮皮搞笑 | `https://h5.ippzone.com/` | `szsttkj.com`、`ippzone.com` |
 | 央视 | `https://tv.cctv.com/` | `cntv.cn`、`cctv.com`、`cctvpic.com`、`cntv.cdn20.com` |
 | 央视频 | `https://m.yangshipin.cn/` | `ysp.cctv.cn`、`yangshipin.cn` |
+| 梨视频 | `https://www.pearvideo.com/` | `pearvideo.com`（视频 `video.pearvideo.com` + 封面 `image*.pearvideo.com`） |
 
 ## 待办
 

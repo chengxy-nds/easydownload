@@ -103,6 +103,10 @@ const PLATFORM_CDN = [
     referer: 'https://m.yangshipin.cn/',
     suffixes: ['ysp.cctv.cn', 'yangshipin.cn'],
   },
+  {
+    referer: 'https://www.pearvideo.com/',
+    suffixes: ['pearvideo.com'],
+  },
 ];
 
 const ALLOWED_SUFFIXES = PLATFORM_CDN.reduce((acc, g) => acc.concat(g.suffixes), []);

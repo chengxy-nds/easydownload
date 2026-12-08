@@ -25,6 +25,7 @@ const PLATFORM_META = {
   pipigx: { name: '皮皮搞笑', mono: '搞', monoClass: 'mono-pipigx', icon: 'picon-16' },
   cctv: { name: '央视', mono: '央', monoClass: 'mono-cctv', icon: 'picon-17' },
   yangshipin: { name: '央视频', mono: '央', monoClass: 'mono-yangshipin', icon: 'picon-18' },
+  lishipin: { name: '梨视频', mono: '梨', monoClass: 'mono-lishipin', icon: 'picon-19' },
 };
 
 function platformMeta(p) {

@@ -250,6 +250,7 @@ const PLATFORM_META = {
   pipigx: { name: '皮皮搞笑', icon: 'picon-16' },
   cctv: { name: '央视', icon: 'picon-17' },
   yangshipin: { name: '央视频', icon: 'picon-18' },
+  lishipin: { name: '梨视频', icon: 'picon-19' },
 };
 
 function platformMeta(p) {
@@ -282,6 +283,7 @@ const PLATFORM_HOST_RULES = [
   ['pipigx', ['ippzone.com']],
   ['cctv', ['tv.cctv.com', 'news.cctv.com', 'cctv.com']],
   ['yangshipin', ['yangshipin.cn']],
+  ['lishipin', ['pearvideo.com']],
   ['weibo', ['weibo.com', 'weibo.cn', 't.cn']],
 ];
 

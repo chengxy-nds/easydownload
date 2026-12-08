@@ -81,6 +81,7 @@ const PLATFORM_HOSTS = {
   pipigx: ['ippzone.com'],
   cctv: ['tv.cctv.com', 'news.cctv.com', 'cctv.com'],
   yangshipin: ['yangshipin.cn'],
+  lishipin: ['pearvideo.com'],
   bilibili: ['b23.tv', 'bilibili.com'],
   douyin: ['douyin.com', 'iesdouyin.com'],
   xiaohongshu: ['xiaohongshu.com', 'rednote.com', 'xhslink.cn', 'xhslink.com'],
@@ -2305,6 +2306,146 @@ async function parsePipigx(inputUrl) {
     author: { name: '', avatar: '', id: post.mid ? String(post.mid) : '' },
     body: title,
     tags: (title.match(/#[^\s#]+/g) || []).map((t) => t.slice(1)),
+    coverUrl: coverUrl,
+    images: [],
+    video: { url: videoUrl, coverUrl: coverUrl },
+    audioUrl: null,
+    audioNote: '音乐在视频文件里。',
+    imageNote: null,
+  };
+}
+
+// ---------- 梨视频 ----------
+// 梨视频（纯服务端抓取，无需登录/签名；站内 JS mainVideo.js v4.93 + yt-dlp 提取器双重确认）：
+// - 分享页 https://www.pearvideo.com/video_<id>，页内只有标题/简介/封面，视频地址不在
+//   初始 HTML 里（播放器运行时再调接口），所以视频地址必须调 videoStatus.jsp：
+//   GET https://www.pearvideo.com/videoStatus.jsp?contId=<id>&mrd=<随机数>（Referer 带分享页）
+//   → JSON { resultCode: "1", systemTime: "<时间戳>", videoInfo: { playSta, videos: {
+//     hdflvUrl, sdflvUrl, hdUrl, sdUrl, srcUrl } } }。
+// - srcUrl 是“假链”（文件名里嵌 systemTime 时间戳），真链 = srcUrl.replace(systemTime,
+//   "cont-" + id)；其余 hd/sdUrl 直接可用。画质优先级：src > hd > sd > ld > hdflv > sdflv > ldflv
+//  （src/hd/sd/ld 是 MP4，flv 系是 FLV，优先 MP4）。
+// - 标题 <h1 class="video-tt"> 或 data-title；简介 div.summary 或 data-summary；封面
+//   data-picurl 或 <img class="img" src="https://image*.pearvideo.com/cont/...jpg">。
+// - 作者名页内没有明确字段，留空（同皮皮搞笑）。视频在 video.pearvideo.com，封面在
+//   image*.pearvideo.com，均为直接文件，无需 Referer 校验（CDN 直连已验证 200 + MP4 魔数）。
+// - 注意：www.pearvideo.com 会按 IP 拦截机房/代理出口（沙箱 curl/node/真浏览器均返回空响应），
+//   但这是出口 IP 问题而非平台本身有登录墙；Vercel 与手机（住宅 IP）需上线后实测确认。
+
+function isLishipinUrl(url) {
+  return hostMatches(url, PLATFORM_HOSTS.lishipin);
+}
+
+function extractLishipinId(url) {
+  const m = String(url || '').match(/video_(\d+)/);
+  return m ? m[1] : '';
+}
+
+function lishipinPickVideoUrl(videos, systemTime, id) {
+  if (!videos || typeof videos !== 'object') return '';
+  const order = ['srcUrl', 'hdUrl', 'sdUrl', 'ldUrl', 'hdflvUrl', 'sdflvUrl', 'ldflvUrl'];
+  for (const key of order) {
+    let u = videos[key];
+    if (!u || typeof u !== 'string') continue;
+    u = u.trim();
+    if (!u) continue;
+    if (key === 'srcUrl' && systemTime) u = u.split(systemTime).join('cont-' + id);
+    if (u.indexOf('//') === 0) u = 'https:' + u;
+    if (/^https?:\/\//i.test(u)) return u;
+  }
+  return '';
+}
+
+function lishipinMetaFromHtml(html) {
+  const meta = { title: '', summary: '', coverUrl: '', pageVideoUrl: '' };
+  if (!html) return meta;
+  let m = html.match(/<h1[^>]*class=(["'])video-tt\1[^>]*>([^<]+)/i);
+  if (m) meta.title = m[2].trim();
+  if (!meta.title) {
+    m = html.match(/data-title=(["'])((?:(?!\1).)+)\1/i);
+    if (m) meta.title = m[2].trim();
+  }
+  m = html.match(/<div[^>]*class=(["'])summary\1[^>]*>([^<]+)/i);
+  if (m) meta.summary = m[2].trim();
+  if (!meta.summary) {
+    m = html.match(/data-summary=(["'])((?:(?!\1).)+)\1/i);
+    if (m) meta.summary = m[2].trim();
+  }
+  m = html.match(/data-picurl=(["'])((?:(?!\1).)+)\1/i);
+  if (m) meta.coverUrl = m[2].trim();
+  if (!meta.coverUrl) {
+    m = html.match(/<img[^>]*class=(["'])img\1[^>]*src=(["'])(https?:\/\/[^"']+)\2/i);
+    if (m) meta.coverUrl = m[3].trim();
+  }
+  // 页内偶有直接嵌好的 *Url 变量（yt-dlp 的主路径），作为 videoStatus 的兜底。
+  const varRe = /([a-zA-Z]+)Url\s*=\s*["']((?:https?:)?\/\/[^"']+)["']/g;
+  let vm;
+  const vars = {};
+  while ((vm = varRe.exec(html)) !== null) {
+    vars[vm[1]] = vm[2];
+  }
+  if (Object.keys(vars).length) {
+    // 页内变量已是真链，不做 systemTime 替换（与 yt-dlp 一致）。
+    meta.pageVideoUrl = lishipinPickVideoUrl(vars, '', '');
+  }
+  return meta;
+}
+
+async function parseLishipin(inputUrl) {
+  const id = extractLishipinId(inputUrl);
+  if (!id) {
+    return { ok: false, errorCode: 'bad_link', error: '没找到梨视频作品 ID，请粘贴 App 里复制的完整分享链接。' };
+  }
+  const shareUrl = 'https://www.pearvideo.com/video_' + id;
+  let html = '';
+  try {
+    const r = await getText(shareUrl, shareUrl);
+    if (r.status === 200) html = r.text;
+  } catch (e) {
+    html = '';
+  }
+  const meta = lishipinMetaFromHtml(html);
+  let videoUrl = '';
+  // videoStatus 明确返回 resultCode 时：非 1 = 作品不可用（已删除），1 但无视频地址 = 非视频内容。
+  let statusSaidUnavailable = false;
+  try {
+    const st = await getJson(
+      'https://www.pearvideo.com/videoStatus.jsp?contId=' + id + '&mrd=' + Math.random(),
+      { 'User-Agent': MOBILE_UA, Referer: shareUrl, Accept: 'application/json, */*' }
+    );
+    const data = st && st.data;
+    if (data && String(data.resultCode) === '1' && data.videoInfo) {
+      videoUrl = lishipinPickVideoUrl(data.videoInfo.videos, data.systemTime ? String(data.systemTime) : '', id);
+    } else if (data && data.resultCode !== undefined && data.resultCode !== null) {
+      statusSaidUnavailable = true;
+    }
+  } catch (e) {
+    videoUrl = '';
+  }
+  if (!videoUrl) videoUrl = meta.pageVideoUrl;
+  if (!videoUrl) {
+    if (statusSaidUnavailable) {
+      return { ok: false, errorCode: 'note_unavailable', error: '梨视频没读到这条作品（可能已删除），换一条链接试试。' };
+    }
+    if (!html) {
+      return { ok: false, errorCode: 'note_unavailable', error: '梨视频没读到这条作品，链接可能失效或被拦截，换个网络或稍后再试。' };
+    }
+    return { ok: false, errorCode: 'video_unsupported', error: '该梨视频作品不是视频（图文暂不支持），请换一条视频链接。' };
+  }
+  videoUrl = toHttps(decodeEntities(videoUrl));
+  const coverUrl = meta.coverUrl ? toHttps(decodeEntities(meta.coverUrl)) : null;
+  const title = meta.title || '';
+  const body = meta.summary || title;
+  return {
+    ok: true,
+    platform: 'lishipin',
+    noteType: 'video',
+    noteId: id,
+    sourceUrl: inputUrl,
+    title: title.slice(0, 60),
+    author: { name: '', avatar: '', id: '' },
+    body: body,
+    tags: (body.match(/#[^\s#]+/g) || []).map((t) => t.slice(1)),
     coverUrl: coverUrl,
     images: [],
     video: { url: videoUrl, coverUrl: coverUrl },
@@ -5259,6 +5400,7 @@ function detectPlatform(url) {
   if (isPipigxUrl(u)) return 'pipigx';
   if (isCctvUrl(u)) return 'cctv';
   if (isYangshipinUrl(u)) return 'yangshipin';
+  if (isLishipinUrl(u)) return 'lishipin';
   if (hostMatches(u, PLATFORM_HOSTS.bilibili)) return 'bilibili';
   if (hostMatches(u, PLATFORM_HOSTS.douyin)) return 'douyin';
   if (hostMatches(u, PLATFORM_HOSTS.xiaohongshu)) return 'xiaohongshu';
@@ -5322,6 +5464,7 @@ async function parseNote(input) {
     if (target === 'zuiyou') return await parseZuiyou(url);
     if (target === 'pipigx') return await parsePipigx(url);
     if (target === 'cctv') return await parseCctv(url);
+    if (target === 'lishipin') return await parseLishipin(url);
     if (target === 'bilibili') return await parseBilibili(url);
     if (target === 'douyin') return await parseDouyin(url);
     if (target === 'xiaohongshu') return await parseXiaohongshu(url);
@@ -5452,6 +5595,9 @@ async function parseNote(input) {
     extractPipigxPid,
     parseCctv,
     isCctvUrl,
+    parseLishipin,
+    isLishipinUrl,
+    extractLishipinId,
     isYangshipinUrl,
     extractKuaishouIdFromUrl,
     extractKuaishouIdFromHtml,

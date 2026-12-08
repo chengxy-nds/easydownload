@@ -1500,6 +1500,8 @@ async function main() {
   check('Reddit 分享短链识别为 share（不含帖子 ID）', !!rdShare && rdShare.kind === 'share' && rdShare.id === 'y5YtxZETKt', JSON.stringify(rdShare));
   check('Reddit 普通链接取不到 ID', parse.extractRedditInfoFromUrl('https://www.reddit.com/r/nextfuckinglevel/') === null);
   check('Reddit detectPlatform 识别分享短链', parse.detectPlatform('https://www.reddit.com/r/nextfuckinglevel/s/y5YtxZETKt') === 'reddit');
+  check('梨视频 detectPlatform 识别 video_ 长链', parse.detectPlatform('https://www.pearvideo.com/video_1001481') === 'lishipin');
+  check('梨视频长链取 id', parse.extractLishipinId('https://www.pearvideo.com/video_1001481') === '1001481');
   // freeapi 兜底：从 rapidsave 链接里取 video_url / audio_url 参数
   const rsLink = 'https://sd.rapidsave.com/download.php?permalink=https://reddit.com/r/SeenOnTheInternet/comments/1ya6pf0/nailed_it/&video_url=https://v.redd.it/eknrmkrhyy4i1/CMAF_360.mp4?source=fallback&audio_url=https://v.redd.it/eknrmkrhyy4i1/CMAF_AUDIO_128.mp4';
   const rsVm = rsLink.match(/[?&]video_url=([^&]+)/);

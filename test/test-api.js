@@ -572,6 +572,80 @@ async function main() {
     JSON.stringify(xhsH5Note && { images: xhsH5Note.images, author: xhsH5Note.author })
   );
 
+  console.log('--- 8. 梨视频（mock videoStatus.jsp + 分享页，离线） ---');
+  // 罐头数据按真实页面/接口结构写：分享页来自 Wayback 存档的 video_1001481
+  //（h1.video-tt / div.summary / data-picurl / img.img），videoStatus 结构按站内
+  // mainVideo.js v4.93 + yt-dlp 提取器（resultCode/systemTime/videoInfo.videos）。
+  const lishipinCore = createParseCore({
+    request: async (opts) => {
+      const u = String(opts.url || '');
+      if (u.indexOf('www.pearvideo.com/video_1001481') !== -1) {
+        return {
+          statusCode: 200,
+          header: {},
+          cookies: [],
+          data:
+            '<h1 class="video-tt">给你介绍个年薪百万的工作：攀树</h1>' +
+            '<div class="summary">西北大学宣布开设攀树课。什么？攀树就是爬树？这个年薪百万的职业表示不服！</div>' +
+            '<div data-title="给你介绍个年薪百万的工作：攀树" data-summary="西北大学宣布开设攀树课。" data-picurl="https://image.pearvideo.com/cont/20160929/cont-1001481-10011696.jpg"></div>' +
+            '<img class="img" src="https://image2.pearvideo.com/cont/20160929/cont-1001481-10011695.jpg" alt="给你介绍个年薪百万的工作：攀树">',
+        };
+      }
+      if (u.indexOf('videoStatus.jsp?contId=1001481') !== -1) {
+        return {
+          statusCode: 200,
+          header: {},
+          cookies: [],
+          data: {
+            resultCode: '1',
+            systemTime: '1723456789012',
+            videoInfo: {
+              playSta: '1',
+              videos: {
+                srcUrl: 'https://video.pearvideo.com/mp4/adshort/20240808/1723456789012-10011696_adpkg-ad_hd.mp4',
+                hdUrl: 'https://video.pearvideo.com/mp4/adshort/20240808/1723456789012-10011696_adpkg-ad_hd.mp4',
+                sdUrl: 'https://video.pearvideo.com/mp4/adshort/20240808/1723456789012-10011696_adpkg-ad_sd.mp4',
+              },
+            },
+          },
+        };
+      }
+      if (u.indexOf('videoStatus.jsp?contId=1000000') !== -1) {
+        return { statusCode: 200, header: {}, cookies: [], data: { resultCode: '0', systemTime: '1723456789012', videoInfo: null } };
+      }
+      if (u.indexOf('www.pearvideo.com/video_1000000') !== -1) {
+        return { statusCode: 200, header: {}, cookies: [], data: '<h1 class="video-tt">已删除</h1>' };
+      }
+      throw new Error('unexpected request: ' + u);
+    },
+    storage: { get: () => undefined, set: () => {}, remove: () => {} },
+    platform: 'web',
+  });
+  check('detectPlatform 识别梨视频 video_ 长链', lishipinCore.detectPlatform('https://www.pearvideo.com/video_1001481') === 'lishipin');
+  check('梨视频长链取 id', lishipinCore.extractLishipinId('https://www.pearvideo.com/video_1001481?from=timeline') === '1001481');
+  const lishipinRes = await lishipinCore.parseNote('https://www.pearvideo.com/video_1001481');
+  check(
+    '梨视频解析成功：标题/简介/封面取自分享页',
+    !!lishipinRes && lishipinRes.ok === true && lishipinRes.platform === 'lishipin' && lishipinRes.noteId === '1001481' &&
+      lishipinRes.title === '给你介绍个年薪百万的工作：攀树' &&
+      lishipinRes.coverUrl === 'https://image.pearvideo.com/cont/20160929/cont-1001481-10011696.jpg',
+    JSON.stringify(lishipinRes && { title: lishipinRes.title, coverUrl: lishipinRes.coverUrl, error: lishipinRes.error })
+  );
+  check(
+    '梨视频 srcUrl 假链换成真链（systemTime → cont-id）',
+    !!lishipinRes && lishipinRes.video && lishipinRes.video.url === 'https://video.pearvideo.com/mp4/adshort/20240808/cont-1001481-10011696_adpkg-ad_hd.mp4',
+    JSON.stringify(lishipinRes && lishipinRes.video)
+  );
+  const lishipinGone = await lishipinCore.parseNote('https://www.pearvideo.com/video_1000000');
+  check(
+    '梨视频 videoStatus resultCode 非 1 时返回 note_unavailable',
+    !!lishipinGone && lishipinGone.ok === false && lishipinGone.errorCode === 'note_unavailable',
+    JSON.stringify(lishipinGone)
+  );
+  check('梨视频 CDN 白名单放行 video.pearvideo.com', cdn.hostAllowed('https://video.pearvideo.com/mp4/adshort/20240808/cont-1001481-10011696_adpkg-ad_hd.mp4') === true);
+  check('梨视频 CDN 白名单放行 image.pearvideo.com 封面', cdn.hostAllowed('https://image.pearvideo.com/cont/20160929/cont-1001481-10011696.jpg') === true);
+  check('梨视频 CDN Referer 是 www.pearvideo.com', cdn.refererFor('https://video.pearvideo.com/mp4/adshort/20240808/cont-1001481-10011696_adpkg-ad_hd.mp4') === 'https://www.pearvideo.com/');
+
   console.log('---');
   console.log('通过 ' + passes + ' 项，失败 ' + failures + ' 项');
   process.exit(failures ? 1 : 0);
