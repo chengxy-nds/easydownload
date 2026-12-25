@@ -326,6 +326,62 @@ async function main() {
     cdn.refererFor('https://v16-webapp-prime.tiktokcdn.com/v.mp4') === 'https://www.tiktok.com/'
   );
 
+  // 红果 mock 页面（分享落地页 pageData / 播放页 JSON-LD）
+  const hgSeriesId = '7690000000000000001';
+  const hgShareHtml = (order) => {
+    const pageData = {
+      series_data: {
+        title: '测试漫剧',
+        play_url: 'https://v3-share.qznovel.com/abc/video/tos/preview.mp4?start=0&end=30',
+        series_intro: '测试简介',
+        series_cover: 'https://p9-novel-sign.byteimg.com/novel-pic/cover.webp?x-expires=1804042574',
+        serial_count: 30,
+        category_list: ['年代', '爽文'],
+        actor_list: [],
+        video_meta: { width: 1280, height: 720 },
+      },
+      chapter_order: order,
+      chapter_ids: ['7690000000000000011', '7690000000000000012', '7690000000000000013'],
+      used_chapter_id: '769000000000000001' + order,
+    };
+    const args = JSON.stringify(['video-animation-share_page', 'pageData', pageData])
+      .replace(/"/g, '&quot;');
+    return '<html><script async="" data-fn-name="r" data-fn-args="' + args + '"></script></html>';
+  };
+  const hgPlayerHtml = (epNum, withContent) => {
+    const graph = [
+      {
+        '@type': 'TVSeries',
+        name: '测试漫剧',
+        description: '测试简介',
+        image: 'https://p6-novel.byteimg.com/novel-pic/cover.jpg',
+        numberOfEpisodes: 30,
+        genre: ['年代'],
+        episode: [1, 2, 3].map((n) => ({
+          '@type': 'TVEpisode',
+          episodeNumber: n,
+          url: 'https://hongguoduanju.com/player/' + hgSeriesId + (n === 1 ? '' : '/v1_ep' + n + 'xxx'),
+        })),
+      },
+      {
+        '@type': 'VideoObject',
+        name: '测试漫剧 第' + epNum + '集',
+        thumbnailUrl: ['https://p6-novel.byteimg.com/novel-pic/cover.jpg'],
+        ...(withContent
+          ? {
+              contentUrl: 'https://hongguoduanju.com/video/public/v1_ep1aaa/360p.mp4',
+              duration: 'PT2M24S',
+              width: 640,
+              height: 360,
+            }
+          : {}),
+      },
+    ];
+    if (epNum === 1) graph.push({ '@type': 'TVEpisode', episodeNumber: 1, name: '测试漫剧 第1集' });
+    return '<html><script data-rh="true" type="application/ld+json">' +
+      JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }) + '</script></html>';
+  };
+
   // 构造离线 mock core 覆盖 X / IG / Reddit / TikTok / 视频号全流程
   const intlCore = createParseCore({
     request: async (opts) => {
@@ -486,6 +542,60 @@ async function main() {
           data: '<html><script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">' + JSON.stringify(uni) + '</script></html>',
         };
       }
+      // 红果短剧/漫剧
+      if (u.indexOf('novelquickapp.com/s/HGCOMIC1') !== -1) {
+        return {
+          statusCode: 200, header: {}, cookies: [],
+          finalUrl: 'https://novelquickapp.com/hongguo/ug/pages/video-animation-share?video_id=' + hgSeriesId + '&vid=7690000000000000011',
+          data: hgShareHtml(1),
+        };
+      }
+      if (u.indexOf('novelquickapp.com/s/HGCOMIC3') !== -1) {
+        return {
+          statusCode: 200, header: {}, cookies: [],
+          finalUrl: 'https://novelquickapp.com/hongguo/ug/pages/video-list-share-ssr?video_series_id=' + hgSeriesId + '&vid=7690000000000000013',
+          data: hgShareHtml(3),
+        };
+      }
+      if (u === 'https://hongguoduanju.com/player/' + hgSeriesId) {
+        return { statusCode: 200, header: {}, cookies: [], data: hgPlayerHtml(1, true) };
+      }
+      if (u === 'https://hongguoduanju.com/player/' + hgSeriesId + '/v1_ep2xxx') {
+        return { statusCode: 200, header: {}, cookies: [], data: hgPlayerHtml(2, false) };
+      }
+      if (u === 'https://hongguoduanju.com/player/' + hgSeriesId + '/v1_ep9zzz') {
+        return { statusCode: 200, header: {}, cookies: [], data: hgPlayerHtml(9, false) };
+      }
+      if (u === 'https://hongguoduanju.com/player/7699999999999999999') {
+        return { statusCode: 200, header: {}, cookies: [], data: '<html><body>not found</body></html>' };
+      }
+      if (u.indexOf('hongguoduanju.com/detail?series_id=' + hgSeriesId) !== -1) {
+        return { statusCode: 200, header: {}, cookies: [], data: hgPlayerHtml(1, false) };
+      }
+      if (u.indexOf('hongguoduanju.com/video/public/v1_ep2xxx/360p.mp4') !== -1 ||
+          u.indexOf('hongguoduanju.com/video/public/v1_ep3xxx/360p.mp4') !== -1) {
+        return { statusCode: 206, header: { 'content-type': 'video/mp4' }, data: new Uint8Array(1024).buffer };
+      }
+      if (u.indexOf('hongguoduanju.com/video/public/v1_ep9zzz/360p.mp4') !== -1) {
+        return { statusCode: 404, header: {}, data: new Uint8Array(0).buffer };
+      }
+      if (u.indexOf('hongguoduanju.com/api/pc/comments') !== -1) {
+        const offset = Number((u.match(/[?&]offset=(\d+)/) || [])[1] || 0);
+        const item = (n) => ({
+          create_time: '1791394502', digg_count: String(100 + n), reply_count: '3',
+          id: '769000000000000010' + n, content: '评论' + n,
+          user_name: '用户' + n, user_avatar: 'http://p3-reading-sign.fqnovelpic.com/a' + n + '.jpeg',
+        });
+        return {
+          statusCode: 200, header: {}, cookies: [],
+          data: {
+            isSuccess: true,
+            data: offset === 0
+              ? { total_count: '42', has_more: true, next_offset: 20, items: [item(1), item(2)] }
+              : { total_count: '42', has_more: false, next_offset: 40, items: [item(3)] },
+          },
+        };
+      }
       throw new Error('unexpected intl mock url: ' + u);
     },
     platform: 'web',
@@ -508,7 +618,7 @@ async function main() {
           headers: { get: () => null },
           json: async () => ({ code: 200, msg: '解析成功', data: {
             title: '标题文案', desc: '标题文案', cover: 'https://finder.video.qq.com/251/20304/stodownload?encfilekey=c',
-            url: 'https://finder.video.qq.com/251/20302/stodownload?encfilekey=v', quality: '高清', duration: 30,
+            url: 'https://finder.video.qq.com/251/20302/stodownload?encfilekey=v', quality: '高清', duration: 30, size: 12345678,
             author: { name: '作者', id: '', avatar: 'https://wx.qlogo.cn/finderhead/x' }, images: [],
           } }),
         };
@@ -521,6 +631,7 @@ async function main() {
       await parseHandler({ method: 'POST', body: { input: 'https://weixin.qq.com/sph/ADEJYAlc7w' } }, rCh);
       const jb = rCh._result().jsonBody;
       check('api/parse 视频号代理解析成功', rCh._result().statusCode === 200 && jb.ok === true && jb.platform === 'channels' && jb.video.url.indexOf('finder.video.qq.com') !== -1 && jb.author.name === '作者', JSON.stringify(jb));
+      check('视频号结果带文件大小 video.size（前端显示大小+下载进度用）', jb.video.size === 12345678, JSON.stringify(jb.video));
     } finally {
       global.fetch = realFetch;
     }
@@ -594,6 +705,61 @@ async function main() {
     const rBad = createMockRes();
     await cf.handle({ method: 'GET', query: { url: 'https://evil.example.com/x.mp4', dk: '1' }, headers: {} }, rBad, { fetchImpl: async () => { throw new Error('should not fetch'); } });
     check('channels-file 拒绝非 finder 域名', rBad._result().statusCode === 400);
+  }
+
+  // 红果短剧/漫剧校验（第 1 集全长 / 试看标注 / 评论翻页）
+  check('detectPlatform 识别红果分享链接', intlCore.detectPlatform('https://novelquickapp.com/s/UAhHES30dGE/') === 'hongguo');
+  check('detectPlatform 识别红果播放页', intlCore.detectPlatform('https://hongguoduanju.com/player/7707574881889553432') === 'hongguo');
+  check('detectPlatform 识别红果详情页', intlCore.detectPlatform('https://hongguoduanju.com/detail?series_id=7707574881889553432') === 'hongguo');
+  {
+    const hgShare1 = await intlCore.parseNote('https://novelquickapp.com/s/HGCOMIC1/');
+    check('红果分享第 1 集给全长 360p', hgShare1.ok === true && hgShare1.platform === 'hongguo' &&
+      hgShare1.hongguo.kind === 'full' && hgShare1.video.url === 'https://hongguoduanju.com/video/public/v1_ep1aaa/360p.mp4' &&
+      hgShare1.duration === 144 && hgShare1.hongguo.episodeCount === 30 &&
+      hgShare1.videoNote.indexOf('第 1 集全长') !== -1, JSON.stringify(hgShare1));
+    const hgShare3 = await intlCore.parseNote('https://novelquickapp.com/s/HGCOMIC3/');
+    check('红果分享第 3 集只给 30 秒试看且标注清楚', hgShare3.ok === true &&
+      hgShare3.hongguo.kind === 'preview30' && hgShare3.hongguo.episode === 3 &&
+      hgShare3.video.url.indexOf('v3-share.qznovel.com') !== -1 &&
+      hgShare3.video.previewUrl === 'https://hongguoduanju.com/video/public/v1_ep3xxx/360p.mp4' &&
+      hgShare3.video.qualityLabel === '30 秒试看' &&
+      hgShare3.videoNote.indexOf('不是全集') !== -1, JSON.stringify(hgShare3));
+    const hgEp2 = await intlCore.parseNote('https://hongguoduanju.com/player/' + hgSeriesId + '/v1_ep2xxx');
+    check('红果播放页第 2 集给 10 秒试看且标注清楚', hgEp2.ok === true &&
+      hgEp2.hongguo.kind === 'preview10' && hgEp2.hongguo.episode === 2 &&
+      hgEp2.video.url === 'https://hongguoduanju.com/video/public/v1_ep2xxx/360p.mp4' &&
+      hgEp2.hongguo.commentScope === 'episode' && hgEp2.hongguo.commentGroupId === 'v1_ep2xxx' &&
+      hgEp2.videoNote.indexOf('10 秒试看，不是全集') !== -1, JSON.stringify(hgEp2));
+    const hgEp9 = await intlCore.parseNote('https://hongguoduanju.com/player/' + hgSeriesId + '/v1_ep9zzz');
+    check('红果第 9 集无公开试看时如实说明不给假地址', hgEp9.ok === true &&
+      hgEp9.hongguo.kind === 'none' && hgEp9.video === null &&
+      hgEp9.videoNote.indexOf('没有公开试看') !== -1, JSON.stringify(hgEp9));
+    const hgDetail = await intlCore.parseNote('https://hongguoduanju.com/detail?series_id=' + hgSeriesId);
+    check('红果详情页给第 1 集全长', hgDetail.ok === true && hgDetail.hongguo.kind === 'full' &&
+      hgDetail.hongguo.commentScope === 'series', JSON.stringify(hgDetail));
+    const hgBogus = await intlCore.parseNote('https://hongguoduanju.com/player/7699999999999999999');
+    check('红果不存在的剧如实报错', hgBogus.ok === false && hgBogus.errorCode === 'note_unavailable', JSON.stringify(hgBogus));
+
+    const hgC1 = await intlCore.fetchHongguoComments(hgSeriesId, hgSeriesId, 'series', 0);
+    check('红果评论第一页', hgC1.ok === true && hgC1.total === 42 && hgC1.hasMore === true &&
+      hgC1.cursor === 20 && hgC1.comments.length === 2 &&
+      hgC1.comments[0].author.name === '用户1' && hgC1.comments[0].diggCount === 101 &&
+      hgC1.comments[0].author.avatar.indexOf('https://') === 0, JSON.stringify(hgC1));
+    const hgC2 = await intlCore.fetchHongguoComments(hgSeriesId, hgSeriesId, 'series', hgC1.cursor);
+    check('红果评论第二页翻到底', hgC2.ok === true && hgC2.hasMore === false && hgC2.comments.length === 1, JSON.stringify(hgC2));
+    const hgCBad = await intlCore.fetchHongguoComments('abc', hgSeriesId, 'series', 0);
+    check('红果评论参数不对不发请求', hgCBad.ok === false && hgCBad.errorCode === 'bad_params', JSON.stringify(hgCBad));
+
+    const commentsHandler = require('../api/comments');
+    const rBadParams = createMockRes();
+    await commentsHandler({ method: 'GET', query: { platform: 'hongguo', series_id: 'abc', group_id: '1', scope: 'series', cursor: '0' } }, rBadParams);
+    check('api/comments 红果参数不对返回 400', rBadParams._result().statusCode === 400, JSON.stringify(rBadParams._result()));
+
+    check('cdn 放行红果公开视频/试看/评论头像域名',
+      cdn.hostAllowed('https://hongguoduanju.com/video/public/v1_ep1aaa/360p.mp4') &&
+      cdn.hostAllowed('https://v3-share.qznovel.com/abc/preview.mp4') &&
+      cdn.hostAllowed('https://p3-reading-sign.fqnovelpic.com/a.jpeg') &&
+      cdn.refererFor('https://hongguoduanju.com/video/public/v1_ep1aaa/360p.mp4') === 'https://hongguoduanju.com/');
   }
 
   // X (Twitter) 校验

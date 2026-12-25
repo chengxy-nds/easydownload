@@ -98,6 +98,7 @@ const PLATFORM_HOSTS = {
   tiktok: ['tiktok.com'],
   channels: ['channels.weixin.qq.com', 'finder.video.qq.com'],
   jianying: ['ulikecam.com'],
+  hongguo: ['novelquickapp.com', 'hongguoduanju.com'],
 };
 
 function extractHost(url) {
@@ -3226,6 +3227,513 @@ async function parseKuaiying(inputUrl) {
   };
 }
 
+// ---------- 红果短剧 / 红果漫剧 Hongguo ----------
+// 红果（字节跳动免费短剧，真人剧与漫剧同一后端，2026-12-25 实测）：
+// - 分享链接 novelquickapp.com/s/<code> 302 到 ug/pages/video-animation-share（漫剧）
+//   或 video-list-share-ssr（真人剧），落地页 Modern.js router-data 的 pageData 里有
+//   series_data（title/series_cover/series_intro/serial_count/play_url/video_meta/
+//   category_list/actor_list）、chapter_order、chapter_ids。series_id 在跳转后
+//   URL 的 video_id 参数里（小程序拿不到 finalUrl 时退回页内 "video_id":"<数字>"）。
+//   play_url 是 30 秒 720p HEVC 试看（v3-share.qznovel.com 签名地址，现解析现下），
+//   不是全集，绝不能标成全集。
+// - 播放页 hongguoduanju.com/player/<seriesId>[/<videoId>] 与详情页
+//   hongguoduanju.com/detail?series_id=<id> 是 SSR，数据在 JSON-LD @graph：
+//   TVSeries（name/description/image/numberOfEpisodes/episode 前 5 集）、
+//   TVEpisode（episodeNumber）、VideoObject（name/thumbnailUrl/duration/contentUrl）。
+// - 第 1 集公开文件 hongguoduanju.com/video/public/<videoId>/360p.mp4 现在是
+//   全长明文 360p H.264（短剧 207 秒、漫剧 144 秒实测），contentUrl 只在第 1 集
+//   播放页出现。第 2/3 集同路径构造出来是 10.07 秒试看，第 4 集起 404——
+//   构造试看地址前用 Range 请求验存在（HEAD 会骗人：回 200 带长度、GET 却 404）。
+// - 评论：GET hongguoduanju.com/api/pc/comments?series_id=&group_id=&scope=series|episode
+//   &offset=&count=20，免登录，20 条/页，has_more/next_offset 翻页；
+//   series 作用域 group_id=series_id，episode 作用域 group_id=videoId（v1_...）。
+//   各处报的评论总数不一致，显示接口返回的 total_count 即可，别写死。
+// - 只用公开明文文件与公开评论接口；不碰受保护播放接口、不做解密。
+
+function isHongguoUrl(url) {
+  return hostMatches(url, PLATFORM_HOSTS.hongguo);
+}
+
+function hongguoPublicUrl(videoId) {
+  return 'https://hongguoduanju.com/video/public/' + videoId + '/360p.mp4';
+}
+
+/** ISO8601 时长 PT3M27S → 秒数，解析不了给 0。 */
+function hongguoDurationSeconds(iso) {
+  const m = String(iso || '').match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:([\d.]+)S)?$/);
+  if (!m) return 0;
+  return Math.round((Number(m[1]) || 0) * 3600 + (Number(m[2]) || 0) * 60 + (Number(m[3]) || 0));
+}
+
+/**
+ * 纯函数：从分享落地页提取 Modern.js pageData。
+ * 页内有多个 data-fn-args（mergeLoaderData / pageData / recommendations），
+ * 只认第二个元素是 "pageData" 的那个；属性值是 HTML 转义过的 JSON。
+ */
+function extractHongguoPageData(html) {
+  const text = String(html || '');
+  const re = /data-fn-args="([^"]*)"/g;
+  let m;
+  while ((m = re.exec(text))) {
+    const raw = m[1]
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&amp;/g, '&');
+    try {
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr) && arr[1] === 'pageData' && arr[2] && typeof arr[2] === 'object') {
+        return arr[2];
+      }
+    } catch (e) {
+      // 不是 pageData 那个，继续找
+    }
+  }
+  return null;
+}
+
+/** 纯函数：从播放/详情页提取 JSON-LD @graph 里的剧集/季/集/视频节点。 */
+function extractHongguoJsonLd(html) {
+  const text = String(html || '');
+  const re = /<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g;
+  let m;
+  while ((m = re.exec(text))) {
+    let data = null;
+    try {
+      data = JSON.parse(m[1]);
+    } catch (e) {
+      continue;
+    }
+    const graph = data && Array.isArray(data['@graph']) ? data['@graph'] : null;
+    if (!graph) continue;
+    const pick = (type) => graph.find((x) => x && x['@type'] === type) || null;
+    return {
+      series: pick('TVSeries'),
+      season: pick('TVSeason'),
+      episode: pick('TVEpisode'),
+      video: pick('VideoObject'),
+    };
+  }
+  return null;
+}
+
+function hongguoDesktopHeaders() {
+  return {
+    'User-Agent': DESKTOP_UA,
+    Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+    'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+    Referer: 'https://hongguoduanju.com/',
+  };
+}
+
+/** 拉播放页 JSON-LD（尽力而为，失败返回 null，调用方降级）。 */
+async function fetchHongguoPlayerLd(seriesId, videoId) {
+  const url =
+    'https://hongguoduanju.com/player/' + seriesId + (videoId ? '/' + videoId : '');
+  try {
+    const r = await getText(url, 'https://hongguoduanju.com/', undefined, hongguoDesktopHeaders());
+    if (r.status !== 200) return null;
+    return extractHongguoJsonLd(r.text);
+  } catch (e) {
+    return null;
+  }
+}
+
+/**
+ * 验构造的公开试看文件在不在：Range GET 前 1KB。
+ * 返回 true（在）/ false（404 确定不在）/ null（网络问题，不确定）。
+ */
+async function hongguoPublicExists(videoId) {
+  try {
+    const res = await request({
+      url: hongguoPublicUrl(videoId),
+      method: 'GET',
+      header: {
+        'User-Agent': DESKTOP_UA,
+        Referer: 'https://hongguoduanju.com/',
+        Range: 'bytes=0-1023',
+      },
+      responseType: 'arraybuffer',
+      timeout: 8000,
+    });
+    if (res.statusCode === 200 || res.statusCode === 206) return true;
+    if (res.statusCode === 404) return false;
+    return null;
+  } catch (e) {
+    return null;
+  }
+}
+
+/** 从 JSON-LD 里收剧名/简介/封面/集数/分类（漫剧 TVSeries 字段少，季节点补）。 */
+function hongguoMetaFromLd(ld) {
+  const series = (ld && ld.series) || {};
+  const season = (ld && ld.season) || {};
+  const video = (ld && ld.video) || {};
+  const thumb = Array.isArray(video.thumbnailUrl) ? video.thumbnailUrl[0] : video.thumbnailUrl;
+  return {
+    title: String(series.name || season.name || '').trim(),
+    intro: String(series.description || season.description || '').trim(),
+    cover: thumb || series.image || season.image || '',
+    episodeCount: Number(series.numberOfEpisodes) || 0,
+    tags: Array.isArray(series.genre) ? series.genre.filter((t) => typeof t === 'string') : [],
+    episodeList: Array.isArray(series.episode) ? series.episode : [],
+  };
+}
+
+/** 组装红果结果。kind: full（第 1 集全长）/ preview30 / preview10 / none（无公开视频）。 */
+function buildHongguoResult(opts) {
+  const episode = opts.episode || 1;
+  const count = opts.episodeCount || 0;
+  let video = null;
+  let videoNote = null;
+  let duration = 0;
+  if (opts.kind === 'full') {
+    video = { url: opts.videoUrl, coverUrl: opts.coverUrl, qualityLabel: '360p' };
+    duration = opts.duration || 0;
+    videoNote =
+      '第 1 集全长，360p' +
+      (count > 1 ? '，全剧共 ' + count + ' 集。后面集数公开渠道只有试看，全集在红果 App 里看。' : '。');
+  } else if (opts.kind === 'preview30') {
+    video = { url: opts.videoUrl, coverUrl: opts.coverUrl, qualityLabel: '30 秒试看' };
+    if (opts.previewUrl) video.previewUrl = opts.previewUrl;
+    videoNote = opts.previewUrl
+      ? '这是第 ' + episode + ' 集的试看，不是全集：在线播的是前 10 秒，下载下来是 30 秒。全集在红果 App 里看。'
+      : '这是第 ' + episode + ' 集的 30 秒试看，不是全集。全集在红果 App 里看。试看是 HEVC 编码，电脑浏览器可能播不了，下载到手机能播。';
+  } else if (opts.kind === 'preview10') {
+    video = { url: opts.videoUrl, coverUrl: opts.coverUrl, qualityLabel: '10 秒试看' };
+    videoNote = '这是第 ' + episode + ' 集的 10 秒试看，不是全集。全集在红果 App 里看。';
+  } else {
+    videoNote = '第 ' + episode + ' 集没有公开试看，全集在红果 App 里看。';
+  }
+  return {
+    ok: true,
+    platform: 'hongguo',
+    noteType: 'video',
+    noteId: opts.seriesId + (episode > 1 ? '-' + episode : ''),
+    sourceUrl: opts.inputUrl,
+    title: opts.title.slice(0, 60),
+    author: { name: opts.authorName || '', avatar: '', id: '' },
+    body: opts.intro || opts.title,
+    tags: opts.tags || [],
+    coverUrl: opts.coverUrl,
+    images: [],
+    video: video,
+    audioUrl: null,
+    audioNote: '音频在视频文件里。',
+    imageNote: null,
+    videoNote: videoNote,
+    duration: duration,
+    hongguo: {
+      seriesId: opts.seriesId,
+      episode: episode,
+      episodeCount: count,
+      kind: opts.kind,
+      commentScope: opts.commentScope || 'series',
+      commentGroupId: opts.commentGroupId || opts.seriesId,
+    },
+  };
+}
+
+async function parseHongguoShare(inputUrl) {
+  let html = '';
+  let finalUrl = '';
+  try {
+    const r = await getText(inputUrl, 'https://novelquickapp.com/');
+    if (r.status === 200) html = r.text;
+    finalUrl = r.finalUrl || '';
+  } catch (e) {
+    html = '';
+  }
+  const pageData = html ? extractHongguoPageData(html) : null;
+  const sd = pageData && pageData.series_data && typeof pageData.series_data === 'object'
+    ? pageData.series_data
+    : null;
+  if (!sd || !sd.title) {
+    return { ok: false, errorCode: 'note_unavailable', error: '红果没读到这部剧（可能已下架），换一条链接试试。' };
+  }
+  let seriesId = '';
+  // 漫剧分享跳转参数叫 video_id，真人剧叫 video_series_id
+  const fm = String(finalUrl).match(/[?&](?:video_series_id|video_id)=(\d{10,25})/);
+  if (fm) seriesId = fm[1];
+  if (!seriesId) {
+    const hm = html.match(/"(?:video_series_id|video_id)":"(\d{10,25})"/);
+    if (hm) seriesId = hm[1];
+  }
+  const order = Number(pageData.chapter_order) || 1;
+  const coverFallback = Array.isArray(sd.series_cover_fallback) ? sd.series_cover_fallback[0] : '';
+  const coverUrl = toHttps(String(sd.series_cover || coverFallback || '')) || null;
+  const actors = Array.isArray(sd.actor_list) ? sd.actor_list.filter(Boolean) : [];
+  const base = {
+    inputUrl: inputUrl,
+    seriesId: seriesId,
+    title: String(sd.title).trim(),
+    intro: String(sd.series_intro || '').trim(),
+    coverUrl: coverUrl,
+    tags: Array.isArray(sd.category_list) ? sd.category_list.filter((t) => typeof t === 'string') : [],
+    authorName: actors.join('、'),
+    episode: order,
+    episodeCount: Number(sd.serial_count) || 0,
+    commentScope: 'series',
+    commentGroupId: seriesId,
+  };
+  // 播放页拿第 1 集全长地址（分享的是第 1 集时直接给全长）和前 5 集 videoId
+  const ld = seriesId ? await fetchHongguoPlayerLd(seriesId) : null;
+  const contentUrl = ld && ld.video && typeof ld.video.contentUrl === 'string' ? ld.video.contentUrl : '';
+  if (order === 1 && contentUrl) {
+    return buildHongguoResult(Object.assign({}, base, {
+      kind: 'full',
+      videoUrl: toHttps(contentUrl),
+      duration: hongguoDurationSeconds(ld.video.duration),
+    }));
+  }
+  const playUrl = typeof sd.play_url === 'string' ? sd.play_url.trim() : '';
+  if (playUrl) {
+    // 分享集数在前 5 集内时，播放页集数表能给出 videoId，构造 10 秒 H.264 试看作在线预览，
+    // 下载仍是 30 秒 HEVC（同剪映预览/下载分开的路子）
+    let previewUrl = '';
+    const meta = ld ? hongguoMetaFromLd(ld) : null;
+    const epEntry = meta
+      ? meta.episodeList.find((e) => e && Number(e.episodeNumber) === order)
+      : null;
+    const epVideoId = epEntry ? (String(epEntry.url || '').match(/\/(v1_[A-Za-z0-9_-]+)/) || [])[1] : '';
+    if (epVideoId && order > 1 && (await hongguoPublicExists(epVideoId)) === true) {
+      previewUrl = hongguoPublicUrl(epVideoId);
+    }
+    return buildHongguoResult(Object.assign({}, base, {
+      kind: 'preview30',
+      videoUrl: toHttps(playUrl),
+      previewUrl: previewUrl,
+    }));
+  }
+  if (contentUrl) {
+    // 分享集数没试看地址时退回第 1 集全长，文案里说清不是分享的那一集
+    const res = buildHongguoResult(Object.assign({}, base, {
+      kind: 'full',
+      episode: 1,
+      videoUrl: toHttps(contentUrl),
+      duration: hongguoDurationSeconds(ld.video.duration),
+    }));
+    res.videoNote = '分享的第 ' + order + ' 集没有公开试看，先给你第 1 集全长（360p）。全集在红果 App 里看。';
+    return res;
+  }
+  return buildHongguoResult(Object.assign({}, base, { kind: 'none' }));
+}
+
+async function parseHongguoPlayer(inputUrl, seriesId, videoId) {
+  const ld = await fetchHongguoPlayerLd(seriesId, videoId);
+  const meta = ld ? hongguoMetaFromLd(ld) : null;
+  if (!meta || !meta.title) {
+    return { ok: false, errorCode: 'note_unavailable', error: '红果没读到这部剧（可能已下架），换一条链接试试。' };
+  }
+  const video = ld.video || {};
+  let episode = Number(ld.episode && ld.episode.episodeNumber) || 0;
+  if (!episode) {
+    const nm = String(video.name || '').match(/第\s*(\d+)\s*集/);
+    if (nm) episode = Number(nm[1]);
+  }
+  if (!episode && videoId) {
+    const entry = meta.episodeList.find(
+      (e) => e && String(e.url || '').indexOf('/' + videoId) !== -1
+    );
+    if (entry) episode = Number(entry.episodeNumber) || 0;
+  }
+  if (!episode) episode = videoId ? 0 : 1;
+  const coverUrl = meta.cover ? toHttps(String(meta.cover)) : null;
+  const contentUrl = typeof video.contentUrl === 'string' ? video.contentUrl : '';
+  // 评论按集拉：videoId 从链接来，或从第 1 集 contentUrl 里抠
+  let commentVideoId = videoId || '';
+  if (!commentVideoId && contentUrl) {
+    commentVideoId = (contentUrl.match(/\/(v1_[A-Za-z0-9_-]+)\//) || [])[1] || '';
+  }
+  const base = {
+    inputUrl: inputUrl,
+    seriesId: seriesId,
+    title: meta.title,
+    intro: meta.intro,
+    coverUrl: coverUrl,
+    tags: meta.tags,
+    authorName: '',
+    episode: episode || 1,
+    episodeCount: meta.episodeCount,
+    commentScope: commentVideoId ? 'episode' : 'series',
+    commentGroupId: commentVideoId || seriesId,
+  };
+  if (contentUrl) {
+    return buildHongguoResult(Object.assign({}, base, {
+      kind: 'full',
+      episode: 1,
+      videoUrl: toHttps(contentUrl),
+      duration: hongguoDurationSeconds(video.duration),
+    }));
+  }
+  if (videoId) {
+    const exists = await hongguoPublicExists(videoId);
+    if (exists !== false) {
+      return buildHongguoResult(Object.assign({}, base, {
+        kind: 'preview10',
+        videoUrl: hongguoPublicUrl(videoId),
+      }));
+    }
+  }
+  return buildHongguoResult(Object.assign({}, base, { kind: 'none' }));
+}
+
+async function parseHongguoDetail(inputUrl, seriesId) {
+  let detailMeta = null;
+  try {
+    const r = await getText(
+      'https://hongguoduanju.com/detail?series_id=' + seriesId,
+      'https://hongguoduanju.com/',
+      undefined,
+      hongguoDesktopHeaders()
+    );
+    if (r.status === 200) {
+      const ld = extractHongguoJsonLd(r.text);
+      if (ld) detailMeta = hongguoMetaFromLd(ld);
+    }
+  } catch (e) {
+    detailMeta = null;
+  }
+  const ld = await fetchHongguoPlayerLd(seriesId);
+  const playerMeta = ld ? hongguoMetaFromLd(ld) : null;
+  const meta = playerMeta && playerMeta.title ? playerMeta : detailMeta;
+  if (!meta || !meta.title) {
+    return { ok: false, errorCode: 'note_unavailable', error: '红果没读到这部剧（可能已下架），换一条链接试试。' };
+  }
+  const contentUrl = ld && ld.video && typeof ld.video.contentUrl === 'string' ? ld.video.contentUrl : '';
+  // 封面优先播放页的无签名 byteimg，详情页封面是签名地址（会过期）
+  const coverRaw = (playerMeta && playerMeta.cover) || meta.cover || '';
+  const base = {
+    inputUrl: inputUrl,
+    seriesId: seriesId,
+    title: meta.title,
+    intro: meta.intro || (detailMeta && detailMeta.intro) || '',
+    coverUrl: coverRaw ? toHttps(String(coverRaw)) : null,
+    tags: meta.tags && meta.tags.length ? meta.tags : (detailMeta && detailMeta.tags) || [],
+    authorName: '',
+    episode: 1,
+    episodeCount: meta.episodeCount || (detailMeta && detailMeta.episodeCount) || 0,
+    commentScope: 'series',
+    commentGroupId: seriesId,
+  };
+  if (contentUrl) {
+    return buildHongguoResult(Object.assign({}, base, {
+      kind: 'full',
+      videoUrl: toHttps(contentUrl),
+      duration: hongguoDurationSeconds(ld.video.duration),
+    }));
+  }
+  const res = buildHongguoResult(Object.assign({}, base, { kind: 'none' }));
+  res.videoNote = '这部剧暂时没拿到第 1 集公开全长，全集在红果 App 里看。';
+  return res;
+}
+
+async function parseHongguo(inputUrl) {
+  const url = String(inputUrl || '');
+  if (hostMatches(url, ['novelquickapp.com'])) {
+    return parseHongguoShare(inputUrl);
+  }
+  const playerMatch = url.match(/\/player\/(\d{10,25})(?:\/(v1_[A-Za-z0-9_-]+))?/);
+  if (playerMatch) {
+    return parseHongguoPlayer(inputUrl, playerMatch[1], playerMatch[2] || '');
+  }
+  const detailMatch = url.match(/[?&]series_id=(\d{10,25})/);
+  if (detailMatch) {
+    return parseHongguoDetail(inputUrl, detailMatch[1]);
+  }
+  return {
+    ok: false,
+    errorCode: 'bad_link',
+    error: '没认出这个红果链接，请粘贴 App 里复制的分享链接，或播放页/详情页链接。',
+  };
+}
+
+/** 纯函数：红果评论一条收成与抖音评论相同的形状，前端评论卡共用。 */
+function normalizeHongguoComment(c) {
+  if (!c || typeof c !== 'object') return null;
+  return {
+    cid: String(c.id || ''),
+    text: typeof c.content === 'string' ? c.content : '',
+    createTime: Number(c.create_time) || null,
+    diggCount: Number(c.digg_count) || 0,
+    replyCount: Number(c.reply_count) || 0,
+    ipLabel: '',
+    author: {
+      name: typeof c.user_name === 'string' ? c.user_name : '',
+      avatar: typeof c.user_avatar === 'string' ? toHttps(c.user_avatar) : '',
+      uniqueId: '',
+    },
+    images: [],
+  };
+}
+
+/** 纯函数：解析红果评论接口返回，形状不对返回 null，调用方如实报错。 */
+function parseHongguoCommentsData(data) {
+  if (!data || typeof data !== 'object' || data.isSuccess !== true) return null;
+  const d = data.data;
+  if (!d || typeof d !== 'object' || !Array.isArray(d.items)) return null;
+  return {
+    comments: d.items.map(normalizeHongguoComment).filter(Boolean),
+    hasMore: !!d.has_more,
+    cursor: Number(d.next_offset) || 0,
+    total: Number(d.total_count) || 0,
+  };
+}
+
+/**
+ * 拉一页红果评论。scope=series 时 groupId=seriesId，scope=episode 时 groupId=videoId；
+ * cursor 是 offset。返回形状与 fetchDouyinComments 一致。
+ */
+async function fetchHongguoComments(seriesId, groupId, scope, cursor) {
+  const sid = String(seriesId === undefined || seriesId === null ? '' : seriesId).trim();
+  const gid = String(groupId === undefined || groupId === null ? '' : groupId).trim();
+  const sc = scope === 'episode' ? 'episode' : 'series';
+  const cur = cursor === undefined || cursor === null || cursor === '' ? 0 : Number(cursor);
+  if (!/^\d+$/.test(sid) || !/^(\d+|v1_[A-Za-z0-9_-]+)$/.test(gid) || !Number.isInteger(cur) || cur < 0) {
+    return {
+      ok: false,
+      errorCode: 'bad_params',
+      error: '评论参数不对：series_id 要是纯数字，cursor 要是非负整数。',
+    };
+  }
+  const url =
+    'https://hongguoduanju.com/api/pc/comments' +
+    '?series_id=' + sid +
+    '&group_id=' + gid +
+    '&scope=' + sc +
+    '&offset=' + cur +
+    '&count=20';
+  let page = null;
+  try {
+    const r = await getJson(url, {
+      'User-Agent': DESKTOP_UA,
+      Referer: 'https://hongguoduanju.com/',
+      'Accept-Language': 'zh-CN,zh;q=0.9',
+      Accept: 'application/json, text/plain, */*',
+    });
+    if (r.status === 200) page = parseHongguoCommentsData(r.data);
+  } catch (e) {
+    page = null;
+  }
+  if (!page) {
+    return {
+      ok: false,
+      errorCode: 'comments_unavailable',
+      error: '红果评论没拉到，稍后再试一次。',
+    };
+  }
+  return {
+    ok: true,
+    platform: 'hongguo',
+    seriesId: sid,
+    comments: page.comments,
+    hasMore: page.hasMore,
+    cursor: page.cursor,
+    total: page.total,
+  };
+}
+
 // ---------- 央视 CCTV ----------
 // 央视（纯服务端抓取，无需登录/签名/浏览器）：
 // - 分享页 tv.cctv.com/<yyyy>/<mm>/<dd>/VIDEO...shtml 或 news.cctv.com/.../ARTI...shtml，
@@ -6187,6 +6695,7 @@ function detectPlatform(url) {
   if (isInstagramUrl(u)) return 'instagram';
   if (isRedditUrl(u)) return 'reddit';
   if (isTikTokUrl(u)) return 'tiktok';
+  if (isHongguoUrl(u)) return 'hongguo';
   if (hostMatches(u, PLATFORM_HOSTS.jianying)) return 'jianying';
   return null;
 }
@@ -6256,6 +6765,7 @@ async function parseNote(input) {
     if (target === 'xiaohongshu') return await parseXiaohongshu(url);
     if (target === 'instagram') return await parseInstagram(url);
     if (target === 'reddit') return await parseReddit(url);
+    if (target === 'hongguo') return await parseHongguo(url);
     return await parseTikTok(url);
   } catch (e) {
     return {
@@ -6409,6 +6919,14 @@ async function parseNote(input) {
     extractKuaiyingId,
     kuaiyingSignParams,
     md5Hex,
+    parseHongguo,
+    isHongguoUrl,
+    fetchHongguoComments,
+    parseHongguoCommentsData,
+    normalizeHongguoComment,
+    extractHongguoPageData,
+    extractHongguoJsonLd,
+    hongguoDurationSeconds,
     isYangshipinUrl,
     extractKuaishouIdFromUrl,
     extractKuaishouIdFromHtml,

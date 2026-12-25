@@ -64,7 +64,12 @@ function buildResult(fields) {
     coverUrl: fields.coverUrl || '',
     images: fields.images || [],
     video: fields.videoUrl
-      ? { url: fields.videoUrl, coverUrl: fields.coverUrl || '', qualityLabel: fields.qualityLabel || '' }
+      ? {
+          url: fields.videoUrl,
+          coverUrl: fields.coverUrl || '',
+          qualityLabel: fields.qualityLabel || '',
+          size: Number(fields.size) || 0,
+        }
       : null,
     audioUrl: '',
     duration: Number(fields.duration) || 0,
@@ -135,6 +140,7 @@ async function parseViaProxy(fetchImpl, shareUrl) {
     images,
     videoUrl,
     qualityLabel: data.quality || '',
+    size: data.size,
     duration: data.duration,
     videoNote: videoUrl ? '直链约一天后过期，尽快保存。' : '',
   });
@@ -204,6 +210,7 @@ async function parseViaYuanbao(fetchImpl, shareUrl, cookie, publicBase) {
     authorAvatar: feed.headUrl || feed.avatar || '',
     coverUrl: feed.coverUrl || feed.thumbUrl || '',
     videoUrl,
+    size: feed.size || feed.videoSize,
     duration: feed.videoDuration || feed.duration,
     videoNote: '直链很快过期，尽快保存。',
   });

@@ -258,6 +258,7 @@ const PLATFORM_META = {
   peiyinxiu: { name: '配音秀', icon: 'picon-23' },
   kuaiying: { name: '快影', icon: 'picon-24' },
   channels: { name: '视频号', icon: 'picon-25' },
+  hongguo: { name: '红果短剧', icon: 'picon-26' },
 };
 
 function platformMeta(p) {
@@ -297,6 +298,7 @@ const PLATFORM_HOST_RULES = [
   ['peiyinxiu', ['peiyinxiu.com']],
   ['kuaiying', ['share.kwaiying.com']],
   ['channels', ['channels.weixin.qq.com', 'weixin.qq.com']],
+  ['hongguo', ['novelquickapp.com', 'hongguoduanju.com']],
   ['weibo', ['weibo.com', 'weibo.cn', 't.cn']],
 ];
 
@@ -439,6 +441,19 @@ function hideToast() {
   toastEl.hidden = true;
 }
 
+/* 视频号直链 CDN（finder.video.qq.com）和头像（wx.qlogo.cn）不校验 Referer、
+   且回 Access-Control-Allow-Origin: *，浏览器可以直接 fetch。
+   千万别再套 /api/file：手机在国内、Vercel 在美东，套代理等于文件先绕地球大半圈
+   再回来，大文件直接卡死在“下载中”。直连失败时 fetchAsBlob 会自动退回代理。 */
+const DIRECT_FETCH_HOSTS = ['finder.video.qq.com', 'wx.qlogo.cn'];
+function isDirectFetchUrl(url) {
+  try {
+    return DIRECT_FETCH_HOSTS.includes(new URL(url).hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
 function fileUrl(url, filename, mode) {
   // 视频号加密视频的解密代理地址本身就是本站接口，别再套一层 /api/file
   if (String(url || '').indexOf('/api/channels-file') !== -1) {
@@ -446,6 +461,8 @@ function fileUrl(url, filename, mode) {
       (filename ? `&filename=${encodeURIComponent(filename)}` : '') +
       (mode ? `&mode=${encodeURIComponent(mode)}` : '');
   }
+  // 视频号直链浏览器直连（见上），文件名由 Blob 下载时在本地定，不需要代理补头
+  if (isDirectFetchUrl(url)) return url;
   return `/api/file?url=${encodeURIComponent(url)}` +
     (filename ? `&filename=${encodeURIComponent(filename)}` : '') +
     (mode ? `&mode=${encodeURIComponent(mode)}` : '');
@@ -600,7 +617,7 @@ function triggerBlobDownload(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(objUrl), 60000);
 }
 
-async function fetchAsBlob(url, timeoutMs = 55000) {
+async function fetchAsBlobOnce(url, timeoutMs, onProgress) {
   const ctrl = new AbortController();
   const timer = timeoutMs > 0 ? setTimeout(() => ctrl.abort(), timeoutMs) : 0;
   try {
@@ -613,7 +630,24 @@ async function fetchAsBlob(url, timeoutMs = 55000) {
       } catch { }
       throw new Error(reason);
     }
-    const blob = await res.blob();
+    let blob;
+    const total = Number(res.headers.get('content-length')) || 0;
+    if (onProgress && total > 0 && res.body && typeof res.body.getReader === 'function') {
+      // 边读边报进度，大文件不再闷头等到超时
+      const reader = res.body.getReader();
+      const chunks = [];
+      let received = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        received += value.length;
+        onProgress(received, total);
+      }
+      blob = new Blob(chunks, { type: res.headers.get('content-type') || '' });
+    } else {
+      blob = await res.blob();
+    }
     if (!blob || blob.size === 0) throw new Error('文件是空的，下载失败');
     return blob;
   } catch (e) {
@@ -621,6 +655,19 @@ async function fetchAsBlob(url, timeoutMs = 55000) {
     throw e;
   } finally {
     if (timer) clearTimeout(timer);
+  }
+}
+
+async function fetchAsBlob(url, timeoutMs = 55000, onProgress) {
+  try {
+    return await fetchAsBlobOnce(url, timeoutMs, onProgress);
+  } catch (e) {
+    // 视频号直链直连失败（跨域策略变了/网络问题）时退回本站代理再试一次，
+    // 慢一点也比直接报错强；代理地址本身失败就不再套娃
+    if (isDirectFetchUrl(url)) {
+      return fetchAsBlobOnce(`/api/file?url=${encodeURIComponent(url)}`, timeoutMs, onProgress);
+    }
+    throw e;
   }
 }
 
@@ -666,7 +713,7 @@ async function tryShareFile(blob, filename) {
 }
 
 async function downloadBlob(url, filename, opts) {
-  const blob = await fetchAsBlob(url);
+  const blob = await fetchAsBlob(url, 55000, opts && opts.onProgress);
   if (!opts || opts.share !== false) {
     if (await tryShareFile(blob, filename)) return { size: blob.size, via: 'share' };
   }
@@ -683,8 +730,17 @@ async function shareOrDownloadBlob(blob, filename) {
 
 async function saveOne(url, filename) {
   showToast(`正在准备 ${filename}…`, { loading: true });
+  // 大文件拉取时在 toast 上报百分比，别让人对着“正在准备”干等
+  let lastPct = -1;
+  const onProgress = (received, total) => {
+    if (!total || total < 2 * 1024 * 1024) return;
+    const pct = Math.min(99, Math.floor((received / total) * 100));
+    if (pct === lastPct) return;
+    lastPct = pct;
+    showToast(`正在下载 ${filename}… ${pct}%`, { loading: true });
+  };
   try {
-    const r = await downloadBlob(url, filename);
+    const r = await downloadBlob(url, filename, { onProgress });
     showToast(r.via === 'share' ? '已分享' : `已开始下载 ${filename}（${fmtSize(r.size)}）`, { ms: 3500 });
     return { ok: true, size: r.size };
   } catch (e) {
@@ -1146,6 +1202,7 @@ function render(data) {
   const metaBits = [];
   if (hasVideo && data.video.qualityLabel && data.video.qualityLabel !== 'HD') metaBits.push(data.video.qualityLabel);
   if (data.duration) metaBits.push(fmtDuration(data.duration));
+  if (hasVideo && data.video.size) metaBits.push(fmtSize(data.video.size));
   const platEl = $('resultPlatform');
   platEl.textContent = '';
   const iconSpan = createPlatformIcon(data.platform, metaBits.length ? 'picon-sm' : 'picon-nav');
@@ -1213,6 +1270,7 @@ function render(data) {
       // 按钮在预取完成前禁用并显示“准备中…”：点太早会走 Chrome 下载存到云盘，备好再点才能调起分享存相册。
       let videoBlob = null;
       let videoPrefetchFailed = false;
+      let videoPrefetchPct = -1;
       if (supportsFileShare()) {
         const dlLabel = dlBtn.textContent;
         dlBtn.disabled = true;
@@ -1220,7 +1278,12 @@ function render(data) {
         const enableDlBtn = () => { dlBtn.disabled = false; dlBtn.textContent = dlLabel; };
         // 预取超过 8 秒还没好也先恢复按钮，免得一直卡住
         const prefetchTimer = setTimeout(enableDlBtn, 8000);
-        fetchAsBlob(vUrl).then((b) => {
+        fetchAsBlob(vUrl, 55000, (received, total) => {
+          if (!total) return;
+          videoPrefetchPct = Math.min(99, Math.floor((received / total) * 100));
+          // 按钮恢复可点后就别再改它的文案了，进度改在点击提示里说
+          if (dlBtn.disabled) dlBtn.textContent = `准备中 ${videoPrefetchPct}%`;
+        }).then((b) => {
           clearTimeout(prefetchTimer);
           videoBlob = b;
           enableDlBtn();
@@ -1241,7 +1304,12 @@ function render(data) {
         }
         // Blob 还没备好：手机上不再开新标签页（Chrome 会当成下载存到云盘），只提示稍等
         if (supportsFileShare() && !videoPrefetchFailed) {
-          showToast('视频还在准备，请稍等再点下载', { ms: 3500 });
+          showToast(
+            videoPrefetchPct >= 0
+              ? `视频还在准备，已拉取 ${videoPrefetchPct}%，请稍等再点下载`
+              : '视频还在准备，请稍等再点下载',
+            { ms: 3500 }
+          );
           return;
         }
         // 预取失败或桌面端：走原来的下载流程
@@ -1543,17 +1611,17 @@ function render(data) {
     syncActiveHistory();
   }
 
-  // 4. 抖音评论区（非抖音自动隐藏；历史记录恢复走同一个 render，同样能加载）
+  // 4. 评论区（抖音/红果；其他平台自动隐藏；历史记录恢复走同一个 render，同样能加载）
   setupComments(data);
 
   // 5. 提取字幕（只有带 https 视频直链的结果才显示按钮）
   setupTranscribe(data);
 }
 
-/* ---------- 抖音评论区 ---------- */
-// 解析出抖音作品后自动拉第一页，之后点「加载更多」按 cursor 翻页；
-// total 是接口报的总数（含楼中楼回复），实际能加载的是一级评论，
-// 大评论区约 500 条封顶，所以标题和「已加载」分开写，不承诺拉全。
+/* ---------- 评论区（抖音 / 红果） ---------- */
+// 解析出作品后自动拉第一页，之后点「加载更多」按 cursor 翻页。
+// 抖音 total 是接口报的总数（含楼中楼回复），实际能加载的是一级评论，
+// 大评论区约 500 条封顶；红果按 offset 翻页。标题和「已加载」分开写，不承诺拉全。
 const commentSectionEl = $('commentSection');
 const commentTitleEl = $('commentTitle');
 const commentMetaEl = $('commentMeta');
@@ -1583,11 +1651,33 @@ function resetComments() {
 
 function setupComments(data) {
   resetComments();
+  let fetchPath = null;
+  let userFallback = '抖音用户';
+  let totalSuffix = '（含回复）';
+  let loadedSuffix = '一级评论';
   const awemeId = data && data.platform === 'douyin' ? String(data.noteId || '') : '';
-  if (!/^\d+$/.test(awemeId)) return;
+  const hg = data && data.platform === 'hongguo' ? data.hongguo : null;
+  if (/^\d+$/.test(awemeId)) {
+    fetchPath = (cursor) =>
+      `/api/comments?aweme_id=${encodeURIComponent(awemeId)}&cursor=${cursor}`;
+  } else if (hg && /^\d+$/.test(String(hg.seriesId || '')) && hg.commentGroupId) {
+    const seriesId = String(hg.seriesId);
+    const groupId = String(hg.commentGroupId);
+    const scope = hg.commentScope === 'episode' ? 'episode' : 'series';
+    fetchPath = (cursor) =>
+      `/api/comments?platform=hongguo&series_id=${encodeURIComponent(seriesId)}` +
+      `&group_id=${encodeURIComponent(groupId)}&scope=${scope}&cursor=${cursor}`;
+    userFallback = '红果用户';
+    totalSuffix = '';
+    loadedSuffix = '评论';
+  }
+  if (!fetchPath) return;
   commentState = {
     seq: commentSeq,
-    awemeId,
+    fetchPath,
+    userFallback,
+    totalSuffix,
+    loadedSuffix,
     cursor: 0,
     hasMore: true,
     loading: false,
@@ -1604,10 +1694,10 @@ function syncCommentHead() {
   const st = commentState;
   if (!st) return;
   commentTitleEl.textContent =
-    st.total === null ? '评论' : `评论 · 共 ${fmtCount(st.total)} 条（含回复）`;
+    st.total === null ? '评论' : `评论 · 共 ${fmtCount(st.total)} 条${st.totalSuffix}`;
   commentMetaEl.hidden = st.total === null && !st.loaded.length;
   commentMetaEl.textContent = st.loaded.length
-    ? `已加载 ${st.loaded.length} 条一级评论`
+    ? `已加载 ${st.loaded.length} 条${st.loadedSuffix}`
     : '';
   commentCopyBtn.hidden = !st.loaded.length;
 }
@@ -1632,7 +1722,8 @@ function createCommentRow(c) {
     avatarWrap.appendChild(img);
   } else {
     const ph = document.createElement('span');
-    ph.textContent = ((c.author && c.author.name) || '抖').slice(0, 1);
+    const fallback = (commentState && commentState.userFallback) || '用户';
+    ph.textContent = ((c.author && c.author.name) || fallback).slice(0, 1);
     avatarWrap.appendChild(ph);
   }
   row.appendChild(avatarWrap);
@@ -1644,7 +1735,8 @@ function createCommentRow(c) {
   head.className = 'comment-head-line';
   const name = document.createElement('span');
   name.className = 'comment-name';
-  name.textContent = (c.author && c.author.name) || '抖音用户';
+  name.textContent =
+    (c.author && c.author.name) || (commentState && commentState.userFallback) || '用户';
   head.appendChild(name);
   const metaBits = [];
   if (c.ipLabel) metaBits.push(c.ipLabel);
@@ -1707,9 +1799,7 @@ async function loadCommentsPage() {
   commentStatusEl.textContent = st.loaded.length ? '正在加载更多评论…' : '正在加载评论…';
   commentMoreBtn.hidden = true;
   try {
-    const res = await fetch(
-      `/api/comments?aweme_id=${encodeURIComponent(st.awemeId)}&cursor=${st.cursor}`
-    );
+    const res = await fetch(st.fetchPath(st.cursor));
     const data = await res.json();
     if (!commentState || commentState.seq !== st.seq) return;
     if (!data || !data.ok) {
@@ -1760,7 +1850,7 @@ commentCopyBtn.addEventListener('click', () => {
   const st = commentState;
   if (!st || !st.loaded.length) return;
   const text = st.loaded
-    .map((c) => `${(c.author && c.author.name) || '抖音用户'}：${(c.text || '').replace(/\s*\n\s*/g, ' ')}`)
+    .map((c) => `${(c.author && c.author.name) || st.userFallback}：${(c.text || '').replace(/\s*\n\s*/g, ' ')}`)
     .join('\n');
   navigator.clipboard.writeText(text).then(
     () => showToast(`已复制 ${st.loaded.length} 条评论`, { ms: 1800 }),

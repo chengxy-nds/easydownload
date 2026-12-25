@@ -132,6 +132,12 @@ const PLATFORM_CDN = [
     referer: 'https://channels.weixin.qq.com/',
     suffixes: ['finder.video.qq.com', 'wx.qlogo.cn'],
   },
+  {
+    // 红果短剧/漫剧：公开视频 hongguoduanju.com，30 秒试看 v3-share.qznovel.com，
+    // 评论头像 p*-reading-sign.fqnovelpic.com；封面 byteimg.com 已在皮皮虾组放行
+    referer: 'https://hongguoduanju.com/',
+    suffixes: ['hongguoduanju.com', 'novelquickapp.com', 'qznovel.com', 'fqnovelpic.com'],
+  },
 ];
 
 const ALLOWED_SUFFIXES = PLATFORM_CDN.reduce((acc, g) => acc.concat(g.suffixes), []);
