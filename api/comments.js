@@ -11,6 +11,11 @@
  * - 央视频：?platform=yangshipin&note_id=<vid>&cursor=<pageContext 游标>
  * - 腾讯频道：?platform=pindao&feed_id=<B_...X60>&guild_number=<频道号>
  *   &poster_user_id=<发帖人 id，可空>&cursor=<attchInfo 游标>
+ * - B站（热门 3 条 + 楼中楼翻页）：?platform=bilibili&note_id=<BV 号>
+ *   &aid=<可空，缺了服务端现换>&cursor=<楼中楼 pn>&replies_for=<一级评论 id>
+ * - 微博（前 20 条）：?platform=weibo&note_id=<帖子数字 id>&cursor=<下一页，1|2>
+ * - 最右（15 热评）/ 绿洲（3 精彩）/ 美拍（3 热评）：
+ *   ?platform=zuiyou|oasis|meipai&note_id=<数字 id>&cursor=0
  * 拉取逻辑在 core/parse-core.js（fetch*Comments，ttwid 走现有注册/缓存机制，
  * 见 api/_transport.js 的 core 单例）；本文件只做路由、入参透传与状态码：
  * 参数不对 400，接口拉不到 200 + comments_unavailable（与 api/parse 的失败
@@ -64,6 +69,26 @@ module.exports = async function handler(req, res) {
         query.poster_user_id,
         query.cursor
       );
+      break;
+    case 'bilibili':
+      result = await core.fetchBilibiliComments(
+        query.note_id,
+        query.cursor,
+        query.replies_for,
+        query.aid
+      );
+      break;
+    case 'weibo':
+      result = await core.fetchWeiboComments(query.note_id, query.cursor);
+      break;
+    case 'zuiyou':
+      result = await core.fetchZuiyouComments(query.note_id, query.cursor);
+      break;
+    case 'oasis':
+      result = await core.fetchOasisComments(query.note_id, query.cursor);
+      break;
+    case 'meipai':
+      result = await core.fetchMeipaiComments(query.note_id, query.cursor);
       break;
     default:
       result = { ok: false, errorCode: 'bad_params', error: '评论参数不对：不支持的平台。' };

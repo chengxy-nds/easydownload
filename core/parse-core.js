@@ -3908,10 +3908,16 @@ function normalizeToutiaoComment(c) {
   };
 }
 
-/** 纯函数：tab_comments 顶层评论页。形状不对返回 null。 */
+/** 纯函数：tab_comments 顶层评论页。形状不对返回 null；0 评论时 data 可能缺失。 */
 function parseToutiaoCommentsData(data, offset) {
-  if (!data || typeof data !== 'object' || !Array.isArray(data.data)) return null;
+  if (!data || typeof data !== 'object') return null;
   if (data.err_no !== undefined && Number(data.err_no) !== 0) return null;
+  if (!Array.isArray(data.data)) {
+    if (data.total_number !== undefined && commentNum(data.total_number) === 0) {
+      return { comments: [], hasMore: false, cursor: offset, total: 0 };
+    }
+    return null;
+  }
   const comments = data.data
     .map((x) => normalizeToutiaoComment(x && x.comment ? x.comment : x))
     .filter(Boolean);
@@ -3926,11 +3932,17 @@ function parseToutiaoCommentsData(data, offset) {
   };
 }
 
-/** 纯函数：reply_list 楼中楼页。形状不对返回 null。 */
+/** 纯函数：reply_list 楼中楼页。形状不对返回 null；0 回复时 data.data 可能缺失。 */
 function parseToutiaoRepliesData(data, offset) {
   const d = data && typeof data === 'object' ? data.data : null;
-  if (!d || typeof d !== 'object' || !Array.isArray(d.data)) return null;
+  if (!d || typeof d !== 'object') return null;
   if (data.err_no !== undefined && Number(data.err_no) !== 0) return null;
+  if (!Array.isArray(d.data)) {
+    if (d.total_count !== undefined && commentNum(d.total_count) === 0) {
+      return { comments: [], hasMore: false, cursor: offset, total: 0 };
+    }
+    return null;
+  }
   const comments = d.data.map(normalizeToutiaoComment).filter(Boolean);
   const echoed = Number(d.offset);
   let cursor = Number.isFinite(echoed) && echoed > offset ? echoed : offset + comments.length;
@@ -4013,11 +4025,17 @@ function normalizeHaokanComment(c) {
   };
 }
 
-/** 纯函数：好看评论页。cursor 是下一页 pn；形状不对返回 null。 */
+/** 纯函数：好看评论页。cursor 是下一页 pn；形状不对返回 null；0 评论时 list 可能缺失。 */
 function parseHaokanCommentsData(data, pn) {
   if (!data || typeof data !== 'object' || Number(data.status) !== 0) return null;
   const d = data.data;
-  if (!d || typeof d !== 'object' || !Array.isArray(d.list)) return null;
+  if (!d || typeof d !== 'object') return null;
+  if (!Array.isArray(d.list)) {
+    if (d.comment_count !== undefined && commentNum(d.comment_count) === 0) {
+      return { comments: [], hasMore: false, cursor: pn, total: 0 };
+    }
+    return null;
+  }
   const comments = d.list.map(normalizeHaokanComment).filter(Boolean);
   return {
     comments,
@@ -4080,10 +4098,20 @@ function normalizeYangshipinComment(c) {
   };
 }
 
-/** 纯函数：央视频评论页。cursor 是 paging.pageContext；形状不对返回 null。 */
+/**
+ * 纯函数：央视频评论页。cursor 是 paging.pageContext；形状不对返回 null。
+ * 0 评论时上游只回 errCode=0 + commentNum=0、不带 comments 数组（2026-12-25
+ * 线上实测 k000082c063），这是成功空列表，不是拉取失败。
+ */
 function parseYangshipinCommentsData(data) {
   const d = data && typeof data === 'object' ? data.data : null;
-  if (!d || typeof d !== 'object' || Number(d.errCode) !== 0 || !Array.isArray(d.comments)) return null;
+  if (!d || typeof d !== 'object' || Number(d.errCode) !== 0) return null;
+  if (!Array.isArray(d.comments)) {
+    if (d.commentNum !== undefined && commentNum(d.commentNum) === 0) {
+      return { comments: [], hasMore: false, cursor: '', total: 0 };
+    }
+    return null;
+  }
   const paging = d.paging && typeof d.paging === 'object' ? d.paging : {};
   const cursor = typeof paging.pageContext === 'string' ? paging.pageContext : '';
   const comments = d.comments.map(normalizeYangshipinComment).filter(Boolean);
@@ -4202,11 +4230,17 @@ function normalizePindaoComment(c) {
   };
 }
 
-/** 纯函数：腾讯频道评论页。cursor 是 attchInfo；形状不对返回 null。 */
+/** 纯函数：腾讯频道评论页。cursor 是 attchInfo；形状不对返回 null；0 评论时 vecComment 可能缺失。 */
 function parsePindaoCommentsData(data) {
   if (!data || typeof data !== 'object' || Number(data.retcode) !== 0) return null;
   const d = data.data;
-  if (!d || typeof d !== 'object' || !Array.isArray(d.vecComment)) return null;
+  if (!d || typeof d !== 'object') return null;
+  if (!Array.isArray(d.vecComment)) {
+    if (d.totalNum !== undefined && commentNum(d.totalNum) === 0) {
+      return { comments: [], hasMore: false, cursor: '', total: 0 };
+    }
+    return null;
+  }
   const comments = d.vecComment.map(normalizePindaoComment).filter(Boolean);
   const cursor = typeof d.attchInfo === 'string' ? d.attchInfo : '';
   return {
@@ -4267,6 +4301,527 @@ async function fetchPindaoComments(feedId, guildNumber, posterUserId, cursor) {
     noteId: fid,
     comments: page.comments,
     hasMore: page.hasMore,
+    cursor: page.cursor,
+    total: page.total,
+  };
+}
+
+// ---------- B站 / 微博 / 最右 / 绿洲 / 美拍评论（热评，诚实标注上限） ----------
+// 2026-12-25 逐平台实测（免登录、免签名、服务端直连；Vercel IP 上线后复测）：
+// - B站匿名顶层封顶热门 3 条（WBI 签名也不放宽），但这 3 条的楼中楼可全量翻页。
+// - 微博自铸匿名访客 cookie 后只能看前 2 页（20 条），第 3 页起跳登录。
+// - 最右只有 15 条热评（每条内嵌 2 条子回复），无分页。
+// - 绿洲 / 美拍只有 SSR 内嵌的 3 条精彩/热门评论，无分页；评论接口现抓
+//   分享页（不嵌进解析结果：历史记录只存 noteId 就能重拉，头像签名也不会过期）。
+// 归一形状与抖音/第一批一致；total 拿不到时给 null（绿洲），前端不编总数。
+
+// ----- 哔哩哔哩 -----
+
+const BILIBILI_COMMENT_PAGE_SIZE = 20;
+
+/** 纯函数：B站一条评论（含内嵌 replies，递归一层）。 */
+function normalizeBilibiliComment(c, depth) {
+  if (!c || typeof c !== 'object') return null;
+  const member = c.member && typeof c.member === 'object' ? c.member : {};
+  const content = c.content && typeof c.content === 'object' ? c.content : {};
+  const pictures = Array.isArray(content.pictures) ? content.pictures : [];
+  return {
+    cid: String(c.rpid_str || c.rpid || ''),
+    text: commentText(content.message || ''),
+    createTime: commentTime(c.ctime),
+    diggCount: commentNum(c.like),
+    replyCount: commentNum(c.rcount),
+    ipLabel: '',
+    author: {
+      name: typeof member.uname === 'string' ? member.uname : '',
+      avatar: commentAvatar(member.avatar || ''),
+      uniqueId: member.mid ? String(member.mid) : '',
+    },
+    images: extractCommentImages(
+      pictures.map((p) =>
+        p && typeof p === 'object'
+          ? { url: p.img_src, width: p.img_width, height: p.img_height }
+          : p
+      )
+    ),
+    replies:
+      depth > 0
+        ? []
+        : (Array.isArray(c.replies) ? c.replies : [])
+            .map((r) => normalizeBilibiliComment(r, 1))
+            .filter(Boolean),
+    replyToName: '',
+  };
+}
+
+/**
+ * 纯函数：B站评论页。顶层匿名封顶 3 条、hasMore 恒 false（不假装能翻）；
+ * 楼中楼按 page.count 判断翻页，replies 为 null 是翻到底的正常形状。
+ */
+function parseBilibiliCommentsData(data, pn, isReplies) {
+  if (!data || typeof data !== 'object' || Number(data.code) !== 0) return null;
+  const d = data.data;
+  if (!d || typeof d !== 'object') return null;
+  const list = Array.isArray(d.replies) ? d.replies : null;
+  if (!list && d.replies !== null && d.replies !== undefined) return null;
+  const comments = (list || []).map((c) => normalizeBilibiliComment(c, 0)).filter(Boolean);
+  const page = d.page && typeof d.page === 'object' ? d.page : {};
+  const total = commentNum(page.count);
+  if (!isReplies) {
+    return { comments, hasMore: false, cursor: 1, total };
+  }
+  return {
+    comments,
+    hasMore: comments.length > 0 && pn * BILIBILI_COMMENT_PAGE_SIZE < total,
+    cursor: pn + 1,
+    total,
+  };
+}
+
+/** BV 号换 aid（评论 oid）：view 接口带 buvid3，被拦时重注册一次再试。 */
+async function resolveBilibiliAid(bvid) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const buvid3 = await getBilibiliBuvid3(attempt > 0);
+    const r = await getBilibiliJson(
+      'https://api.bilibili.com/x/web-interface/view?bvid=' + bvid,
+      FETCH_TIMEOUT_MS,
+      buvid3,
+      'https://www.bilibili.com/video/' + bvid
+    );
+    if (r.json && r.json.code === 0 && r.json.data && r.json.data.aid) {
+      return String(r.json.data.aid);
+    }
+    if (r.json && (r.json.code === -404 || r.json.code === 62002)) return '';
+  }
+  return '';
+}
+
+async function fetchBilibiliComments(bvid, cursor, repliesFor, aidInput) {
+  const bv = String(bvid == null ? '' : bvid).trim();
+  const root = String(repliesFor == null ? '' : repliesFor).trim();
+  let aid = String(aidInput == null ? '' : aidInput).trim();
+  const cur = parseCommentOffset(cursor);
+  if (
+    !/^BV[0-9A-Za-z]{10}$/.test(bv) ||
+    cur === null ||
+    (root && !/^\d+$/.test(root)) ||
+    (aid && !/^\d+$/.test(aid))
+  ) {
+    return commentBadParams('评论参数不对：B站 BV 号或 cursor 格式不对。');
+  }
+  if (!aid) {
+    try {
+      aid = await resolveBilibiliAid(bv);
+    } catch (e) {
+      aid = '';
+    }
+  }
+  if (!aid) return commentUnavailable('B站');
+  const pn = cur <= 1 ? 1 : cur;
+  const url = root
+    ? 'https://api.bilibili.com/x/v2/reply/reply?pn=' + pn +
+      '&type=1&oid=' + aid + '&ps=' + BILIBILI_COMMENT_PAGE_SIZE + '&root=' + root
+    : 'https://api.bilibili.com/x/v2/reply?pn=1&type=1&oid=' + aid +
+      '&ps=' + BILIBILI_COMMENT_PAGE_SIZE + '&sort=1';
+  let page = null;
+  for (let attempt = 0; attempt < 2 && !page; attempt++) {
+    try {
+      const buvid3 = attempt > 0 ? await getBilibiliBuvid3(true) : undefined;
+      const r = await getBilibiliJson(
+        url,
+        FETCH_TIMEOUT_MS,
+        buvid3,
+        'https://www.bilibili.com/video/' + bv
+      );
+      if (r.status === 200 && r.json) {
+        page = parseBilibiliCommentsData(r.json, pn, !!root);
+        // 被风控（412 / -412）时带新 buvid3 再试一次，其余失败如实报错。
+        if (!page && r.status !== 412 && Number(r.json.code) !== -412) break;
+      } else if (r.status !== 412) {
+        break;
+      }
+    } catch (e) {
+      page = null;
+      break;
+    }
+  }
+  if (!page) return commentUnavailable('B站');
+  return {
+    ok: true,
+    platform: 'bilibili',
+    noteId: bv,
+    aid,
+    repliesFor: root || undefined,
+    comments: page.comments,
+    hasMore: page.hasMore,
+    cursor: page.cursor,
+    total: page.total,
+  };
+}
+
+// ----- 微博 -----
+
+/** 纯函数：微博一条评论（扁平列表，reply_text 是被回复的原评论）。 */
+function normalizeWeiboComment(c) {
+  if (!c || typeof c !== 'object') return null;
+  const user = c.user && typeof c.user === 'object' ? c.user : {};
+  let text = commentText(c.text || '');
+  const parentText = c.reply_id ? commentText(c.reply_text || '') : '';
+  if (parentText && text.indexOf(parentText) === -1) {
+    text = text ? text + '\n原评论：' + parentText : '原评论：' + parentText;
+  }
+  let createTime = null;
+  if (typeof c.created_at === 'string' && c.created_at) {
+    const t = Date.parse(c.created_at.replace(/-/g, '/'));
+    if (Number.isFinite(t) && t > 0) createTime = Math.floor(t / 1000);
+  }
+  return {
+    cid: c.id ? String(c.id) : '',
+    text,
+    createTime,
+    diggCount: commentNum(c.like_counts),
+    replyCount: 0,
+    ipLabel:
+      typeof c.source === 'string' ? c.source.replace(/^来自/, '').trim() : '',
+    author: {
+      name: typeof user.screen_name === 'string' ? user.screen_name : '',
+      avatar: commentAvatar(user.profile_image_url || ''),
+      uniqueId: user.id ? String(user.id) : '',
+    },
+    images: [],
+    replies: [],
+    replyToName: '',
+  };
+}
+
+/** 纯函数：微博评论页。访客只能看前 2 页，hasMore 到第 2 页为止。 */
+function parseWeiboCommentsData(data, page) {
+  if (!data || typeof data !== 'object' || Number(data.ok) !== 1) return null;
+  const d = data.data;
+  if (!d || typeof d !== 'object' || !Array.isArray(d.data)) return null;
+  const comments = d.data.map(normalizeWeiboComment).filter(Boolean);
+  const total = commentNum(d.total_number);
+  return {
+    comments,
+    hasMore: page < 2 && comments.length > 0 && page * 10 < total,
+    cursor: page + 1,
+    total,
+  };
+}
+
+async function fetchWeiboCommentsOnce(statusId, page, cookie) {
+  const headers = {
+    'User-Agent': MOBILE_UA,
+    Accept: 'application/json',
+    Referer: 'https://m.weibo.cn/status/' + statusId,
+    'Accept-Language': 'zh-CN,zh;q=0.9',
+  };
+  if (cookie) headers.Cookie = cookie;
+  const r = await getText(
+    'https://m.weibo.cn/api/comments/show?id=' + statusId + '&page=' + page,
+    'https://m.weibo.cn/status/' + statusId,
+    FETCH_TIMEOUT_MS,
+    headers,
+    'manual'
+  );
+  if (r.status !== 200) return null;
+  return parseWeiboCommentsData(safeJsonParse(r.text), page);
+}
+
+/**
+ * 拉一页微博评论：每次现铸匿名访客 cookie（不复用解析那份缓存，避免
+ * 评论翻页把解析会话顶掉），失败再现铸一次重试。第 3 页起是登录墙，
+ * 参数层直接拦住，不去撞。
+ */
+async function fetchWeiboComments(statusId, cursor) {
+  const id = String(statusId == null ? '' : statusId).trim();
+  const cur = parseCommentOffset(cursor);
+  if (!/^\d{10,25}$/.test(id) || cur === null || cur > 2) {
+    return commentBadParams('评论参数不对：微博帖子 ID 要是纯数字，cursor 只能到第 2 页。');
+  }
+  const page = cur <= 1 ? 1 : 2;
+  let result = null;
+  for (let attempt = 0; attempt < 2 && !result; attempt++) {
+    try {
+      const cookie = weiboVisitorCookie(await weiboGenVisitor2());
+      if (!cookie) continue;
+      result = await fetchWeiboCommentsOnce(id, page, cookie);
+    } catch (e) {
+      result = null;
+    }
+  }
+  if (!result) return commentUnavailable('微博');
+  return {
+    ok: true,
+    platform: 'weibo',
+    noteId: id,
+    comments: result.comments,
+    hasMore: result.hasMore,
+    cursor: result.cursor,
+    total: result.total,
+  };
+}
+
+// ----- 最右 -----
+
+function zuiyouAvatarUrl(c) {
+  const urls = c && c.avatar_urls && typeof c.avatar_urls === 'object' ? c.avatar_urls : {};
+  const pick = (node) =>
+    node && Array.isArray(node.urls) && typeof node.urls[0] === 'string' ? node.urls[0] : '';
+  const got = pick(urls.aspect_low) || pick(urls.origin);
+  if (got) return commentAvatar(got);
+  if (c && /^\d+$/.test(String(c.avatar || ''))) {
+    return 'https://tbfile.izuiyou.com/account/avatar/id/' + c.avatar + '/sz/228';
+  }
+  return '';
+}
+
+function zuiyouCommentImages(imgs) {
+  const out = [];
+  (Array.isArray(imgs) ? imgs : []).forEach((img) => {
+    if (!img || typeof img !== 'object') return;
+    const urls = img.urls && typeof img.urls === 'object' ? img.urls : {};
+    const pick = (node) =>
+      node && Array.isArray(node.urls) && typeof node.urls[0] === 'string' ? node.urls[0] : '';
+    const url = pick(urls['540']) || pick(urls['360']);
+    if (url) {
+      out.push({
+        url: toHttps(decodeEntities(url)),
+        width: commentNum(img.w) || null,
+        height: commentNum(img.h) || null,
+      });
+    }
+  });
+  return out;
+}
+
+/** 纯函数：最右一条热评（含内嵌 subreview 子回复）。 */
+function normalizeZuiyouComment(c) {
+  if (!c || typeof c !== 'object') return null;
+  return {
+    cid: c.id ? String(c.id) : '',
+    text: commentText(c.review || ''),
+    createTime: commentTime(c.ct || c.st),
+    diggCount: commentNum(c.likes),
+    replyCount: commentNum(c.subreviewcnt),
+    ipLabel: '',
+    author: {
+      name: typeof c.mname === 'string' ? c.mname : '',
+      avatar: zuiyouAvatarUrl(c),
+      uniqueId: c.mid ? String(c.mid) : '',
+    },
+    images: zuiyouCommentImages(c.imgs),
+    replies: (Array.isArray(c.subreview) ? c.subreview : [])
+      .map((r) => {
+        if (!r || typeof r !== 'object') return null;
+        return {
+          cid: r.id ? String(r.id) : '',
+          text: commentText(r.review || ''),
+          createTime: commentTime(r.ct || r.st),
+          diggCount: commentNum(r.likes),
+          replyCount: 0,
+          ipLabel: '',
+          author: {
+            name: typeof r.mname === 'string' ? r.mname : '',
+            avatar: zuiyouAvatarUrl(r),
+            uniqueId: r.mid ? String(r.mid) : '',
+          },
+          images: zuiyouCommentImages(r.imgs),
+          replies: [],
+          replyToName: typeof r.sname === 'string' ? r.sname : '',
+        };
+      })
+      .filter(Boolean),
+    replyToName: '',
+  };
+}
+
+/** 纯函数：最右 detail_h5 返回。只有热评、无分页，hasMore 恒 false。 */
+function parseZuiyouCommentsData(data) {
+  if (!data || typeof data !== 'object' || Number(data.ret) !== 1) return null;
+  const d = data.data;
+  if (!d || typeof d !== 'object' || !Array.isArray(d.hotreviews)) return null;
+  const post = d.post && typeof d.post === 'object' ? d.post : {};
+  return {
+    comments: d.hotreviews.map(normalizeZuiyouComment).filter(Boolean),
+    hasMore: false,
+    cursor: 1,
+    total: commentNum(post.reviews),
+  };
+}
+
+async function fetchZuiyouComments(pid, cursor) {
+  const id = String(pid == null ? '' : pid).trim();
+  const cur = parseCommentOffset(cursor);
+  if (!/^\d{5,25}$/.test(id) || cur === null) {
+    return commentBadParams('评论参数不对：最右作品 ID 要是纯数字。');
+  }
+  let page = null;
+  try {
+    const r = await postJson(
+      'https://h5.izuiyou.com/hybrid/api/post/detail_h5',
+      { pid: Number(id), h_av: '100' },
+      FETCH_TIMEOUT_MS,
+      commentHeaders('https://h5.izuiyou.com/detail/' + id)
+    );
+    if (r.status === 200) page = parseZuiyouCommentsData(r.data);
+  } catch (e) {
+    page = null;
+  }
+  if (!page) return commentUnavailable('最右');
+  return {
+    ok: true,
+    platform: 'zuiyou',
+    noteId: id,
+    comments: page.comments,
+    hasMore: false,
+    cursor: page.cursor,
+    total: page.total,
+  };
+}
+
+// ----- 绿洲 -----
+
+/**
+ * 纯函数：从绿洲分享页 SSR 里取精彩评论。页面在（有正文/精彩评论标题）
+ * 但一条都没有 = 成功空列表；页面形状不对返回 null。总数上游不给，total=null。
+ */
+function parseOasisCommentsHtml(html) {
+  if (typeof html !== 'string' || !html) return null;
+  const comments = [];
+  const re =
+    /<div class="comment">\s*<img[^>]*src=["']([^"']+)["'][^>]*class=["']commenter-avator["'][^>]*>[\s\S]*?<div class="commenter">([\s\S]*?)<\/div>\s*<div class="commenter-text">([\s\S]*?)<span[^>]*data-time=["'](\d+)["'][^>]*class=["']comment-time["'][^>]*><\/span>[\s\S]*?<div[^>]*data-num=["'](\d+)["'][^>]*class=["']liked-num["'][^>]*>/g;
+  let m;
+  while ((m = re.exec(html)) !== null) {
+    comments.push({
+      cid: 'oasis-' + comments.length,
+      text: commentText(m[3]),
+      createTime: commentTime(Number(m[4])),
+      diggCount: commentNum(m[5]),
+      replyCount: 0,
+      ipLabel: '',
+      author: {
+        name: commentText(m[2]),
+        avatar: commentAvatar(m[1]),
+        uniqueId: '',
+      },
+      images: [],
+      replies: [],
+      replyToName: '',
+    });
+  }
+  if (!comments.length && html.indexOf('精彩评论') === -1 && html.indexOf('status-text') === -1) {
+    return null;
+  }
+  return { comments, hasMore: false, cursor: 1, total: null };
+}
+
+async function fetchOasisComments(sid, cursor) {
+  const id = String(sid == null ? '' : sid).trim();
+  const cur = parseCommentOffset(cursor);
+  if (!/^\d{10,25}$/.test(id) || cur === null) {
+    return commentBadParams('评论参数不对：绿洲帖子 ID 要是纯数字。');
+  }
+  const shareUrl = 'https://m.oasis.weibo.cn/v1/h5/share?sid=' + id;
+  let page = null;
+  try {
+    const r = await getText(shareUrl, shareUrl);
+    if (r.status === 200 && r.text.indexOf('内容已删除或不存在') === -1) {
+      page = parseOasisCommentsHtml(r.text);
+    }
+  } catch (e) {
+    page = null;
+  }
+  if (!page) return commentUnavailable('绿洲');
+  return {
+    ok: true,
+    platform: 'oasis',
+    noteId: id,
+    comments: page.comments,
+    hasMore: false,
+    cursor: page.cursor,
+    total: page.total,
+  };
+}
+
+// ----- 美拍 -----
+
+/** 美拍评论时间 "19-08-01 16:29"（北京时间）→ epoch 秒。 */
+function meipaiCommentTime(v) {
+  const m = String(v || '').match(/^(\d{2})-(\d{2})-(\d{2})\s+(\d{2}):(\d{2})/);
+  if (!m) return commentTime(v);
+  const t =
+    Date.UTC(2000 + Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5])) -
+    8 * 3600 * 1000;
+  return Math.floor(t / 1000);
+}
+
+/** 纯函数：美拍一条热评。 */
+function normalizeMeipaiComment(c) {
+  if (!c || typeof c !== 'object') return null;
+  const user = c.user && typeof c.user === 'object' ? c.user : {};
+  return {
+    cid: '',
+    text: commentText(c.text || ''),
+    createTime: meipaiCommentTime(c.time),
+    diggCount: commentNum(c.count),
+    replyCount: 0,
+    ipLabel: '',
+    author: {
+      name: typeof user.screen_name === 'string' ? user.screen_name : '',
+      avatar: commentAvatar(user.avatar || ''),
+      uniqueId: user.id ? String(user.id) : '',
+    },
+    images: extractCommentImages(typeof c.image === 'string' && c.image ? [c.image] : []),
+    replies: [],
+    replyToName: '',
+  };
+}
+
+/**
+ * 纯函数：美拍分享页 PHPDATA。只有内嵌热评、无分页；
+ * comment 缺失但总数为 0 = 成功空列表，总数 >0 却没 comment = 形状不对。
+ */
+function parseMeipaiCommentsData(phpData) {
+  if (!phpData || typeof phpData !== 'object') return null;
+  const mi = phpData.mediaInfo && typeof phpData.mediaInfo === 'object' ? phpData.mediaInfo : null;
+  if (!mi) return null;
+  const total = commentNum(mi.comments_count);
+  if (!Array.isArray(phpData.comment)) {
+    if (total === 0) return { comments: [], hasMore: false, cursor: 1, total: 0 };
+    return null;
+  }
+  return {
+    comments: phpData.comment.map(normalizeMeipaiComment).filter(Boolean),
+    hasMore: false,
+    cursor: 1,
+    total,
+  };
+}
+
+async function fetchMeipaiComments(mediaId, cursor) {
+  const id = String(mediaId == null ? '' : mediaId).trim();
+  const cur = parseCommentOffset(cursor);
+  if (!/^\d{6,25}$/.test(id) || cur === null) {
+    return commentBadParams('评论参数不对：美拍作品 ID 要是纯数字。');
+  }
+  const shareUrl = 'https://www.meipai.com/media/' + id;
+  let page = null;
+  try {
+    const r = await getText(shareUrl, shareUrl);
+    if (r.status === 200) {
+      page = parseMeipaiCommentsData(extractBalancedJson(r.text, 'window.PHPDATA'));
+    }
+  } catch (e) {
+    page = null;
+  }
+  if (!page) return commentUnavailable('美拍');
+  return {
+    ok: true,
+    platform: 'meipai',
+    noteId: id,
+    comments: page.comments,
+    hasMore: false,
     cursor: page.cursor,
     total: page.total,
   };
@@ -4490,6 +5045,7 @@ function buildBilibiliBase(v, sourceUrl, pageNo) {
     platform: 'bilibili',
     noteType: 'video',
     noteId: v.bvid || '',
+    aid: v.aid ? String(v.aid) : '',
     sourceUrl: sourceUrl || '',
     title: v.title || '',
     author: {
@@ -7455,6 +8011,20 @@ async function parseNote(input) {
     fetchPindaoComments,
     normalizePindaoComment,
     parsePindaoCommentsData,
+    fetchBilibiliComments,
+    normalizeBilibiliComment,
+    parseBilibiliCommentsData,
+    fetchWeiboComments,
+    normalizeWeiboComment,
+    parseWeiboCommentsData,
+    fetchZuiyouComments,
+    normalizeZuiyouComment,
+    parseZuiyouCommentsData,
+    fetchOasisComments,
+    parseOasisCommentsHtml,
+    fetchMeipaiComments,
+    normalizeMeipaiComment,
+    parseMeipaiCommentsData,
     parseOasis,
     isOasisUrl,
     extractOasisSid,

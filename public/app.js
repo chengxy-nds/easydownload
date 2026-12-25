@@ -1624,7 +1624,8 @@ function render(data) {
 // 后端给的不透明值：offset 数字或游标字符串，原样回传）。
 // 抖音 total 含楼中楼回复，实际能加载的是一级评论，大评论区约 500 条封顶；
 // 头条/皮皮虾能展开拉楼中楼原文，好看/腾讯频道展示接口内嵌的回复，
-// 央视频只有回复数。标题和「已加载」分开写，不承诺拉全。
+// 央视频只有回复数。B站热门 3 条（楼中楼可展开）、微博前 20 条、最右
+// 15 热评、绿洲/美拍 3 条，卡片上标清上限。标题和「已加载」分开写，不承诺拉全。
 const commentSectionEl = $('commentSection');
 const commentTitleEl = $('commentTitle');
 const commentMetaEl = $('commentMeta');
@@ -1743,6 +1744,76 @@ function setupComments(data) {
         initialCursor: '',
       };
     }
+  } else if (data.platform === 'bilibili' && /^BV[0-9A-Za-z]{10}$/.test(noteId)) {
+    // 匿名只能看热门 3 条，楼中楼可全量展开；aid 缺了服务端现换（旧历史也能拉）。
+    const aid = /^\d+$/.test(String(data.aid || '')) ? String(data.aid) : '';
+    const aidPart = aid ? `&aid=${encodeURIComponent(aid)}` : '';
+    cfg = {
+      fetchPath: (cursor) =>
+        `/api/comments?platform=bilibili&note_id=${encodeURIComponent(noteId)}${aidPart}` +
+        `&cursor=${encodeURIComponent(cursor)}`,
+      replyFetchPath: (cid, cursor) =>
+        `/api/comments?platform=bilibili&note_id=${encodeURIComponent(noteId)}${aidPart}` +
+        `&replies_for=${encodeURIComponent(cid)}&cursor=${encodeURIComponent(cursor)}`,
+      userFallback: 'B站用户',
+      titleLabel: '热门评论',
+      limitNote: '匿名只能看热门前 3 条，楼中楼可展开',
+      endLabel: '后面要登录才能看',
+      totalSuffix: '',
+      loadedSuffix: '一级评论',
+      initialCursor: 0,
+    };
+  } else if (data.platform === 'weibo' && /^\d{10,25}$/.test(noteId)) {
+    cfg = {
+      fetchPath: (cursor) =>
+        `/api/comments?platform=weibo&note_id=${encodeURIComponent(noteId)}` +
+        `&cursor=${encodeURIComponent(cursor)}`,
+      userFallback: '微博用户',
+      limitNote: '只能看前 20 条',
+      endLabel: '后面要登录才能看',
+      totalSuffix: '',
+      loadedSuffix: '评论',
+      initialCursor: 0,
+    };
+  } else if (data.platform === 'zuiyou' && /^\d{5,25}$/.test(noteId)) {
+    cfg = {
+      fetchPath: (cursor) =>
+        `/api/comments?platform=zuiyou&note_id=${encodeURIComponent(noteId)}` +
+        `&cursor=${encodeURIComponent(cursor)}`,
+      userFallback: '最右用户',
+      titleLabel: '热门评论',
+      limitNote: '显示热门前 15 条',
+      endLabel: '就这些了',
+      totalSuffix: '',
+      loadedSuffix: '一级评论',
+      initialCursor: 0,
+    };
+  } else if (data.platform === 'oasis' && /^\d{10,25}$/.test(noteId)) {
+    cfg = {
+      fetchPath: (cursor) =>
+        `/api/comments?platform=oasis&note_id=${encodeURIComponent(noteId)}` +
+        `&cursor=${encodeURIComponent(cursor)}`,
+      userFallback: '绿洲用户',
+      titleLabel: '精彩评论',
+      limitNote: '显示前 3 条',
+      endLabel: '就这些了',
+      totalSuffix: '',
+      loadedSuffix: '评论',
+      initialCursor: 0,
+    };
+  } else if (data.platform === 'meipai' && /^\d{6,25}$/.test(noteId)) {
+    cfg = {
+      fetchPath: (cursor) =>
+        `/api/comments?platform=meipai&note_id=${encodeURIComponent(noteId)}` +
+        `&cursor=${encodeURIComponent(cursor)}`,
+      userFallback: '美拍用户',
+      titleLabel: '热门评论',
+      limitNote: '显示前 3 条',
+      endLabel: '就这些了',
+      totalSuffix: '',
+      loadedSuffix: '评论',
+      initialCursor: 0,
+    };
   }
   if (!cfg) return;
   commentState = {
@@ -1750,6 +1821,9 @@ function setupComments(data) {
     fetchPath: cfg.fetchPath,
     replyFetchPath: cfg.replyFetchPath || null,
     userFallback: cfg.userFallback,
+    titleLabel: cfg.titleLabel || '评论',
+    limitNote: cfg.limitNote || '',
+    endLabel: cfg.endLabel || '没有更多了',
     totalSuffix: cfg.totalSuffix,
     loadedSuffix: cfg.loadedSuffix,
     cursor: cfg.initialCursor,
@@ -1760,7 +1834,7 @@ function setupComments(data) {
     total: null,
   };
   commentSectionEl.hidden = false;
-  commentTitleEl.textContent = '评论';
+  commentTitleEl.textContent = commentState.titleLabel;
   loadCommentsPage();
 }
 
@@ -1768,11 +1842,17 @@ function syncCommentHead() {
   const st = commentState;
   if (!st) return;
   commentTitleEl.textContent =
-    st.total === null ? '评论' : `评论 · 共 ${fmtCount(st.total)} 条${st.totalSuffix}`;
-  commentMetaEl.hidden = st.total === null && !st.loaded.length;
-  commentMetaEl.textContent = st.loaded.length
-    ? `已加载 ${st.loaded.length} 条${st.loadedSuffix}`
-    : '';
+    st.total === null
+      ? st.titleLabel
+      : `${st.titleLabel} · 共 ${fmtCount(st.total)} 条${st.totalSuffix}`;
+  const metaText = [
+    st.limitNote,
+    st.loaded.length ? `已加载 ${st.loaded.length} 条${st.loadedSuffix}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  commentMetaEl.hidden = !metaText;
+  commentMetaEl.textContent = metaText;
   commentCopyBtn.hidden = !st.loaded.length;
 }
 
@@ -1997,7 +2077,7 @@ async function loadCommentsPage() {
     if (!data || !data.ok) {
       throw new Error((data && data.error) || '评论加载失败');
     }
-    st.total = Number(data.total) || 0;
+    st.total = data.total === null || data.total === undefined ? null : Number(data.total) || 0;
     const prevCursor = st.cursor;
     st.cursor = data.cursor !== undefined ? data.cursor : st.cursor;
     // cursor 没推进还说有更多就停，避免死循环翻同一页。
@@ -2023,7 +2103,7 @@ async function loadCommentsPage() {
       commentStatusEl.hidden = true;
       commentMoreBtn.hidden = false;
       commentMoreBtn.disabled = true;
-      commentMoreBtn.textContent = '没有更多了';
+      commentMoreBtn.textContent = st.endLabel;
     }
   } catch (e) {
     if (!commentState || commentState.seq !== st.seq) return;

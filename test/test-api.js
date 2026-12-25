@@ -1570,6 +1570,13 @@ async function main() {
           };
         }
         if (u.indexOf('comment.yangshipin.cn/web/video_comment_list') !== -1) {
+          if (u.indexOf('vid=k000082c063') !== -1) {
+            // 线上实测的 0 评论形状：errCode=0 + commentNum=0，无 comments 数组。
+            return {
+              statusCode: 200, header: {}, cookies: [],
+              data: { ret: 0, msg: 'ok.', data: { errCode: 0, errMsg: 'ok', paging: { hasNextPage: 0, layoutType: 0, hasPrePage: 0 }, targetId: '1009528370', commentNum: 0 } },
+            };
+          }
           const cursor = decodeURIComponent((u.match(/pageContext=([^&]*)/) || [])[1] || '');
           const first = !cursor;
           return {
@@ -1701,6 +1708,16 @@ async function main() {
     check('央视频评论第二页游标翻页',
       ys2.ok === true && ys2.comments[0].text === '央视频第二页' && ys2.hasMore === false,
       JSON.stringify(ys2));
+    const ys0 = await multiCore.fetchYangshipinComments('k000082c063', '');
+    check('央视频 0 评论（无 comments 数组）是成功空列表，不报错',
+      ys0.ok === true && ys0.total === 0 && ys0.comments.length === 0 && ys0.hasMore === false,
+      JSON.stringify(ys0));
+    check('第一批各平台 0 评论缺数组形状都按成功空列表处理',
+      multiCore.parseToutiaoCommentsData({ err_no: 0, total_number: 0 }, 0).total === 0 &&
+      multiCore.parseToutiaoRepliesData({ err_no: 0, data: { total_count: 0 } }, 0).total === 0 &&
+      multiCore.parseHaokanCommentsData({ status: 0, data: { comment_count: 0 } }, 1).total === 0 &&
+      multiCore.parsePindaoCommentsData({ retcode: 0, data: { totalNum: 0 } }).total === 0 &&
+      multiCore.parseYangshipinCommentsData({ data: { errCode: 0, commentNum: 5 } }) === null);
 
     const pd1 = await multiCore.fetchPindaoComments(
       'B_76271d6a084e06001441152208377611990X60', 'pd00101699', '144115220837761199', ''
@@ -1753,6 +1770,276 @@ async function main() {
       { platform: 'yangshipin', note_id: 'bad id!', cursor: '' },
       { platform: 'pindao', feed_id: 'B_xyz', guild_number: 'pd00101699', cursor: '' },
       { platform: 'nope', note_id: '1', cursor: '0' },
+    ]) {
+      const r = createMockRes();
+      await commentsHandler({ method: 'GET', query: q }, r);
+      check('api/comments 分发参数校验 ' + q.platform,
+        r._result().statusCode === 400 && r._result().jsonBody.errorCode === 'bad_params',
+        JSON.stringify(r._result()));
+    }
+  }
+
+  console.log('--- B站/微博/最右/绿洲/美拍热评（mock 接口，离线） ---');
+  {
+    const reqs = [];
+    let weiboMintCount = 0;
+    const biliComment = (rpid, text, extra) => Object.assign({
+      rpid_str: rpid,
+      ctime: 1795603478,
+      like: 4680,
+      rcount: 127,
+      member: { mid: 12345, uname: '粉碎希望卿', avatar: 'https://i0.hdslb.com/bfs/face/x.jpg' },
+      content: {
+        message: text,
+        pictures: [{ img_src: 'https://i0.hdslb.com/bfs/new_dyn/cmt.jpg', img_width: 800, img_height: 600 }],
+      },
+      replies: [{
+        rpid_str: rpid + '1',
+        ctime: 1795603500,
+        like: 12,
+        rcount: 0,
+        member: { mid: 678, uname: '内嵌回复者', avatar: 'https://i0.hdslb.com/bfs/face/y.jpg' },
+        content: { message: '内嵌楼中楼', pictures: [] },
+        replies: null,
+      }],
+    }, extra || {});
+    const hotCore = createParseCore({
+      request: async (opts) => {
+        const u = String(opts.url || '');
+        reqs.push({ url: u, method: opts.method, header: opts.header || {}, data: opts.data });
+        if (u.indexOf('api.bilibili.com/x/frontend/finger/spi') !== -1) {
+          return {
+            statusCode: 200, header: {}, cookies: [],
+            data: { code: 0, data: { b_3: '4CE0F791-1234-5678-9ABC-DEF012345678infoc', b_4: '' } },
+          };
+        }
+        if (u.indexOf('api.bilibili.com/x/web-interface/view') !== -1) {
+          return {
+            statusCode: 200, header: {}, cookies: [],
+            data: { code: 0, data: { aid: 117677758616968, bvid: 'BV1dhyrzME9J' } },
+          };
+        }
+        if (u.indexOf('api.bilibili.com/x/v2/reply/reply') !== -1) {
+          const pn = Number((u.match(/[?&]pn=(\d+)/) || [])[1] || 1);
+          return {
+            statusCode: 200, header: {}, cookies: [],
+            data: {
+              code: 0,
+              data: {
+                page: { num: pn, size: 20, count: 127 },
+                replies: pn <= 2
+                  ? [biliComment('90000000000' + pn, '楼中楼第' + pn + '页', { rcount: 0, replies: null })]
+                  : null,
+              },
+            },
+          };
+        }
+        if (u.indexOf('api.bilibili.com/x/v2/reply?') !== -1) {
+          return {
+            statusCode: 200, header: {}, cookies: [],
+            data: {
+              code: 0,
+              data: {
+                page: { num: 1, size: 20, count: 4202, acount: 4202 },
+                replies: [
+                  biliComment('321906073025', '热门第一条'),
+                  biliComment('321906073026', '热门第二条', { rcount: 3 }),
+                  biliComment('321906073027', '热门第三条', { rcount: 0, replies: null }),
+                ],
+              },
+            },
+          };
+        }
+        if (u.indexOf('visitor.passport.weibo.cn/visitor/genvisitor2') !== -1) {
+          weiboMintCount++;
+          return {
+            statusCode: 200, header: {}, cookies: [],
+            data: 'visitor_gray_callback({"retcode":20000000,"data":{"sub":"SUBVAL' +
+              weiboMintCount + '","subp":"SUBPVAL"}})',
+          };
+        }
+        if (u.indexOf('m.weibo.cn/api/comments/show') !== -1) {
+          const page = Number((u.match(/[?&]page=(\d+)/) || [])[1] || 1);
+          const mkWb = (id, text) => ({
+            id,
+            created_at: '2025-10-18',
+            source: '河南',
+            text,
+            like_counts: 7,
+            reply_id: 5156077880480704,
+            reply_text: '原帖评论<a href="https://m.weibo.cn/n/x">@某人</a>',
+            user: {
+              id: 8006307070,
+              screen_name: '月月牙儿',
+              profile_image_url: 'https://tvax2.sinaimg.cn/crop/x.jpg',
+            },
+          });
+          return {
+            statusCode: 200, header: {}, cookies: [],
+            data: JSON.stringify({
+              ok: 1,
+              data: {
+                total_number: 1435,
+                max: 144,
+                data: [mkWb(5223195898810500 + page, '微博第' + page + '页<a href="https://m.weibo.cn/n/y">@於下青</a> 评论')],
+              },
+            }),
+          };
+        }
+        if (u.indexOf('h5.izuiyou.com/hybrid/api/post/detail_h5') !== -1) {
+          const zySub = {
+            id: 1190212158, mid: 111, mname: '韩金龙的小燕子', avatar: 2542292005,
+            avatar_urls: { aspect_low: { urls: ['http://tbfile.izuiyou.com/account/avatar/id/2542292005/sz/228'] } },
+            review: '笑死人不犯法？', likes: 51, sname: '保卫地球.', subreviewcnt: 0, subreview: [],
+          };
+          return {
+            statusCode: 200, header: {}, cookies: [],
+            data: {
+              ret: 1,
+              data: {
+                post: { reviews: 3694 },
+                hotreviews: [{
+                  id: 1188242886, pid: 130327684, mid: 169123217, mname: '保卫地球.',
+                  avatar: 2465397414,
+                  avatar_urls: { aspect_low: { urls: ['http://bd-tbfile.izuiyou.com/account/avatar/id/2465397414/sz/228'] } },
+                  review: '这个这个！', likes: 31020, subreviewcnt: 604, ct: 1562722034,
+                  imgs: [{
+                    id: 728317282, w: 512, h: 288,
+                    urls: {
+                      360: { urls: ['http://web-f01.izuiyou.com/img/frame/id/728317282?w=360'] },
+                      540: { urls: ['http://web-f01.izuiyou.com/img/frame/id/728317282?w=540'] },
+                      '540_heic': { urls: ['http://web-f01.izuiyou.com/img/frame_heic/id/728317282?w=540'] },
+                    },
+                  }],
+                  subreview: [zySub],
+                }],
+              },
+            },
+          };
+        }
+        if (u.indexOf('m.oasis.weibo.cn/v1/h5/share') !== -1) {
+          return {
+            statusCode: 200, header: {}, cookies: [],
+            data:
+              '<div class="status-text">三亚婚纱摄影</div>' +
+              '<div class="comments-title"><span>精彩评论</span></div><div class="comments">' +
+              '<div class="comment"><img src="https://tvax2.sinaimg.cn/crop/x.jpg?KID=imgbed,tva&amp;Expires=1798210048" class="commenter-avator">' +
+              '<div class="comment-info"><div class="commenter">晾衣架卫浴</div>' +
+              '<div class="commenter-text">J<span data-time="1598017790000" class="comment-time"></span></div></div>' +
+              '<div class="comment-liked"><img src="/static/image/like.png"><div data-num="9" class="liked-num"></div></div></div>' +
+              '</div>',
+          };
+        }
+        if (u.indexOf('www.meipai.com/media/') !== -1) {
+          return {
+            statusCode: 200, header: {}, cookies: [],
+            data:
+              '<script>window.PHPDATA = {"mediaInfo":{"id":"1132146237","comments_count":261},' +
+              '"comment":[{"user":{"id":1654738917,"screen_name":"柠檬a.","avatar":"https://maavatar1.meitudata.com/x.jpg!thumb320"},' +
+              '"count":78,"text":"<span class=\\"js-span-a\\">@栗子哥哥</span> ？？？",' +
+              '"image":"http://mpcommentpic.zone1.meitudata.com/y.jpg!bthumbs1000","time":"19-08-01 16:29"}]};</script>',
+          };
+        }
+        throw new Error('unexpected hot-comments mock url: ' + u);
+      },
+      platform: 'web',
+    });
+
+    const biliBase = hotCore.parseBilibiliViewData(
+      { code: 0, data: { aid: 117677758616968, bvid: 'BV1dhyrzME9J', title: 't', owner: {}, pages: [{ page: 1, cid: 1 }] } },
+      'BV1dhyrzME9J', '', 1
+    );
+    check('B站解析结果带 aid（评论 oid）',
+      biliBase.ok === true && biliBase.aid === '117677758616968', JSON.stringify(biliBase));
+
+    const bl1 = await hotCore.fetchBilibiliComments('BV1dhyrzME9J', 0, '', '');
+    check('B站热门 3 条（aid 现换、总数、图片、内嵌楼中楼、不假装翻页）',
+      bl1.ok === true && bl1.total === 4202 && bl1.comments.length === 3 &&
+      bl1.hasMore === false && bl1.aid === '117677758616968' &&
+      bl1.comments[0].author.name === '粉碎希望卿' && bl1.comments[0].replyCount === 127 &&
+      bl1.comments[0].images[0].url.indexOf('hdslb.com') !== -1 &&
+      bl1.comments[0].replies.length === 1 && bl1.comments[0].replies[0].text === '内嵌楼中楼',
+      JSON.stringify(bl1));
+    const blR1 = await hotCore.fetchBilibiliComments('BV1dhyrzME9J', 0, '321906073025', bl1.aid);
+    const blR2 = await hotCore.fetchBilibiliComments('BV1dhyrzME9J', blR1.cursor, '321906073025', bl1.aid);
+    check('B站楼中楼全量翻页（127 条，pn 推进）',
+      blR1.ok === true && blR1.total === 127 && blR1.hasMore === true && blR1.cursor === 2 &&
+      blR2.ok === true && blR2.comments[0].text === '楼中楼第2页' && blR2.hasMore === true,
+      JSON.stringify({ blR1, blR2 }));
+    check('B站楼中楼 replies=null 是翻到底不是报错',
+      hotCore.parseBilibiliCommentsData(
+        { code: 0, data: { page: { num: 2, size: 20, count: 19 }, replies: null } }, 2, true
+      ).hasMore === false);
+
+    const wb1 = await hotCore.fetchWeiboComments('5155768539808352', 0);
+    const wbReq = reqs.filter((r) => r.url.indexOf('api/comments/show') !== -1).pop();
+    check('微博评论第一页（现铸访客、IP、HTML 清洗、原评论上下文）',
+      wb1.ok === true && wb1.total === 1435 && wb1.hasMore === true && wb1.cursor === 2 &&
+      wb1.comments[0].ipLabel === '河南' && wb1.comments[0].text.indexOf('@於下青') !== -1 &&
+      wb1.comments[0].text.indexOf('原评论：原帖评论@某人') !== -1 &&
+      wb1.comments[0].createTime > 0 && weiboMintCount >= 1 &&
+      String(wbReq.header.Cookie || '').indexOf('SUB=SUBVAL') === 0,
+      JSON.stringify({ wb1, mint: weiboMintCount }));
+    const wb2 = await hotCore.fetchWeiboComments('5155768539808352', wb1.cursor);
+    check('微博评论第二页后封顶（第 3 页登录墙，不再翻）',
+      wb2.ok === true && wb2.comments[0].text.indexOf('微博第2页') !== -1 && wb2.hasMore === false,
+      JSON.stringify(wb2));
+
+    const zy1 = await hotCore.fetchZuiyouComments('130327684', 0);
+    check('最右热评（总数、头像、配图取 540、内嵌子回复）',
+      zy1.ok === true && zy1.total === 3694 && zy1.hasMore === false &&
+      zy1.comments[0].author.name === '保卫地球.' && zy1.comments[0].diggCount === 31020 &&
+      zy1.comments[0].replyCount === 604 &&
+      zy1.comments[0].author.avatar.indexOf('https://bd-tbfile.izuiyou.com/') === 0 &&
+      zy1.comments[0].images.length === 1 && zy1.comments[0].images[0].url.indexOf('w=540') !== -1 &&
+      zy1.comments[0].replies.length === 1 && zy1.comments[0].replies[0].replyToName === '保卫地球.',
+      JSON.stringify(zy1));
+
+    const oa1 = await hotCore.fetchOasisComments('4497689997350015', 0);
+    check('绿洲精彩评论（SSR 现抓、总数不编造给 null）',
+      oa1.ok === true && oa1.total === null && oa1.hasMore === false &&
+      oa1.comments.length === 1 && oa1.comments[0].author.name === '晾衣架卫浴' &&
+      oa1.comments[0].text === 'J' && oa1.comments[0].diggCount === 9 &&
+      oa1.comments[0].author.avatar.indexOf('Expires=1798210048') !== -1 &&
+      oa1.comments[0].createTime === 1598017790,
+      JSON.stringify(oa1));
+
+    const mp1 = await hotCore.fetchMeipaiComments('1132146237', 0);
+    check('美拍热评（PHPDATA、总数、图片、HTML 清洗、时间）',
+      mp1.ok === true && mp1.total === 261 && mp1.hasMore === false &&
+      mp1.comments[0].author.name === '柠檬a.' && mp1.comments[0].diggCount === 78 &&
+      mp1.comments[0].text.indexOf('@栗子哥哥') !== -1 &&
+      mp1.comments[0].images[0].url.indexOf('https://mpcommentpic.zone1.meitudata.com/') === 0 &&
+      mp1.comments[0].createTime === Math.floor(Date.UTC(2019, 7, 1, 16, 29) / 1000) - 8 * 3600,
+      JSON.stringify(mp1));
+    check('美拍 0 评论缺 comment 数组是成功空列表',
+      hotCore.parseMeipaiCommentsData({ mediaInfo: { comments_count: 0 } }).total === 0 &&
+      hotCore.parseMeipaiCommentsData({ mediaInfo: { comments_count: 5 } }) === null);
+
+    const hotBadCalls = [
+      await hotCore.fetchBilibiliComments('BVbad', 0, '', ''),
+      await hotCore.fetchWeiboComments('abc', 0),
+      await hotCore.fetchWeiboComments('5155768539808352', 3),
+      await hotCore.fetchZuiyouComments('abc', 0),
+      await hotCore.fetchOasisComments('abc', 0),
+      await hotCore.fetchMeipaiComments('abc', 0),
+    ];
+    check('五平台热评参数校验都报 bad_params',
+      hotBadCalls.every((r) => r.ok === false && r.errorCode === 'bad_params'),
+      JSON.stringify(hotBadCalls));
+    check('五平台热评纯解析拒绝坏形状',
+      hotCore.parseBilibiliCommentsData({ code: -412, data: {} }, 1, false) === null &&
+      hotCore.parseWeiboCommentsData({ ok: 0, data: {} }, 1) === null &&
+      hotCore.parseZuiyouCommentsData({ ret: -1, data: {} }) === null &&
+      hotCore.parseOasisCommentsHtml('<html>blocked</html>') === null &&
+      hotCore.parseMeipaiCommentsData({}) === null);
+
+    for (const q of [
+      { platform: 'bilibili', note_id: 'BVbad', cursor: '0' },
+      { platform: 'weibo', note_id: 'abc', cursor: '0' },
+      { platform: 'zuiyou', note_id: 'abc', cursor: '0' },
+      { platform: 'oasis', note_id: 'abc', cursor: '0' },
+      { platform: 'meipai', note_id: 'abc', cursor: '0' },
     ]) {
       const r = createMockRes();
       await commentsHandler({ method: 'GET', query: q }, r);
