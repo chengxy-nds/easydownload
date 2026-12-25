@@ -83,14 +83,14 @@
 | TikTok | `https://www.tiktok.com/` | `tiktokcdn.com`、`tiktokcdn-us.com`、`tiktokcdn-eu.com`、`tiktokv.com`、`tiktok.com`、`muscdn.com`、`musical.ly`、`ibytedtos.com`、`byteoversea.com` |
 | 皮皮虾 | `https://h5.pipix.com/` | `ppxvod.com`、`byteimg.com` |
 | 今日头条 | `https://m.toutiao.com/` | `toutiaovod.com`、`toutiaoimg.com` |
-| 好看视频 | `https://haokan.baidu.com/` | `bdstatic.com`、`baidu.com` |
+| 好看视频 | `https://haokan.baidu.com/` | `bdstatic.com`、`baidu.com`、`bdimg.com`（评论头像 `himg.bdimg.com`） |
 | 微视 | `https://h5.weishi.qq.com/` | `v.weishi.qq.com`、`xp.qpic.cn`、`qpic.cn` |
 | 最右 | `https://h5.izuiyou.com/` | `izuiyou.com` |
 | 皮皮搞笑 | `https://h5.ippzone.com/` | `szsttkj.com`、`ippzone.com` |
 | 央视 | `https://tv.cctv.com/` | `cntv.cn`、`cctv.com`、`cctvpic.com`、`cntv.cdn20.com` |
 | 央视频 | `https://m.yangshipin.cn/` | `ysp.cctv.cn`、`yangshipin.cn` |
 | 梨视频 | `https://www.pearvideo.com/` | `pearvideo.com`（视频 `video.pearvideo.com` + 封面 `image*.pearvideo.com`） |
-| 腾讯频道 | `https://pd.qq.com/` | `qchannelvideo.photo.qq.com`（视频）、`channel.qpic.cn` / `channelgz.photo.store.qq.com`（封面，两个域名按帖子轮换） |
+| 腾讯频道 | `https://pd.qq.com/` | `qchannelvideo.photo.qq.com`（视频）、`channel.qpic.cn` / `channelgz.photo.store.qq.com`（封面，两个域名按帖子轮换）、`thirdqq.qlogo.cn`（评论头像）、`channelr.photo.store.qq.com`（评论表情图） |
 | 绿洲 | `https://m.oasis.weibo.cn/` | `oasis.video.weibocdn.com`（视频）、`aliproxy.video.weibocdn.com`（302 落点）、`lz.sinaimg.cn`（图片/封面） |
 | 美拍 | `https://www.meipai.com/` | `meitudata.com`（视频 `mvvideo*` / 签名地址 `mvvideoshare*` / 封面 `mvimg*` / 头像 `maavatar*`）、`meitubase.com`（`cracl` 中转） |
 | 配音秀 | `https://peiyinxiu.com/` | `peiyinxiu.com`（视频 `video*` / 封面 `img*`，编号按作品轮换） |

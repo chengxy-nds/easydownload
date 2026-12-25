@@ -2607,6 +2607,9 @@ async function parseLishipin(inputUrl) {
 //   29 天前的旧链已 403：解析完尽快用，别缓存。
 // - 封面是尽力而为（个别帖子 thumbnailUrl 会 404，视频本身正常）；无 JSON-LD = 帖子
 //   不存在/不公开 → note_unavailable；有 JSON-LD 但无 contentUrl = 图文帖 → video_unsupported。
+// - 评论另走 pd.qq.com 的 noauth BFF（见 fetchPindaoComments）：要完整 feedId
+//   （B_<hex>X60）+ 链接里的 guild_number，发帖人 tiny id 在 SSR 的转义 JSON 里
+//   （str_tiny_id）；userId 实测可省略，guild_number 不能省。
 // - 干净原片，无平台水印（上传者自带字幕除外）。
 
 function isPindaoUrl(url) {
@@ -2616,6 +2619,25 @@ function isPindaoUrl(url) {
 function extractPindaoPostId(url) {
   // 实测帖子 id 是 35 位 hex（不是文档里写的 32 位），按 B_<hex>X60 通配取。
   const m = String(url || '').match(/\/post\/B_([0-9a-fA-F]+)X60/i);
+  return m ? m[1] : '';
+}
+
+/** 链接 /g/<guild_number>/post/... 里的频道号，评论接口 channelSign 要用。 */
+function extractPindaoGuildNumber(url) {
+  const m = String(url || '').match(/\/g\/([A-Za-z0-9_-]+)\/post\//i);
+  return m ? m[1] : '';
+}
+
+/**
+ * 发帖人 tiny id：SSR 的 __NUXT_DATA__ 里有一段转义 JSON，
+ * poster.str_tiny_id / tiny_id 就在里面。只认带键名的匹配——feedId 本身
+ * 也嵌着这串数字，裸搜数字会误判。取不到返回 ''（评论接口 userId 可省略）。
+ */
+function extractPindaoPosterUserId(html) {
+  const s = String(html || '');
+  let m = s.match(/str_tiny_id\\?"\s*:\s*\\?"(\d{5,25})\\?"/);
+  if (m) return m[1];
+  m = s.match(/\\?"tiny_id\\?"\s*:\s*(\d{5,25})\b/);
   return m ? m[1] : '';
 }
 
@@ -2665,6 +2687,7 @@ async function parsePindao(inputUrl) {
   const author = ld.author && typeof ld.author === 'object' ? ld.author : {};
   const coverRaw = video.thumbnailUrl && typeof video.thumbnailUrl === 'string' ? video.thumbnailUrl.trim() : '';
   const coverUrl = coverRaw ? toHttps(decodeEntities(coverRaw)) : null;
+  const posterUserId = extractPindaoPosterUserId(html);
   return {
     ok: true,
     platform: 'pindao',
@@ -2675,7 +2698,13 @@ async function parsePindao(inputUrl) {
     author: {
       name: author.name || '',
       avatar: author.image ? toHttps(decodeEntities(String(author.image))) : '',
-      id: '',
+      id: posterUserId,
+    },
+    // 评论接口要的参数，随结果一起存进历史，历史记录打开也能拉评论。
+    pindao: {
+      feedId: 'B_' + postId + 'X60',
+      posterUserId,
+      guildNumber: extractPindaoGuildNumber(inputUrl),
     },
     body: (ld.text || title).trim(),
     tags: ((ld.text || title).match(/#[^\s#]+/g) || []).map((t) => t.slice(1)),
@@ -3727,6 +3756,515 @@ async function fetchHongguoComments(seriesId, groupId, scope, cursor) {
     ok: true,
     platform: 'hongguo',
     seriesId: sid,
+    comments: page.comments,
+    hasMore: page.hasMore,
+    cursor: page.cursor,
+    total: page.total,
+  };
+}
+
+// ---------- 头条 / 皮皮虾 / 好看 / 央视频 / 腾讯频道评论 ----------
+// 2026-12-25 逐平台实测（免登录、免签名、服务端直连；Vercel IP 上线后复测）：
+// - 今日头条 / 皮皮虾共用头条系 tab_comments（aid 13 / 1319，皮皮虾用 13
+//   返回 0，必须换 1319），offset 翻页；reply_list 能拉楼中楼原文。
+// - 好看视频 comment/get 用 vid 当 url_key（页面 comment_id 是假钥匙），
+//   pn 翻页，reply_list 内嵌回复（chilc_rn 控制条数，拼写照抄上游）。
+// - 央视频 comment.yangshipin.cn 纯 GET，pageContext 游标，只有回复数。
+// - 腾讯频道 pd.qq.com noauth BFF，attchInfo 游标，vecReply 内嵌回复；
+//   body 里别带 needInsertComment/render_sticker 布尔值（服务端解码报错），
+//   userId 可省略，channelSign.guild_number 必填。
+// 归一形状与抖音/红果一致，另加 replies（内嵌回复）与 replyToName；
+// cursor 是不透明值（offset 数字或游标字符串），前端原样回传。
+
+function commentBadParams(error) {
+  return { ok: false, errorCode: 'bad_params', error };
+}
+
+function commentUnavailable(name) {
+  return {
+    ok: false,
+    errorCode: 'comments_unavailable',
+    error: name + '评论没拉到，稍后再试一次。',
+  };
+}
+
+/** 评论正文清洗：去 HTML 标签、解实体（复用微博清洗）。 */
+function commentText(v) {
+  return typeof v === 'string' ? stripWeiboHtml(v) : '';
+}
+
+function commentNum(v) {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
+/** epoch 秒（个别接口给毫秒或字符串），归一成秒；拿不到给 null。 */
+function commentTime(v) {
+  let n = Number(v);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  if (n > 100000000000) n = Math.floor(n / 1000);
+  return Math.floor(n);
+}
+
+function commentAvatar(v) {
+  return typeof v === 'string' && v ? toHttps(decodeEntities(v)) : '';
+}
+
+/**
+ * 评论配图归一：各平台字段形状不一（字符串 / {url} / {url_list:[{url}]} /
+ * {large_url} 等），防御式提取、去重，只留 http(s) 地址。
+ */
+function extractCommentImages() {
+  const out = [];
+  const seen = new Set();
+  const push = (url, width, height) => {
+    if (typeof url !== 'string' || !url) return;
+    const u = toHttps(decodeEntities(url));
+    if (!/^https?:\/\//i.test(u) || seen.has(u)) return;
+    seen.add(u);
+    out.push({ url: u, width: commentNum(width) || null, height: commentNum(height) || null });
+  };
+  const walk = (node, depth) => {
+    if (!node || depth > 3) return;
+    if (typeof node === 'string') {
+      push(node);
+      return;
+    }
+    if (Array.isArray(node)) {
+      node.forEach((x) => walk(x, depth + 1));
+      return;
+    }
+    if (typeof node !== 'object') return;
+    const direct =
+      node.url || node.large_url || node.origin_url || node.thumb_url || node.src || node.uri;
+    if (typeof direct === 'string') push(direct, node.width, node.height);
+    if (Array.isArray(node.url_list)) {
+      node.url_list.forEach((x) => {
+        if (typeof x === 'string') push(x, node.width, node.height);
+        else if (x && typeof x === 'object') push(x.url, x.width || node.width, x.height || node.height);
+      });
+    }
+    if (Array.isArray(node.images)) walk(node.images, depth + 1);
+    if (Array.isArray(node.image_list)) walk(node.image_list, depth + 1);
+  };
+  for (let i = 0; i < arguments.length; i++) walk(arguments[i], 0);
+  return out;
+}
+
+/** offset 型 cursor 校验：空 = 0，非负整数才合法，否则 null。 */
+function parseCommentOffset(cursor) {
+  if (cursor === undefined || cursor === null || cursor === '') return 0;
+  const n = Number(cursor);
+  return Number.isInteger(n) && n >= 0 ? n : null;
+}
+
+function commentHeaders(referer) {
+  return {
+    'User-Agent': MOBILE_UA,
+    Referer: referer,
+    'Accept-Language': 'zh-CN,zh;q=0.9',
+    Accept: 'application/json, text/plain, */*',
+  };
+}
+
+// ----- 今日头条 / 皮皮虾（头条系 tab_comments + reply_list） -----
+
+const TOUTIAO_FAMILY_COMMENTS = {
+  toutiao: { aid: 13, name: '今日头条', referer: (gid) => 'https://m.toutiao.com/video/' + gid + '/' },
+  pipixia: { aid: 1319, name: '皮皮虾', referer: () => 'https://h5.pipix.com/' },
+};
+const TOUTIAO_COMMENT_COUNT = 50;
+
+/** 纯函数：头条系一条评论（顶层 data[].comment 与回复 data.data[] 两种形状）。 */
+function normalizeToutiaoComment(c) {
+  if (!c || typeof c !== 'object') return null;
+  const user = c.user && typeof c.user === 'object' ? c.user : null;
+  const replyTo = c.reply_to_comment && typeof c.reply_to_comment === 'object' ? c.reply_to_comment : null;
+  const replyToUser = replyTo && replyTo.user && typeof replyTo.user === 'object' ? replyTo.user : null;
+  const embedded = (Array.isArray(c.reply_list) ? c.reply_list : [])
+    .map((r) => normalizeToutiaoComment(r && r.comment ? r.comment : r))
+    .filter(Boolean);
+  return {
+    cid: String(c.id_str || c.id || ''),
+    text: commentText(c.text || c.content || ''),
+    createTime: commentTime(c.create_time),
+    diggCount: commentNum(c.digg_count),
+    replyCount: commentNum(c.reply_count),
+    ipLabel: typeof c.publish_loc_info === 'string' ? c.publish_loc_info : '',
+    author: {
+      name: c.user_name || (user && (user.name || user.screen_name)) || '',
+      avatar: commentAvatar(c.user_profile_image_url || (user && user.avatar_url) || ''),
+      uniqueId: c.user_id != null ? String(c.user_id) : user && user.user_id != null ? String(user.user_id) : '',
+    },
+    images: extractCommentImages(
+      c.large_image_list,
+      c.thumb_image_list,
+      c.multi_media && c.multi_media.images,
+      c.multi_media && c.multi_media.image_list
+    ),
+    replies: embedded,
+    replyToName:
+      (replyTo && (replyTo.user_name || (replyToUser && (replyToUser.name || replyToUser.screen_name)))) || '',
+  };
+}
+
+/** 纯函数：tab_comments 顶层评论页。形状不对返回 null。 */
+function parseToutiaoCommentsData(data, offset) {
+  if (!data || typeof data !== 'object' || !Array.isArray(data.data)) return null;
+  if (data.err_no !== undefined && Number(data.err_no) !== 0) return null;
+  const comments = data.data
+    .map((x) => normalizeToutiaoComment(x && x.comment ? x.comment : x))
+    .filter(Boolean);
+  const echoed = Number(data.offset);
+  let cursor = Number.isFinite(echoed) && echoed > offset ? echoed : offset + comments.length;
+  if (data.has_more && cursor <= offset) cursor = offset + TOUTIAO_COMMENT_COUNT;
+  return {
+    comments,
+    hasMore: !!data.has_more && comments.length > 0,
+    cursor,
+    total: commentNum(data.total_number),
+  };
+}
+
+/** 纯函数：reply_list 楼中楼页。形状不对返回 null。 */
+function parseToutiaoRepliesData(data, offset) {
+  const d = data && typeof data === 'object' ? data.data : null;
+  if (!d || typeof d !== 'object' || !Array.isArray(d.data)) return null;
+  if (data.err_no !== undefined && Number(data.err_no) !== 0) return null;
+  const comments = d.data.map(normalizeToutiaoComment).filter(Boolean);
+  const echoed = Number(d.offset);
+  let cursor = Number.isFinite(echoed) && echoed > offset ? echoed : offset + comments.length;
+  if (d.has_more && cursor <= offset) cursor = offset + TOUTIAO_COMMENT_COUNT;
+  return {
+    comments,
+    hasMore: !!d.has_more && comments.length > 0,
+    cursor,
+    total: commentNum(d.total_count),
+  };
+}
+
+async function fetchToutiaoFamilyComments(platform, groupId, cursor, repliesFor) {
+  const cfg = TOUTIAO_FAMILY_COMMENTS[platform];
+  const gid = String(groupId == null ? '' : groupId).trim();
+  const parentId = String(repliesFor == null ? '' : repliesFor).trim();
+  const offset = parseCommentOffset(cursor);
+  if (!cfg || !/^\d+$/.test(gid) || offset === null || (parentId && !/^\d+$/.test(parentId))) {
+    return commentBadParams('评论参数不对：作品 ID 要是纯数字，cursor 要是非负整数。');
+  }
+  const url = parentId
+    ? 'https://www.toutiao.com/2/comment/v2/reply_list/?id=' + parentId +
+      '&tab_index=0&count=' + TOUTIAO_COMMENT_COUNT + '&offset=' + offset +
+      '&aid=' + cfg.aid + '&stick_reply_id='
+    : 'https://api.toutiaoapi.com/article/v4/tab_comments/?group_id=' + gid +
+      '&tab_index=0&aid=' + cfg.aid + '&count=' + TOUTIAO_COMMENT_COUNT +
+      '&offset=' + offset + '&avatar_use_awebp=true&enter_comment_id=';
+  let page = null;
+  try {
+    const r = await getJson(url, commentHeaders(cfg.referer(gid)));
+    if (r.status === 200) {
+      page = parentId ? parseToutiaoRepliesData(r.data, offset) : parseToutiaoCommentsData(r.data, offset);
+    }
+  } catch (e) {
+    page = null;
+  }
+  if (!page) return commentUnavailable(cfg.name);
+  return {
+    ok: true,
+    platform,
+    noteId: gid,
+    repliesFor: parentId || undefined,
+    comments: page.comments,
+    hasMore: page.hasMore,
+    cursor: page.cursor,
+    total: page.total,
+  };
+}
+
+function fetchToutiaoComments(groupId, cursor, repliesFor) {
+  return fetchToutiaoFamilyComments('toutiao', groupId, cursor, repliesFor);
+}
+
+function fetchPipixiaComments(itemId, cursor, repliesFor) {
+  return fetchToutiaoFamilyComments('pipixia', itemId, cursor, repliesFor);
+}
+
+// ----- 好看视频 -----
+
+/** 纯函数：好看一条评论（含内嵌 reply_list，递归一层）。 */
+function normalizeHaokanComment(c) {
+  if (!c || typeof c !== 'object') return null;
+  return {
+    cid: String(c.reply_id || ''),
+    text: commentText(c.content || ''),
+    createTime: commentTime(c.create_time),
+    diggCount: commentNum(c.like_count),
+    replyCount: commentNum(c.reply_count),
+    ipLabel: typeof c.area === 'string' ? c.area : '',
+    author: {
+      name: typeof c.uname === 'string' ? c.uname : '',
+      avatar: commentAvatar(c.avatar || ''),
+      uniqueId: c.third_id ? String(c.third_id) : c.user_id ? String(c.user_id) : '',
+    },
+    images: extractCommentImages(c.image_list),
+    replies: (Array.isArray(c.reply_list) ? c.reply_list : [])
+      .map(normalizeHaokanComment)
+      .filter(Boolean),
+    replyToName: typeof c.receiver_name === 'string' ? c.receiver_name : '',
+  };
+}
+
+/** 纯函数：好看评论页。cursor 是下一页 pn；形状不对返回 null。 */
+function parseHaokanCommentsData(data, pn) {
+  if (!data || typeof data !== 'object' || Number(data.status) !== 0) return null;
+  const d = data.data;
+  if (!d || typeof d !== 'object' || !Array.isArray(d.list)) return null;
+  const comments = d.list.map(normalizeHaokanComment).filter(Boolean);
+  return {
+    comments,
+    hasMore: !d.is_over && comments.length > 0,
+    cursor: pn + 1,
+    total: commentNum(d.comment_count),
+  };
+}
+
+async function fetchHaokanComments(vid, cursor) {
+  const id = String(vid == null ? '' : vid).trim();
+  const cur = parseCommentOffset(cursor);
+  if (!/^\d{10,25}$/.test(id) || cur === null) {
+    return commentBadParams('评论参数不对：好看视频 ID 要是纯数字，cursor 要是非负整数。');
+  }
+  const pn = cur <= 1 ? 1 : cur;
+  const url =
+    'https://haokan.baidu.com/haokan/ui-web/comment/get?url_key=' + id +
+    '&pn=' + pn + '&rn=20&type=0&chilc_rn=3';
+  let page = null;
+  try {
+    const r = await getJson(url, commentHeaders('https://haokan.baidu.com/v?vid=' + id));
+    if (r.status === 200) page = parseHaokanCommentsData(r.data, pn);
+  } catch (e) {
+    page = null;
+  }
+  if (!page) return commentUnavailable('好看视频');
+  return {
+    ok: true,
+    platform: 'haokan',
+    noteId: id,
+    comments: page.comments,
+    hasMore: page.hasMore,
+    cursor: page.cursor,
+    total: page.total,
+  };
+}
+
+// ----- 央视频 -----
+
+/** 纯函数：央视频一条评论（只有回复数，没有回复原文）。 */
+function normalizeYangshipinComment(c) {
+  if (!c || typeof c !== 'object') return null;
+  const user = c.userinfo && typeof c.userinfo === 'object' ? c.userinfo : {};
+  return {
+    cid: String(c.commentId || ''),
+    text: commentText(c.content || ''),
+    createTime: commentTime(c.time),
+    diggCount: commentNum(c.up),
+    replyCount: commentNum(c.repnum),
+    ipLabel: '',
+    author: {
+      name: typeof user.nickname === 'string' ? user.nickname : '',
+      avatar: commentAvatar(user.headImgUrl || ''),
+      uniqueId: user.vuid ? String(user.vuid) : '',
+    },
+    images: [],
+    replies: [],
+    replyToName: '',
+  };
+}
+
+/** 纯函数：央视频评论页。cursor 是 paging.pageContext；形状不对返回 null。 */
+function parseYangshipinCommentsData(data) {
+  const d = data && typeof data === 'object' ? data.data : null;
+  if (!d || typeof d !== 'object' || Number(d.errCode) !== 0 || !Array.isArray(d.comments)) return null;
+  const paging = d.paging && typeof d.paging === 'object' ? d.paging : {};
+  const cursor = typeof paging.pageContext === 'string' ? paging.pageContext : '';
+  const comments = d.comments.map(normalizeYangshipinComment).filter(Boolean);
+  return {
+    comments,
+    hasMore: Number(paging.hasNextPage) === 1 && !!cursor && comments.length > 0,
+    cursor,
+    total: commentNum(d.commentNum),
+  };
+}
+
+async function fetchYangshipinComments(vid, cursor) {
+  const id = String(vid == null ? '' : vid).trim();
+  const cur = cursor == null ? '' : String(cursor).trim();
+  if (!/^[A-Za-z0-9]{5,30}$/.test(id) || cur.length > 128 || !/^[A-Za-z0-9_-]*$/.test(cur)) {
+    return commentBadParams('评论参数不对：央视频 ID 或 cursor 格式不对。');
+  }
+  const url =
+    'https://comment.yangshipin.cn/web/video_comment_list?raw=1&pageContext=' +
+    encodeURIComponent(cur) + '&vid=' + encodeURIComponent(id) +
+    '&objectType=0&objectId=&targetId=1';
+  let page = null;
+  try {
+    const r = await getJson(
+      url,
+      commentHeaders('https://m.yangshipin.cn/video?type=0&vid=' + id)
+    );
+    if (r.status === 200) page = parseYangshipinCommentsData(r.data);
+  } catch (e) {
+    page = null;
+  }
+  if (!page) return commentUnavailable('央视频');
+  return {
+    ok: true,
+    platform: 'yangshipin',
+    noteId: id,
+    comments: page.comments,
+    hasMore: page.hasMore,
+    cursor: page.cursor,
+    total: page.total,
+  };
+}
+
+// ----- 腾讯频道 -----
+
+/** richContents.contents 各段取可读文本拼起来（@、话题、表情占位等防御式）。 */
+function pindaoRichText(rich) {
+  const contents = rich && Array.isArray(rich.contents) ? rich.contents : [];
+  const parts = [];
+  const pick = (obj) => {
+    if (!obj || typeof obj !== 'object') return '';
+    return obj.text || obj.nick || obj.name || obj.title || obj.desc || '';
+  };
+  contents.forEach((seg) => {
+    if (!seg || typeof seg !== 'object') return;
+    const t =
+      pick(seg.text_content) ||
+      pick(seg.at_content) ||
+      pick(seg.topic_content) ||
+      pick(seg.emoji_content) ||
+      pick(seg.url_content) ||
+      pick(seg.channel_content) ||
+      pick(seg.guild_content) ||
+      pick(seg.group_content) ||
+      pick(seg.icon_content);
+    if (t) parts.push(String(t));
+  });
+  return commentText(parts.join(''));
+}
+
+function pindaoRichImages(c) {
+  const rich = c.richContents && typeof c.richContents === 'object' ? c.richContents : {};
+  const sticker =
+    rich.sticker && rich.sticker.custom_face && typeof rich.sticker.custom_face === 'object'
+      ? rich.sticker.custom_face
+      : null;
+  return extractCommentImages(
+    c.images,
+    rich.images,
+    sticker && sticker.origin_image_url
+      ? [{ url: sticker.origin_image_url, width: sticker.pic_width, height: sticker.pic_height }]
+      : []
+  );
+}
+
+/** 纯函数：腾讯频道一条评论（含 vecReply 内嵌回复，递归一层）。 */
+function normalizePindaoComment(c) {
+  if (!c || typeof c !== 'object') return null;
+  const user = c.postUser && typeof c.postUser === 'object' ? c.postUser : {};
+  const icon = user.icon && typeof user.icon === 'object' ? user.icon : {};
+  const rich = c.richContents && typeof c.richContents === 'object' ? c.richContents : {};
+  const images = pindaoRichImages(c);
+  let text = pindaoRichText(rich);
+  // 表情图已经作为配图展示，正文里的占位词就不用再念一遍。
+  if (images.length) text = text.replace(/\[动画表情\]/g, '').trim();
+  return {
+    cid: String(c.id || ''),
+    text,
+    createTime: commentTime(c.createTime),
+    diggCount: commentNum(c.likeInfo && c.likeInfo.count),
+    replyCount: commentNum(c.replyCount),
+    ipLabel:
+      (typeof rich.ip_location_province === 'string' && rich.ip_location_province) ||
+      (typeof c.ip_location_province === 'string' && c.ip_location_province) ||
+      '',
+    author: {
+      name: typeof user.nick === 'string' ? user.nick : '',
+      avatar: commentAvatar(icon.iconUrl || icon.iconUrl100 || icon.iconUrl640 || ''),
+      uniqueId: user.uin ? String(user.uin) : '',
+    },
+    images,
+    replies: (Array.isArray(c.vecReply) ? c.vecReply : [])
+      .map(normalizePindaoComment)
+      .filter(Boolean),
+    replyToName: '',
+  };
+}
+
+/** 纯函数：腾讯频道评论页。cursor 是 attchInfo；形状不对返回 null。 */
+function parsePindaoCommentsData(data) {
+  if (!data || typeof data !== 'object' || Number(data.retcode) !== 0) return null;
+  const d = data.data;
+  if (!d || typeof d !== 'object' || !Array.isArray(d.vecComment)) return null;
+  const comments = d.vecComment.map(normalizePindaoComment).filter(Boolean);
+  const cursor = typeof d.attchInfo === 'string' ? d.attchInfo : '';
+  return {
+    comments,
+    hasMore: Number(d.isFinish) !== 1 && !!cursor && comments.length > 0,
+    cursor,
+    total: commentNum(d.totalNum),
+  };
+}
+
+async function fetchPindaoComments(feedId, guildNumber, posterUserId, cursor) {
+  const fid = String(feedId == null ? '' : feedId).trim();
+  const guild = String(guildNumber == null ? '' : guildNumber).trim();
+  const poster = String(posterUserId == null ? '' : posterUserId).trim();
+  const cur = cursor == null ? '' : String(cursor);
+  if (
+    !/^B_[0-9a-fA-F]+X60$/.test(fid) ||
+    !/^[A-Za-z0-9_-]{1,64}$/.test(guild) ||
+    (poster && !/^\d{5,25}$/.test(poster)) ||
+    cur.length > 4096
+  ) {
+    return commentBadParams('评论参数不对：腾讯频道帖子 ID 或频道号格式不对。');
+  }
+  const body = {
+    feedId: fid,
+    listNum: 20,
+    from: 1,
+    src: 0,
+    attchInfo: cur,
+    channelSign: { guild_number: guild },
+    rankingType: 1,
+    replyListNum: 3,
+  };
+  if (poster) body.userId = poster;
+  let page = null;
+  try {
+    const r = await postJson(
+      'https://pd.qq.com/bs/gotrpc/noauth/trpc.qchannel.commreader.ComReader/GetFeedComments',
+      body,
+      FETCH_TIMEOUT_MS,
+      {
+        'User-Agent': MOBILE_UA,
+        Referer: 'https://pd.qq.com/g/' + guild + '/post/' + fid,
+        'Accept-Language': 'zh-CN,zh;q=0.9',
+        Accept: 'application/json, text/plain, */*',
+        'X-QQ-Client-AppId': '537246381',
+        'x-oidb': '{"uint32_command":"0x110d","uint32_service_type":15}',
+      }
+    );
+    if (r.status === 200) page = parsePindaoCommentsData(r.data);
+  } catch (e) {
+    page = null;
+  }
+  if (!page) return commentUnavailable('腾讯频道');
+  return {
+    ok: true,
+    platform: 'pindao',
+    noteId: fid,
     comments: page.comments,
     hasMore: page.hasMore,
     cursor: page.cursor,
@@ -6900,7 +7438,23 @@ async function parseNote(input) {
     parsePindao,
     isPindaoUrl,
     extractPindaoPostId,
+    extractPindaoGuildNumber,
+    extractPindaoPosterUserId,
     parsePindaoDuration,
+    fetchToutiaoComments,
+    fetchPipixiaComments,
+    normalizeToutiaoComment,
+    parseToutiaoCommentsData,
+    parseToutiaoRepliesData,
+    fetchHaokanComments,
+    normalizeHaokanComment,
+    parseHaokanCommentsData,
+    fetchYangshipinComments,
+    normalizeYangshipinComment,
+    parseYangshipinCommentsData,
+    fetchPindaoComments,
+    normalizePindaoComment,
+    parsePindaoCommentsData,
     parseOasis,
     isOasisUrl,
     extractOasisSid,

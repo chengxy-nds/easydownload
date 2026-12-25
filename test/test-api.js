@@ -925,7 +925,7 @@ async function main() {
             '"datePublished":"2026-06-01T00:00:00+08:00",' +
             '"video":{"contentUrl":"https://qchannelvideo.photo.qq.com/50154_0b53f2kmy6qblqaowsa4gzvowlwdzsvqccka.f104002.mp4?dis_k=5a21fedf5819b6cbfd2ed4fb098d4627&dis_t=1796719622",' +
             '"thumbnailUrl":"https://channelgz.photo.store.qq.com/psc?/channel/abc!/b=","width":720,"height":960,"duration":"PT31H7M17S"}}' +
-            '</script></head><body></body></html>',
+            '</script><script id="__NUXT_DATA__" type="application/json">[["Reactive",1],{"poster":"{\\"nick\\":\\"频道用户_1377\\",\\"str_tiny_id\\":\\"144115220837761199\\",\\"tiny_id\\":144115220837761199}"}]</script></head><body></body></html>',
         };
       }
       if (u.indexOf('B_57acdd6a372002001441152190775601570X60') !== -1) {
@@ -973,6 +973,15 @@ async function main() {
       pindaoRes.video && pindaoRes.video.url === 'https://qchannelvideo.photo.qq.com/50154_0b53f2kmy6qblqaowsa4gzvowlwdzsvqccka.f104002.mp4?dis_k=5a21fedf5819b6cbfd2ed4fb098d4627&dis_t=1796719622',
     JSON.stringify(pindaoRes && { title: pindaoRes.title, duration: pindaoRes.duration, video: pindaoRes.video, error: pindaoRes.error })
   );
+  check(
+    '腾讯频道结果带评论参数 feedId/guildNumber/posterUserId（历史打开也能拉评论）',
+    !!pindaoRes && pindaoRes.pindao &&
+      pindaoRes.pindao.feedId === 'B_76271d6a084e06001441152208377611990X60' &&
+      pindaoRes.pindao.guildNumber === 'pd00101699' &&
+      pindaoRes.pindao.posterUserId === '144115220837761199' &&
+      pindaoRes.author.id === '144115220837761199',
+    JSON.stringify(pindaoRes && pindaoRes.pindao)
+  );
   const pindaoRes2 = await pindaoCore.parseNote('https://pd.qq.com/g/dtzvj7k00k/post/B_57acdd6a372002001441152190775601570X60');
   check(
     '腾讯频道第二条链接解析成功（时长 31 秒）',
@@ -995,6 +1004,12 @@ async function main() {
   check('腾讯频道 CDN 白名单放行 channel.qpic.cn 封面', cdn.hostAllowed('https://channel.qpic.cn/psc?/channel/xyz!/b=') === true);
   check('腾讯频道 CDN 白名单放行 channelgz.photo.store.qq.com 封面', cdn.hostAllowed('https://channelgz.photo.store.qq.com/psc?/channel/abc!/b=') === true);
   check('腾讯频道 CDN Referer 是 pd.qq.com', cdn.refererFor('https://qchannelvideo.photo.qq.com/50154_x.f104002.mp4?dis_k=x&dis_t=1') === 'https://pd.qq.com/');
+  check('评论头像/表情图 CDN 放行（好看 bdimg / 腾讯 qlogo+表情图）',
+    cdn.hostAllowed('https://himg.bdimg.com/sys/portrait/item/x.jpg') === true &&
+    cdn.refererFor('https://himg.bdimg.com/sys/portrait/item/x.jpg') === 'https://haokan.baidu.com/' &&
+    cdn.hostAllowed('https://thirdqq.qlogo.cn/g?b=oidb&k=x') === true &&
+    cdn.hostAllowed('https://channelr.photo.store.qq.com/psc?/channel/x!/o') === true &&
+    cdn.refererFor('https://thirdqq.qlogo.cn/g?b=oidb&k=x') === 'https://pd.qq.com/');
 
   console.log('--- 10. 绿洲（mock 分享页 SSR HTML，离线） ---');
   // 罐头数据按真实 m.oasis.weibo.cn 分享页结构写：<video src>（含 &amp; 实体）、
@@ -1448,6 +1463,303 @@ async function main() {
     const rMethod = createMockRes();
     await commentsHandler({ method: 'POST', query: {} }, rMethod);
     check('api/comments 非 GET 返回 405', rMethod._result().statusCode === 405);
+  }
+
+  console.log('--- 头条/皮皮虾/好看/央视频/腾讯频道评论（mock 接口，离线） ---');
+  {
+    const reqs = [];
+    const ttComment = (id, text, extra) => Object.assign({
+      id_str: id,
+      text,
+      create_time: 1795603478,
+      digg_count: 496,
+      reply_count: 52,
+      publish_loc_info: '河北',
+      user_name: '张院长',
+      user_id: 4041434849612979,
+      user_profile_image_url: 'https://p3-sign.toutiaoimg.com/avatar.jpg',
+      large_image_list: [{ url: 'https://p3-sign.toutiaoimg.com/cmt.jpg', width: 800, height: 600 }],
+      thumb_image_list: [],
+      reply_list: [],
+    }, extra || {});
+    const multiCore = createParseCore({
+      request: async (opts) => {
+        const u = String(opts.url || '');
+        reqs.push({ url: u, method: opts.method, header: opts.header || {}, data: opts.data });
+        if (u.indexOf('api.toutiaoapi.com/article/v4/tab_comments/') !== -1) {
+          const gid = (u.match(/group_id=(\d+)/) || [])[1];
+          const aid = (u.match(/[?&]aid=(\d+)/) || [])[1];
+          const offset = Number((u.match(/[?&]offset=(\d+)/) || [])[1] || 0);
+          const isPpx = gid === '7608926756656912678';
+          return {
+            statusCode: 200, header: {}, cookies: [],
+            data: {
+              err_no: 0,
+              total_number: isPpx ? 216 : 1360,
+              has_more: offset === 0,
+              offset: offset + 50,
+              data: [{
+                comment: ttComment(
+                  offset === 0 ? '7712058197087142719' : '7712548829480370982',
+                  offset === 0 ? '第一页<b>评论</b>' : '第二页评论',
+                  isPpx ? { publish_loc_info: '', user_name: '带花刺的黄瓜', reply_count: 31 } : {}
+                ),
+              }],
+            },
+          };
+        }
+        if (u.indexOf('www.toutiao.com/2/comment/v2/reply_list/') !== -1) {
+          const offset = Number((u.match(/[?&]offset=(\d+)/) || [])[1] || 0);
+          return {
+            statusCode: 200, header: {}, cookies: [],
+            data: {
+              err_no: 0,
+              data: {
+                total_count: 52,
+                has_more: offset === 0,
+                data: [{
+                  id_str: offset === 0 ? '7712105602616722204' : '7712105602616722205',
+                  content: offset === 0 ? '楼中楼回复' : '第二页回复',
+                  create_time: 1795614519,
+                  digg_count: 81,
+                  publish_loc_info: '北京',
+                  user: { name: 'AdiósBella', avatar_url: 'https://p3-sign.toutiaoimg.com/r.jpg', user_id: 123 },
+                  large_image_list: [],
+                  reply_to_comment: { user: { name: '张院长' } },
+                }],
+              },
+            },
+          };
+        }
+        if (u.indexOf('haokan.baidu.com/haokan/ui-web/comment/get') !== -1) {
+          const pn = Number((u.match(/[?&]pn=(\d+)/) || [])[1] || 1);
+          const mk = (id, text, extra) => Object.assign({
+            reply_id: id,
+            uname: 'longning3312',
+            avatar: 'https://himg.bdimg.com/sys/portrait/item/x.jpg',
+            content: text,
+            like_count: '161',
+            reply_count: '8',
+            create_time: '1796994631',
+            area: '福建',
+            image_list: [{ url: 'https://pics1.baidu.com/cmt.jpg', width: 640, height: 480 }],
+            reply_list: [{
+              reply_id: id + 'r',
+              uname: '占清逸4U',
+              avatar: 'https://himg.bdimg.com/sys/portrait/item/y.jpg',
+              content: '内嵌回复',
+              like_count: '10',
+              reply_count: '0',
+              create_time: '1796993970',
+              area: '山东',
+              receiver_name: 'longning3312',
+              image_list: null,
+              reply_list: [],
+            }],
+          }, extra || {});
+          return {
+            statusCode: 200, header: {}, cookies: [],
+            data: {
+              status: 0,
+              data: {
+                comment_count: '67',
+                is_over: pn >= 2,
+                list: [mk(pn === 1 ? '1134020561904251808' : '1134082954604739406', pn === 1 ? '好看第一页' : '好看第二页')],
+              },
+            },
+          };
+        }
+        if (u.indexOf('comment.yangshipin.cn/web/video_comment_list') !== -1) {
+          const cursor = decodeURIComponent((u.match(/pageContext=([^&]*)/) || [])[1] || '');
+          const first = !cursor;
+          return {
+            statusCode: 200, header: {}, cookies: [],
+            data: {
+              ret: 0,
+              data: {
+                errCode: 0,
+                commentNum: 50,
+                paging: { hasNextPage: first ? 1 : 0, pageContext: first ? '7163514381686920776' : '7163438172073298925' },
+                comments: [{
+                  commentId: first ? '7188928089695048700' : '7163495146135978952',
+                  time: 1713974020,
+                  content: first ? '央视频第一页' : '央视频第二页',
+                  up: 3,
+                  repnum: 2,
+                  userinfo: { nickname: '茵茵tern', headImgUrl: 'https://pic.yangshipin.cn/headimg/x.jpg', vuid: 0 },
+                }],
+              },
+            },
+          };
+        }
+        if (u.indexOf('pd.qq.com/bs/gotrpc/noauth/') !== -1) {
+          const body = opts.data || {};
+          const first = !body.attchInfo;
+          const mkPindao = (id, text, extra) => Object.assign({
+            id,
+            replyCount: 1,
+            vecReply: [{
+              id: id + '-reply',
+              replyCount: 0,
+              vecReply: [],
+              likeInfo: { count: 2 },
+              createTime: '1781321500',
+              images: [],
+              postUser: { nick: '回复者', icon: { iconUrl: 'https://thirdqq.qlogo.cn/g?b=oidb&k=r' } },
+              richContents: {
+                ip_location_province: '北京',
+                images: [],
+                contents: [{ text_content: { text: '内嵌回复' } }],
+                sticker: null,
+              },
+            }],
+            likeInfo: { count: 5 },
+            createTime: '1781321438',
+            images: [],
+            postUser: { nick: '痛みを感じろ', icon: { iconUrl: 'https://thirdqq.qlogo.cn/g?b=oidb&k=x' } },
+            richContents: {
+              ip_location_province: '广东',
+              images: [],
+              contents: [{ text_content: { text } }, { text_content: { text: '[动画表情]' } }],
+              sticker: {
+                custom_face: {
+                  origin_image_url: 'https://channelr.photo.store.qq.com/psc?/channel/x!/o',
+                  pic_width: 240,
+                  pic_height: 240,
+                },
+              },
+            },
+          }, extra || {});
+          return {
+            statusCode: 200, header: {}, cookies: [],
+            data: {
+              retcode: 0,
+              data: {
+                totalNum: 21,
+                isFinish: first ? 0 : 1,
+                attchInfo: first ? 'pageNum=2&feedCloud=&commentRankSys=%7B%22pn%22%3A0%7D' : 'pageNum=3',
+                vecComment: first ? [mkPindao('c_abcX60', '嗨喽，是我，管理员')] : [],
+              },
+            },
+          };
+        }
+        throw new Error('unexpected multi-comments mock url: ' + u);
+      },
+      platform: 'web',
+    });
+
+    const tt1 = await multiCore.fetchToutiaoComments('7711944642048148022', 0);
+    check('头条评论第一页字段归一（IP/图片/HTML 清洗）',
+      tt1.ok === true && tt1.total === 1360 && tt1.hasMore === true && tt1.cursor === 50 &&
+      tt1.comments[0].author.name === '张院长' && tt1.comments[0].ipLabel === '河北' &&
+      tt1.comments[0].text === '第一页评论' && tt1.comments[0].images[0].url.indexOf('toutiaoimg.com') !== -1,
+      JSON.stringify(tt1));
+    const tt2 = await multiCore.fetchToutiaoComments('7711944642048148022', tt1.cursor);
+    check('头条评论第二页 offset 翻页',
+      tt2.ok === true && tt2.comments[0].cid === '7712548829480370982' && tt2.hasMore === false,
+      JSON.stringify(tt2));
+    const ttR1 = await multiCore.fetchToutiaoComments('7711944642048148022', 0, '7712058197087142719');
+    check('头条楼中楼回复原文可拉（作者/IP/回复对象）',
+      ttR1.ok === true && ttR1.total === 52 && ttR1.hasMore === true &&
+      ttR1.comments[0].text === '楼中楼回复' && ttR1.comments[0].author.name === 'AdiósBella' &&
+      ttR1.comments[0].ipLabel === '北京' && ttR1.comments[0].replyToName === '张院长',
+      JSON.stringify(ttR1));
+    const ttR2 = await multiCore.fetchToutiaoComments('7711944642048148022', ttR1.cursor, '7712058197087142719');
+    check('头条楼中楼第二页', ttR2.ok === true && ttR2.comments[0].text === '第二页回复' && ttR2.hasMore === false, JSON.stringify(ttR2));
+
+    const ppx1 = await multiCore.fetchPipixiaComments('7608926756656912678', 0);
+    const ppxReq = reqs.filter((r) => r.url.indexOf('group_id=7608926756656912678') !== -1).pop();
+    check('皮皮虾评论走 aid=1319（aid=13 返回 0）',
+      ppx1.ok === true && ppx1.total === 216 && ppxReq && ppxReq.url.indexOf('aid=1319') !== -1 &&
+      ppx1.comments[0].ipLabel === '',
+      JSON.stringify({ ppx1, url: ppxReq && ppxReq.url }));
+    const ppxR = await multiCore.fetchPipixiaComments('7608926756656912678', 0, '7609279391511610162');
+    const ppxRReq = reqs.filter((r) => r.url.indexOf('reply_list') !== -1).pop();
+    check('皮皮虾楼中楼回复原文可拉且 aid=1319',
+      ppxR.ok === true && ppxR.comments.length === 1 && ppxRReq.url.indexOf('aid=1319') !== -1,
+      JSON.stringify(ppxR));
+
+    const hk1 = await multiCore.fetchHaokanComments('13908611335223217477', 0);
+    check('好看评论第一页（省份/图片/内嵌回复）',
+      hk1.ok === true && hk1.total === 67 && hk1.hasMore === true && hk1.cursor === 2 &&
+      hk1.comments[0].ipLabel === '福建' && hk1.comments[0].images.length === 1 &&
+      hk1.comments[0].replies.length === 1 && hk1.comments[0].replies[0].text === '内嵌回复' &&
+      hk1.comments[0].replies[0].replyToName === 'longning3312',
+      JSON.stringify(hk1));
+    const hk2 = await multiCore.fetchHaokanComments('13908611335223217477', hk1.cursor);
+    check('好看评论第二页 pn 翻页到底',
+      hk2.ok === true && hk2.comments[0].text === '好看第二页' && hk2.hasMore === false,
+      JSON.stringify(hk2));
+
+    const ys1 = await multiCore.fetchYangshipinComments('e000087we8m', '');
+    check('央视频评论第一页 pageContext 游标',
+      ys1.ok === true && ys1.total === 50 && ys1.hasMore === true &&
+      ys1.cursor === '7163514381686920776' && ys1.comments[0].replyCount === 2 &&
+      ys1.comments[0].author.avatar.indexOf('pic.yangshipin.cn') !== -1,
+      JSON.stringify(ys1));
+    const ys2 = await multiCore.fetchYangshipinComments('e000087we8m', ys1.cursor);
+    check('央视频评论第二页游标翻页',
+      ys2.ok === true && ys2.comments[0].text === '央视频第二页' && ys2.hasMore === false,
+      JSON.stringify(ys2));
+
+    const pd1 = await multiCore.fetchPindaoComments(
+      'B_76271d6a084e06001441152208377611990X60', 'pd00101699', '144115220837761199', ''
+    );
+    const pdReq = reqs.filter((r) => r.url.indexOf('GetFeedComments') !== -1).pop();
+    check('腾讯频道评论第一页（IP/表情图/内嵌回复/占位词清理）',
+      pd1.ok === true && pd1.total === 21 && pd1.hasMore === true &&
+      pd1.comments[0].text === '嗨喽，是我，管理员' && pd1.comments[0].ipLabel === '广东' &&
+      pd1.comments[0].images[0].url.indexOf('channelr.photo.store.qq.com') !== -1 &&
+      pd1.comments[0].replies.length === 1 && pd1.comments[0].replies[0].text === '内嵌回复',
+      JSON.stringify(pd1));
+    check('腾讯频道评论请求头/body 口径（AppId/x-oidb/guild_number，无布尔字段）',
+      !!pdReq && pdReq.header['X-QQ-Client-AppId'] === '537246381' &&
+      String(pdReq.header['x-oidb']).indexOf('0x110d') !== -1 &&
+      pdReq.data.channelSign.guild_number === 'pd00101699' &&
+      pdReq.data.userId === '144115220837761199' &&
+      !('needInsertComment' in pdReq.data) && !('render_sticker' in pdReq.data),
+      JSON.stringify(pdReq && { header: pdReq.header, data: pdReq.data }));
+    const pd2 = await multiCore.fetchPindaoComments(
+      'B_76271d6a084e06001441152208377611990X60', 'pd00101699', '', pd1.cursor
+    );
+    const pdReq2 = reqs.filter((r) => r.url.indexOf('GetFeedComments') !== -1).pop();
+    check('腾讯频道评论 attchInfo 翻页且 userId 可省略',
+      pd2.ok === true && pd2.comments.length === 0 && pd2.hasMore === false &&
+      pdReq2.data.attchInfo === pd1.cursor && !('userId' in pdReq2.data),
+      JSON.stringify(pd2));
+
+    const badCalls = [
+      await multiCore.fetchToutiaoComments('abc', 0),
+      await multiCore.fetchPipixiaComments('7608926756656912678', -1),
+      await multiCore.fetchHaokanComments('abc', 0),
+      await multiCore.fetchYangshipinComments('e000087we8m', 'bad cursor!'),
+      await multiCore.fetchPindaoComments('B_xyz', 'pd00101699', '', ''),
+      await multiCore.fetchPindaoComments('B_76271d6a084e06001441152208377611990X60', '', '', ''),
+    ];
+    check('五平台评论参数校验都报 bad_params',
+      badCalls.every((r) => r.ok === false && r.errorCode === 'bad_params'),
+      JSON.stringify(badCalls));
+    check('五平台评论纯解析拒绝坏形状',
+      multiCore.parseToutiaoCommentsData({ err_no: 1, data: [] }, 0) === null &&
+      multiCore.parseToutiaoRepliesData({ data: {} }, 0) === null &&
+      multiCore.parseHaokanCommentsData({ status: 1, data: { list: [] } }, 1) === null &&
+      multiCore.parseYangshipinCommentsData({ data: { errCode: 1, comments: [] } }) === null &&
+      multiCore.parsePindaoCommentsData({ retcode: 10000, data: {} }) === null);
+
+    for (const q of [
+      { platform: 'toutiao', note_id: 'abc', cursor: '0' },
+      { platform: 'pipixia', note_id: 'abc', cursor: '0' },
+      { platform: 'haokan', note_id: 'abc', cursor: '0' },
+      { platform: 'yangshipin', note_id: 'bad id!', cursor: '' },
+      { platform: 'pindao', feed_id: 'B_xyz', guild_number: 'pd00101699', cursor: '' },
+      { platform: 'nope', note_id: '1', cursor: '0' },
+    ]) {
+      const r = createMockRes();
+      await commentsHandler({ method: 'GET', query: q }, r);
+      check('api/comments 分发参数校验 ' + q.platform,
+        r._result().statusCode === 400 && r._result().jsonBody.errorCode === 'bad_params',
+        JSON.stringify(r._result()));
+    }
   }
 
   // ---------- 提取字幕 api/transcribe（硅基流动主 / Groq 备，mock fetch） ----------

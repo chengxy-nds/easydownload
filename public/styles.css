@@ -3347,6 +3347,41 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.comment-reply-toggle {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: var(--brand-deep);
+  cursor: pointer;
+}
+
+.comment-replies {
+  margin-top: 4px;
+  padding-left: 12px;
+  border-left: 2px solid var(--hairline);
+}
+
+.comment-row-reply {
+  padding: 10px 0;
+}
+
+.comment-row-reply .comment-avatar {
+  width: 26px;
+  height: 26px;
+  font-size: 11px;
+}
+
+.comment-reply-status {
+  margin: 8px 0 2px;
+  font-size: 12px;
+}
+
+.comment-reply-more {
+  margin: 6px 0 2px;
+  font-size: 12px;
+}
+
 .comment-status {
   margin-top: 12px;
 }

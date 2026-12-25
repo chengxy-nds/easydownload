@@ -80,8 +80,9 @@ const PLATFORM_CDN = [
     suffixes: ['toutiaovod.com', 'toutiaoimg.com'],
   },
   {
+    // bdimg.com 是评论头像（himg.bdimg.com），直连失败时走中转兜底
     referer: 'https://haokan.baidu.com/',
-    suffixes: ['bdstatic.com', 'baidu.com'],
+    suffixes: ['bdstatic.com', 'baidu.com', 'bdimg.com'],
   },
   {
     referer: 'https://h5.weishi.qq.com/',
@@ -108,8 +109,16 @@ const PLATFORM_CDN = [
     suffixes: ['pearvideo.com'],
   },
   {
+    // thirdqq.qlogo.cn 是评论头像，channelr.photo.store.qq.com 是评论表情图
     referer: 'https://pd.qq.com/',
-    suffixes: ['qchannelvideo.photo.qq.com', 'channel.qpic.cn', 'channelgz.photo.store.qq.com', 'photo.qq.com'],
+    suffixes: [
+      'qchannelvideo.photo.qq.com',
+      'channel.qpic.cn',
+      'channelgz.photo.store.qq.com',
+      'channelr.photo.store.qq.com',
+      'photo.qq.com',
+      'thirdqq.qlogo.cn',
+    ],
   },
   {
     referer: 'https://m.oasis.weibo.cn/',

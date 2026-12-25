@@ -1611,17 +1611,20 @@ function render(data) {
     syncActiveHistory();
   }
 
-  // 4. 评论区（抖音/红果；其他平台自动隐藏；历史记录恢复走同一个 render，同样能加载）
+  // 4. 评论区（抖音/红果/头条/皮皮虾/好看/央视频/腾讯频道；其他平台自动隐藏；
+  // 历史记录恢复走同一个 render，ID 还在就能加载）
   setupComments(data);
 
   // 5. 提取字幕（只有带 https 视频直链的结果才显示按钮）
   setupTranscribe(data);
 }
 
-/* ---------- 评论区（抖音 / 红果） ---------- */
-// 解析出作品后自动拉第一页，之后点「加载更多」按 cursor 翻页。
-// 抖音 total 是接口报的总数（含楼中楼回复），实际能加载的是一级评论，
-// 大评论区约 500 条封顶；红果按 offset 翻页。标题和「已加载」分开写，不承诺拉全。
+/* ---------- 评论区 ---------- */
+// 解析出作品后自动拉第一页，之后点「加载更多」按 cursor 翻页（cursor 是
+// 后端给的不透明值：offset 数字或游标字符串，原样回传）。
+// 抖音 total 含楼中楼回复，实际能加载的是一级评论，大评论区约 500 条封顶；
+// 头条/皮皮虾能展开拉楼中楼原文，好看/腾讯频道展示接口内嵌的回复，
+// 央视频只有回复数。标题和「已加载」分开写，不承诺拉全。
 const commentSectionEl = $('commentSection');
 const commentTitleEl = $('commentTitle');
 const commentMetaEl = $('commentMeta');
@@ -1651,34 +1654,105 @@ function resetComments() {
 
 function setupComments(data) {
   resetComments();
-  let fetchPath = null;
-  let userFallback = '抖音用户';
-  let totalSuffix = '（含回复）';
-  let loadedSuffix = '一级评论';
-  const awemeId = data && data.platform === 'douyin' ? String(data.noteId || '') : '';
-  const hg = data && data.platform === 'hongguo' ? data.hongguo : null;
-  if (/^\d+$/.test(awemeId)) {
-    fetchPath = (cursor) =>
-      `/api/comments?aweme_id=${encodeURIComponent(awemeId)}&cursor=${cursor}`;
-  } else if (hg && /^\d+$/.test(String(hg.seriesId || '')) && hg.commentGroupId) {
-    const seriesId = String(hg.seriesId);
-    const groupId = String(hg.commentGroupId);
-    const scope = hg.commentScope === 'episode' ? 'episode' : 'series';
-    fetchPath = (cursor) =>
-      `/api/comments?platform=hongguo&series_id=${encodeURIComponent(seriesId)}` +
-      `&group_id=${encodeURIComponent(groupId)}&scope=${scope}&cursor=${cursor}`;
-    userFallback = '红果用户';
-    totalSuffix = '';
-    loadedSuffix = '评论';
+  if (!data) return;
+  const noteId = String(data.noteId || '');
+  let cfg = null;
+  if (data.platform === 'douyin' && /^\d+$/.test(noteId)) {
+    cfg = {
+      fetchPath: (cursor) =>
+        `/api/comments?aweme_id=${encodeURIComponent(noteId)}&cursor=${encodeURIComponent(cursor)}`,
+      userFallback: '抖音用户',
+      totalSuffix: '（含回复）',
+      loadedSuffix: '一级评论',
+      initialCursor: 0,
+    };
+  } else if (data.platform === 'hongguo' && data.hongguo) {
+    const hg = data.hongguo;
+    if (/^\d+$/.test(String(hg.seriesId || '')) && hg.commentGroupId) {
+      const seriesId = String(hg.seriesId);
+      const groupId = String(hg.commentGroupId);
+      const scope = hg.commentScope === 'episode' ? 'episode' : 'series';
+      cfg = {
+        fetchPath: (cursor) =>
+          `/api/comments?platform=hongguo&series_id=${encodeURIComponent(seriesId)}` +
+          `&group_id=${encodeURIComponent(groupId)}&scope=${scope}&cursor=${encodeURIComponent(cursor)}`,
+        userFallback: '红果用户',
+        totalSuffix: '',
+        loadedSuffix: '评论',
+        initialCursor: 0,
+      };
+    }
+  } else if (
+    (data.platform === 'toutiao' || data.platform === 'pipixia') &&
+    /^\d+$/.test(noteId)
+  ) {
+    const platform = data.platform;
+    cfg = {
+      fetchPath: (cursor) =>
+        `/api/comments?platform=${platform}&note_id=${encodeURIComponent(noteId)}` +
+        `&cursor=${encodeURIComponent(cursor)}`,
+      replyFetchPath: (cid, cursor) =>
+        `/api/comments?platform=${platform}&note_id=${encodeURIComponent(noteId)}` +
+        `&replies_for=${encodeURIComponent(cid)}&cursor=${encodeURIComponent(cursor)}`,
+      userFallback: platform === 'toutiao' ? '头条用户' : '皮皮虾用户',
+      totalSuffix: '',
+      loadedSuffix: '一级评论',
+      initialCursor: 0,
+    };
+  } else if (data.platform === 'haokan' && /^\d{10,25}$/.test(noteId)) {
+    cfg = {
+      fetchPath: (cursor) =>
+        `/api/comments?platform=haokan&note_id=${encodeURIComponent(noteId)}` +
+        `&cursor=${encodeURIComponent(cursor)}`,
+      userFallback: '好看用户',
+      totalSuffix: '',
+      loadedSuffix: '一级评论',
+      initialCursor: 0,
+    };
+  } else if (data.platform === 'yangshipin' && /^[A-Za-z0-9]{5,30}$/.test(noteId)) {
+    cfg = {
+      fetchPath: (cursor) =>
+        `/api/comments?platform=yangshipin&note_id=${encodeURIComponent(noteId)}` +
+        `&cursor=${encodeURIComponent(cursor)}`,
+      userFallback: '央视频用户',
+      totalSuffix: '',
+      loadedSuffix: '一级评论',
+      initialCursor: '',
+    };
+  } else if (data.platform === 'pindao') {
+    // 新结果带 data.pindao；旧历史没有，就从 noteId + sourceUrl 补
+    // （posterUserId 可空，评论接口不强制）。
+    const pd = data.pindao || {};
+    const src = String(data.sourceUrl || '');
+    const srcMatch = src.match(/\/g\/([A-Za-z0-9_-]+)\/post\/(B_[0-9a-fA-F]+X60)/i);
+    const feedId =
+      pd.feedId || (srcMatch && srcMatch[2]) ||
+      (/^[0-9a-fA-F]+$/.test(noteId) ? `B_${noteId}X60` : '');
+    const guildNumber = pd.guildNumber || (srcMatch && srcMatch[1]) || '';
+    const posterUserId = pd.posterUserId || (data.author && data.author.id) || '';
+    if (/^B_[0-9a-fA-F]+X60$/.test(feedId) && guildNumber) {
+      cfg = {
+        fetchPath: (cursor) =>
+          `/api/comments?platform=pindao&feed_id=${encodeURIComponent(feedId)}` +
+          `&guild_number=${encodeURIComponent(guildNumber)}` +
+          `&poster_user_id=${encodeURIComponent(posterUserId)}` +
+          `&cursor=${encodeURIComponent(cursor)}`,
+        userFallback: '频道用户',
+        totalSuffix: '',
+        loadedSuffix: '一级评论',
+        initialCursor: '',
+      };
+    }
   }
-  if (!fetchPath) return;
+  if (!cfg) return;
   commentState = {
     seq: commentSeq,
-    fetchPath,
-    userFallback,
-    totalSuffix,
-    loadedSuffix,
-    cursor: 0,
+    fetchPath: cfg.fetchPath,
+    replyFetchPath: cfg.replyFetchPath || null,
+    userFallback: cfg.userFallback,
+    totalSuffix: cfg.totalSuffix,
+    loadedSuffix: cfg.loadedSuffix,
+    cursor: cfg.initialCursor,
     hasMore: true,
     loading: false,
     loaded: [],
@@ -1702,9 +1776,9 @@ function syncCommentHead() {
   commentCopyBtn.hidden = !st.loaded.length;
 }
 
-function createCommentRow(c) {
+function createCommentRow(c, isReply) {
   const row = document.createElement('div');
-  row.className = 'comment-row';
+  row.className = 'comment-row' + (isReply ? ' comment-row-reply' : '');
 
   const avatarWrap = document.createElement('div');
   avatarWrap.className = 'comment-avatar';
@@ -1751,7 +1825,9 @@ function createCommentRow(c) {
 
   const text = document.createElement('p');
   text.className = 'comment-text';
-  text.textContent = c.text || '';
+  text.textContent = c.replyToName
+    ? `回复 ${c.replyToName}：${c.text || ''}`
+    : c.text || '';
   main.appendChild(text);
 
   const imgs = Array.isArray(c.images) ? c.images : [];
@@ -1777,14 +1853,130 @@ function createCommentRow(c) {
     main.appendChild(imgRow);
   }
 
+  // 回复：内嵌的（好看/腾讯频道）直接展示；头条/皮皮虾点开再拉楼中楼原文。
+  const embeddedReplies = Array.isArray(c.replies) ? c.replies : [];
+  if (!Array.isArray(c.loadedReplies)) c.loadedReplies = embeddedReplies.slice();
+  const canFetchReplies =
+    !isReply && !!(commentState && commentState.replyFetchPath) && !!c.cid;
+  const canExpand =
+    !isReply && c.replyCount > 0 && (embeddedReplies.length > 0 || canFetchReplies);
+
   const footBits = [];
   if (c.diggCount) footBits.push(`赞 ${fmtCount(c.diggCount)}`);
-  if (c.replyCount) footBits.push(`${fmtCount(c.replyCount)} 条回复`);
-  if (footBits.length) {
+  if (c.replyCount && !canExpand) footBits.push(`${fmtCount(c.replyCount)} 条回复`);
+  if (footBits.length || canExpand) {
     const foot = document.createElement('div');
     foot.className = 'comment-foot';
-    foot.textContent = footBits.join(' · ');
-    main.appendChild(foot);
+    if (footBits.length) {
+      const footText = document.createElement('span');
+      footText.textContent = footBits.join(' · ');
+      foot.appendChild(footText);
+    }
+    if (canExpand) {
+      if (footBits.length) foot.appendChild(document.createTextNode(' · '));
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'comment-reply-toggle';
+      // 只有内嵌回复、拉不到更多时，标清实际能看到几条，不冒充全量。
+      const expandLabel =
+        !canFetchReplies && embeddedReplies.length < c.replyCount
+          ? `展开回复（${embeddedReplies.length}/${fmtCount(c.replyCount)}）`
+          : `展开 ${fmtCount(c.replyCount)} 条回复`;
+      toggle.textContent = expandLabel;
+      foot.appendChild(toggle);
+
+      const repliesWrap = document.createElement('div');
+      repliesWrap.className = 'comment-replies';
+      repliesWrap.hidden = true;
+      const repliesList = document.createElement('div');
+      repliesWrap.appendChild(repliesList);
+      const replyStatus = document.createElement('p');
+      replyStatus.className = 'hint comment-reply-status';
+      replyStatus.hidden = true;
+      repliesWrap.appendChild(replyStatus);
+      const replyMoreBtn = document.createElement('button');
+      replyMoreBtn.type = 'button';
+      replyMoreBtn.className = 'comment-reply-toggle comment-reply-more';
+      replyMoreBtn.textContent = '加载更多回复';
+      replyMoreBtn.hidden = true;
+      repliesWrap.appendChild(replyMoreBtn);
+      main.appendChild(foot);
+      main.appendChild(repliesWrap);
+
+      const seenReplies = new Set();
+      c.loadedReplies.forEach((r) => {
+        if (r && r.cid) seenReplies.add(r.cid);
+        repliesList.appendChild(createCommentRow(r, true));
+      });
+      let expanded = false;
+      let replyLoading = false;
+      let replyCursor = 0;
+      let replyHasMore = canFetchReplies && c.replyCount > c.loadedReplies.length;
+      let replyFetched = false;
+
+      const syncReplyMore = () => {
+        replyMoreBtn.hidden = !(expanded && replyHasMore && !replyLoading);
+      };
+      const loadReplies = async () => {
+        const st = commentState;
+        if (!st || !st.replyFetchPath || replyLoading || !replyHasMore) return;
+        replyLoading = true;
+        replyStatus.hidden = false;
+        replyStatus.textContent = c.loadedReplies.length ? '正在加载更多回复…' : '正在加载回复…';
+        syncReplyMore();
+        try {
+          const res = await fetch(st.replyFetchPath(c.cid, replyCursor));
+          const data = await res.json();
+          if (!commentState || commentState.seq !== st.seq) return;
+          if (!data || !data.ok) throw new Error((data && data.error) || '回复加载失败');
+          replyFetched = true;
+          const prevCursor = replyCursor;
+          replyCursor = data.cursor !== undefined ? data.cursor : replyCursor;
+          replyHasMore = !!data.hasMore && String(replyCursor) !== String(prevCursor);
+          (Array.isArray(data.comments) ? data.comments : []).forEach((r) => {
+            if (!r || (r.cid && seenReplies.has(r.cid))) return;
+            if (r.cid) seenReplies.add(r.cid);
+            c.loadedReplies.push(r);
+            repliesList.appendChild(createCommentRow(r, true));
+          });
+          if (!c.loadedReplies.length) {
+            replyStatus.hidden = false;
+            replyStatus.textContent = '这条评论还没有回复。';
+            replyHasMore = false;
+          } else {
+            replyStatus.hidden = true;
+          }
+        } catch (e) {
+          if (!commentState || commentState.seq !== st.seq) return;
+          replyStatus.hidden = false;
+          replyStatus.textContent =
+            (e && e.message ? e.message : '回复加载失败') + '，点下面按钮重试。';
+          replyHasMore = true;
+          replyMoreBtn.textContent = '重试';
+        } finally {
+          replyLoading = false;
+          if (replyHasMore && replyMoreBtn.textContent !== '重试') {
+            replyMoreBtn.textContent = '加载更多回复';
+          }
+          syncReplyMore();
+        }
+      };
+      toggle.addEventListener('click', () => {
+        expanded = !expanded;
+        repliesWrap.hidden = !expanded;
+        toggle.textContent = expanded ? '收起回复' : expandLabel;
+        syncReplyMore();
+        if (expanded && canFetchReplies && !replyFetched && !c.loadedReplies.length) {
+          loadReplies();
+        }
+      });
+      replyMoreBtn.addEventListener('click', () => {
+        replyMoreBtn.textContent = '加载更多回复';
+        loadReplies();
+      });
+    } else {
+      main.appendChild(foot);
+    }
   }
 
   row.appendChild(main);
@@ -1806,8 +1998,10 @@ async function loadCommentsPage() {
       throw new Error((data && data.error) || '评论加载失败');
     }
     st.total = Number(data.total) || 0;
-    st.cursor = Number(data.cursor) || st.cursor;
-    st.hasMore = !!data.hasMore;
+    const prevCursor = st.cursor;
+    st.cursor = data.cursor !== undefined ? data.cursor : st.cursor;
+    // cursor 没推进还说有更多就停，避免死循环翻同一页。
+    st.hasMore = !!data.hasMore && String(st.cursor) !== String(prevCursor);
     // 热门排序翻页时会有重复条目，按 cid 去重后再上屏
     (Array.isArray(data.comments) ? data.comments : []).forEach((c) => {
       if (!c || (c.cid && st.seen.has(c.cid))) return;
@@ -1849,11 +2043,21 @@ commentMoreBtn.addEventListener('click', loadCommentsPage);
 commentCopyBtn.addEventListener('click', () => {
   const st = commentState;
   if (!st || !st.loaded.length) return;
-  const text = st.loaded
-    .map((c) => `${(c.author && c.author.name) || st.userFallback}：${(c.text || '').replace(/\s*\n\s*/g, ' ')}`)
-    .join('\n');
-  navigator.clipboard.writeText(text).then(
-    () => showToast(`已复制 ${st.loaded.length} 条评论`, { ms: 1800 }),
+  const line = (c, prefix) =>
+    `${prefix}${(c.author && c.author.name) || st.userFallback}：` +
+    `${c.replyToName ? `回复 ${c.replyToName}：` : ''}${(c.text || '').replace(/\s*\n\s*/g, ' ')}`;
+  const lines = [];
+  st.loaded.forEach((c) => {
+    lines.push(line(c, ''));
+    const replies = Array.isArray(c.loadedReplies)
+      ? c.loadedReplies
+      : Array.isArray(c.replies)
+        ? c.replies
+        : [];
+    replies.forEach((r) => lines.push(line(r, '  ↳ ')));
+  });
+  navigator.clipboard.writeText(lines.join('\n')).then(
+    () => showToast(`已复制 ${lines.length} 条评论`, { ms: 1800 }),
     () => showToast('复制失败，请长按评论手动复制', { ms: 2600 })
   );
 });

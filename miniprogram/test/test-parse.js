@@ -1506,6 +1506,36 @@ async function main() {
   check('腾讯频道 detectPlatform 识别 pd.qq.com 长链', parse.detectPlatform('https://pd.qq.com/g/pd00101699/post/B_76271d6a084e06001441152208377611990X60') === 'pindao');
   check('腾讯频道长链取帖子 id（35 位 hex）', parse.extractPindaoPostId('https://pd.qq.com/g/pd00101699/post/B_76271d6a084e06001441152208377611990X60?subc=639926594') === '76271d6a084e06001441152208377611990');
   check('腾讯频道 duration 换算：PT31H7M17S → 112 秒', parse.parsePindaoDuration('PT31H7M17S') === 112);
+  check('腾讯频道评论参数提取 guild_number', parse.extractPindaoGuildNumber('https://pd.qq.com/g/pd00101699/post/B_76271d6a084e06001441152208377611990X60') === 'pd00101699');
+  check('腾讯频道评论参数提取 SSR 发帖人 id',
+    parse.extractPindaoPosterUserId('{"poster":"{\\"str_tiny_id\\":\\"144115220837761199\\"}"}') === '144115220837761199');
+  {
+    const pd = parse.parsePindaoCommentsData({
+      retcode: 0,
+      data: {
+        totalNum: 1, isFinish: 1, attchInfo: 'pageNum=2',
+        vecComment: [{
+          id: 'c_abcX60', replyCount: 0, vecReply: [], likeInfo: { count: 1 },
+          createTime: '1781321438', images: [],
+          postUser: { nick: '管理员', icon: { iconUrl: 'https://thirdqq.qlogo.cn/g?b=oidb&k=x' } },
+          richContents: {
+            ip_location_province: '广东', images: [],
+            contents: [{ text_content: { text: '嗨喽' } }], sticker: null,
+          },
+        }],
+      },
+    });
+    check('小程序同步核心可解析腾讯频道评论',
+      !!pd && pd.total === 1 && pd.hasMore === false && pd.comments[0].text === '嗨喽' && pd.comments[0].ipLabel === '广东',
+      JSON.stringify(pd));
+    const tt = parse.parseToutiaoCommentsData({
+      err_no: 0, total_number: 1360, has_more: true, offset: 50,
+      data: [{ comment: { id_str: '1', text: '好', user_name: '甲', publish_loc_info: '河北', digg_count: 3, reply_count: 2, create_time: 1795603478 } }],
+    }, 0);
+    check('小程序同步核心可解析头条评论',
+      !!tt && tt.total === 1360 && tt.cursor === 50 && tt.comments[0].ipLabel === '河北',
+      JSON.stringify(tt));
+  }
   check('绿洲 detectPlatform 识别 m.oasis.weibo.cn 长链', parse.detectPlatform('https://m.oasis.weibo.cn/v1/h5/share?sid=4497689997350015') === 'oasis');
   check('绿洲链接不被误认成微博', parse.detectPlatform('https://m.oasis.weibo.cn/v1/h5/share?sid=4497689997350015') !== 'weibo');
   check('绿洲长链取 sid', parse.extractOasisSid('https://m.oasis.weibo.cn/v1/h5/share?sid=4497689997350015&luicode=10000011') === '4497689997350015');
