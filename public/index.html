@@ -37,7 +37,7 @@
   </script>
   <link rel="icon" type="image/svg+xml" href="/logo-mark.svg">
   <link rel="apple-touch-icon" href="/logo-mark.svg">
-  <link rel="stylesheet" href="/styles.css?v=2a0beb64">
+  <link rel="stylesheet" href="/styles.css?v=f08640dd">
   <link rel="stylesheet" href="/gooey-nav.css">
   <link rel="stylesheet" href="/star-border.css">
   <link rel="stylesheet" href="/specular-button.css">
@@ -269,6 +269,18 @@
               <button id="toggleCopyBtn" class="copy-toggle" type="button" hidden>展开全文</button>
             </div>
           </div>
+
+          <!-- 4. 抖音评论区（仅抖音解析结果显示，app.js 分页加载） -->
+          <div id="commentSection" class="card-surface comment-card" hidden>
+            <div class="card-head comment-head">
+              <span id="commentTitle" class="card-title">评论</span>
+              <button id="commentCopyBtn" class="pill-action primary-soft" type="button" hidden>复制全部已加载评论</button>
+            </div>
+            <p id="commentMeta" class="comment-meta" hidden></p>
+            <div id="commentList" class="comment-list"></div>
+            <p id="commentStatus" class="hint comment-status" hidden></p>
+            <button id="commentMoreBtn" class="btn-soft comment-more" type="button" hidden>加载更多</button>
+          </div>
         </section>
       </section>
 
@@ -484,7 +496,7 @@
   <script src="/gooey-nav.js"></script>
   <script src="/star-border.js"></script>
   <script src="/specular-button.js"></script>
-  <script src="/app.js?v=f9171ecd"></script>
+  <script src="/app.js?v=c8d41f20"></script>
 </body>
 
 </html>

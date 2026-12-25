@@ -17,6 +17,8 @@
  *   提取成无水印 mp4（liveVideoUrl）；ttwid 注册后带 Cookie 抓干净分享页
  *   https://www.iesdouyin.com/share/note/<id>/ 或 /share/video/<id>/，
  *   空数据时重注册一次再试；详情接口要 a_bogus 签名，不实现，只作最后兜底。
+ *   评论：fetchDouyinComments 走网页版评论接口（ttwid + 占位 a_bogus，
+ *   2026-12-25 实测可分页，一级评论约 500 条封顶，楼中楼内容拉不到）。
  * - 快手：短链跟随跳转后读移动分享页 m.gifshow.com/fw/photo/<id> 的内嵌 JSON，
  *   mainMvUrls[0].url 是无水印 mp4，caption 是文案，userName 是作者，
  *   coverUrls[0].url 是封面，audioUrls[0].url 是背景音乐 m4a；图集无官方字段名，
@@ -1190,6 +1192,139 @@ async function fetchDouyinSharePage(awemeId, kind, ttwid, resolved) {
   } catch (e) {
     return null;
   }
+}
+
+// ---------- 抖音评论 ----------
+// 2026-12-25 实测：网页版评论接口 aweme/v1/web/comment/list/ 只检查带没带
+// a_bogus 参数、不校验对错，带上现有 ttwid 注册机制拿到的 cookie + 占位
+// a_bogus 就能分页（has_more / cursor / total 都有），不用登录、不用 msToken；
+// 缺 ttwid 或缺 a_bogus 都返回空 body。视频 7712476279149537481 翻到底
+// 208 条一级（total 542，含楼中楼回复与折叠），图文 7712788265308584522
+// 得 504 条（total 1050）——大评论区一级评论约 500 条封顶，这是接口上限。
+// 楼中楼回复内容（comment/list/reply/）要真签名，拉不到，只给回复条数。
+
+const DOUYIN_COMMENT_COUNT = 50;
+
+/** 纯函数：把接口一条原始评论收成前端要的形状，字段缺失给空值不编造。 */
+function normalizeDouyinComment(c) {
+  if (!c || typeof c !== 'object') return null;
+  const user = c.user && typeof c.user === 'object' ? c.user : {};
+  const avatarList =
+    user.avatar_thumb && Array.isArray(user.avatar_thumb.url_list)
+      ? user.avatar_thumb.url_list
+      : [];
+  const images = (Array.isArray(c.image_list) ? c.image_list : [])
+    .map((im) => {
+      if (!im || typeof im !== 'object') return null;
+      const lists = [
+        im.url_list,
+        im.origin_url && im.origin_url.url_list,
+        im.crop_url && im.crop_url.url_list,
+        im.thumb_url && im.thumb_url.url_list,
+      ];
+      for (let i = 0; i < lists.length; i++) {
+        if (Array.isArray(lists[i]) && lists[i][0]) {
+          return {
+            url: decodeEntities(lists[i][0]),
+            width: im.width || null,
+            height: im.height || null,
+          };
+        }
+      }
+      return null;
+    })
+    .filter(Boolean);
+  return {
+    cid: String(c.cid || ''),
+    text: typeof c.text === 'string' ? c.text : '',
+    createTime: Number(c.create_time) || null,
+    diggCount: Number(c.digg_count) || 0,
+    replyCount: Number(c.reply_comment_total) || 0,
+    ipLabel: typeof c.ip_label === 'string' ? c.ip_label : '',
+    author: {
+      name: user.nickname || '',
+      avatar: avatarList[0] ? decodeEntities(avatarList[0]) : '',
+      uniqueId: user.unique_id || '',
+    },
+    images,
+  };
+}
+
+/**
+ * 纯函数：解析评论接口返回。空 body（字符串/空）、status_code 非 0、
+ * comments 不是数组都返回 null，调用方如实报错，不假成功。
+ */
+function parseDouyinCommentsData(data) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+  if (data.status_code !== undefined && data.status_code !== 0) return null;
+  if (!Array.isArray(data.comments)) return null;
+  return {
+    comments: data.comments.map(normalizeDouyinComment).filter(Boolean),
+    hasMore: !!data.has_more,
+    cursor: Number(data.cursor) || 0,
+    total: Number(data.total) || 0,
+  };
+}
+
+/**
+ * 拉一页抖音一级评论。awemeId 纯数字、cursor 非负整数才发请求；
+ * ttwid 走现有注册/缓存，空 body 时重注册一个再试一次（与分享页同口径）。
+ * 返回 { ok:true, awemeId, comments, hasMore, cursor, total }
+ * 或 { ok:false, errorCode:'bad_params'|'comments_unavailable', error }。
+ */
+async function fetchDouyinComments(awemeId, cursor) {
+  const id = String(awemeId === undefined || awemeId === null ? '' : awemeId).trim();
+  const cur = cursor === undefined || cursor === null || cursor === '' ? 0 : Number(cursor);
+  if (!/^\d+$/.test(id) || !Number.isInteger(cur) || cur < 0) {
+    return {
+      ok: false,
+      errorCode: 'bad_params',
+      error: '评论参数不对：作品 ID 要是纯数字，cursor 要是非负整数。',
+    };
+  }
+  const url =
+    'https://www.douyin.com/aweme/v1/web/comment/list/' +
+    '?device_platform=webapp&aid=6383&channel=channel_pc_web' +
+    '&aweme_id=' + id +
+    '&cursor=' + cur +
+    '&count=' + DOUYIN_COMMENT_COUNT +
+    '&item_type=0&a_bogus=AAAA';
+  const tryOnce = async (ttwid) => {
+    if (!ttwid) return null;
+    try {
+      const r = await getJson(url, {
+        'User-Agent': DESKTOP_UA,
+        Referer: 'https://www.douyin.com/video/' + id,
+        'Accept-Language': 'zh-CN,zh;q=0.9',
+        Accept: 'application/json, text/plain, */*',
+        Cookie: 'ttwid=' + ttwid,
+      });
+      if (r.status !== 200) return null;
+      return parseDouyinCommentsData(r.data);
+    } catch (e) {
+      return null;
+    }
+  };
+  let page = await tryOnce(await getDouyinTtwid(false));
+  if (!page) {
+    // 空 body 多半是 ttwid 失效：重注册一个再试，仍空就如实报错。
+    page = await tryOnce(await getDouyinTtwid(true));
+  }
+  if (!page) {
+    return {
+      ok: false,
+      errorCode: 'comments_unavailable',
+      error: '抖音评论没拉到（接口返回空，可能是被拦截），稍后再试一次。',
+    };
+  }
+  return {
+    ok: true,
+    awemeId: id,
+    comments: page.comments,
+    hasMore: page.hasMore,
+    cursor: page.cursor,
+    total: page.total,
+  };
 }
 
 async function parseDouyin(inputUrl) {
@@ -6208,6 +6343,9 @@ async function parseNote(input) {
     extractTtwidFromResponse,
     isValidTtwid,
     douyinShareUrl,
+    fetchDouyinComments,
+    parseDouyinCommentsData,
+    normalizeDouyinComment,
     detectDouyinShareKind,
     finishDouyin,
     finishKuaishou,

@@ -1058,6 +1058,137 @@ async function main() {
   check('快影 CDN 白名单放行 p5-ky.wsukwai.com 头像', cdn.hostAllowed('https://p5-ky.wsukwai.com/mediacloud/suo/image/-mKFYD5P2cd-A7o8826Y3rMURuFJ3oZZKoPtcTYKTfA') === true);
   check('快影 wsukwai.com 的 Referer 是 share.kwaiying.com', cdn.refererFor('https://p4-ky.wsukwai.com/mediacloud/suo/image/e1M4iDSkNC2LLlLM3OspvkkvjqJRf_e8gQYvtfQS6tA') === 'https://share.kwaiying.com/');
 
+  console.log('--- 抖音评论（mock ttwid 注册 + 评论接口，离线） ---');
+  const commentsHandler = require('../api/comments');
+  const fakeTtwid = (tag) =>
+    '1|' + (tag + 'x'.repeat(30)).slice(0, 30) + '|1798181931|' + 'a'.repeat(64);
+  const commentReqs = [];
+  let commentRegisterCalls = 0;
+  let commentEmptyFirst = true;
+  const commentCore = createParseCore({
+    request: async (opts) => {
+      const u = String(opts.url || '');
+      if (u.indexOf('ttwid.bytedance.com/ttwid/union/register') !== -1) {
+        commentRegisterCalls++;
+        return {
+          statusCode: 200,
+          header: {},
+          cookies: ['ttwid=' + encodeURIComponent(fakeTtwid(commentRegisterCalls === 1 ? 'A' : 'B')) + '; Path=/'],
+          data: { status_code: 0 },
+        };
+      }
+      if (u.indexOf('www.douyin.com/aweme/v1/web/comment/list/') !== -1) {
+        commentReqs.push({ url: u, cookie: (opts.header && opts.header.Cookie) || '' });
+        // 第一次故意回空 body，验证重注册 ttwid 后重试能拿到
+        if (commentEmptyFirst) {
+          commentEmptyFirst = false;
+          return { statusCode: 200, header: {}, cookies: [], data: '' };
+        }
+        const cursor = Number((u.match(/cursor=(\d+)/) || [])[1] || 0);
+        const mk = (cid, text) => ({
+          cid,
+          text,
+          create_time: 1795746149,
+          digg_count: 5857,
+          reply_comment_total: 45,
+          ip_label: '湖南',
+          user: {
+            nickname: '太古兔子',
+            unique_id: 'taigu123',
+            avatar_thumb: { url_list: ['https://p26.douyinpic.com/avatar.jpg'] },
+          },
+          image_list: [{ url_list: ['https://p26.douyinpic.com/comment.jpg'], width: 800, height: 600 }],
+        });
+        return {
+          statusCode: 200,
+          header: {},
+          cookies: [],
+          data:
+            cursor === 0
+              ? { status_code: 0, comments: [mk('111', '第一页评论')], has_more: 1, cursor: 50, total: 542 }
+              : { status_code: 0, comments: [mk('222', '第二页评论')], has_more: 0, cursor: 100, total: 542 },
+        };
+      }
+      throw new Error('unexpected request: ' + u);
+    },
+  });
+  const cPage1 = await commentCore.fetchDouyinComments('7712476279149537481', 0);
+  check(
+    '抖音评论第一页：空 body 重注册 ttwid 后重试成功，字段归一化正确',
+    cPage1.ok === true && cPage1.comments.length === 1 && cPage1.comments[0].cid === '111' &&
+      cPage1.comments[0].author.name === '太古兔子' && cPage1.comments[0].diggCount === 5857 &&
+      cPage1.comments[0].replyCount === 45 && cPage1.comments[0].ipLabel === '湖南' &&
+      cPage1.comments[0].images[0].url === 'https://p26.douyinpic.com/comment.jpg' &&
+      cPage1.hasMore === true && cPage1.cursor === 50 && cPage1.total === 542 &&
+      commentRegisterCalls === 2,
+    JSON.stringify(cPage1)
+  );
+  check(
+    '抖音评论请求带占位 a_bogus 与 ttwid cookie',
+    commentReqs.length === 2 &&
+      commentReqs.every((r) => r.url.indexOf('a_bogus=AAAA') !== -1 && r.cookie.indexOf('ttwid=1|') === 0),
+    JSON.stringify(commentReqs)
+  );
+  const cPage2 = await commentCore.fetchDouyinComments('7712476279149537481', cPage1.cursor);
+  check(
+    '抖音评论第二页 cursor 翻页拿到不同评论且 hasMore=false',
+    cPage2.ok === true && cPage2.comments[0].cid === '222' && cPage2.hasMore === false,
+    JSON.stringify(cPage2)
+  );
+  const reqCountBeforeBad = commentReqs.length;
+  const cBad1 = await commentCore.fetchDouyinComments('abc', 0);
+  const cBad2 = await commentCore.fetchDouyinComments('7712476279149537481', -1);
+  const cBad3 = await commentCore.fetchDouyinComments('7712476279149537481', 1.5);
+  check(
+    '抖音评论参数校验：非数字 ID / 负 cursor / 小数 cursor 都报 bad_params 且不发请求',
+    [cBad1, cBad2, cBad3].every((r) => r.ok === false && r.errorCode === 'bad_params') &&
+      commentReqs.length === reqCountBeforeBad,
+    JSON.stringify([cBad1, cBad2, cBad3])
+  );
+  const emptyCore = createParseCore({
+    request: async (opts) => {
+      const u = String(opts.url || '');
+      if (u.indexOf('ttwid.bytedance.com') !== -1) {
+        return {
+          statusCode: 200,
+          header: {},
+          cookies: ['ttwid=' + encodeURIComponent(fakeTtwid('C')) + '; Path=/'],
+          data: { status_code: 0 },
+        };
+      }
+      return { statusCode: 200, header: {}, cookies: [], data: '' };
+    },
+  });
+  const cEmpty = await emptyCore.fetchDouyinComments('7712476279149537481', 0);
+  check(
+    '抖音评论接口持续空 body 时报 comments_unavailable，不假成功',
+    cEmpty.ok === false && cEmpty.errorCode === 'comments_unavailable',
+    JSON.stringify(cEmpty)
+  );
+  check(
+    'parseDouyinCommentsData 拒绝空 body 与非 0 status_code',
+    commentCore.parseDouyinCommentsData('') === null &&
+      commentCore.parseDouyinCommentsData(null) === null &&
+      commentCore.parseDouyinCommentsData({ status_code: 5, comments: [] }) === null &&
+      commentCore.parseDouyinCommentsData({ status_code: 0, comments: [] }).total === 0
+  );
+  check(
+    '抖音解析结果带 noteId（aweme_id）供前端拉评论',
+    dyRouterVideo.noteId === '7712476279149537481'
+  );
+  {
+    const rBad = createMockRes();
+    await commentsHandler({ method: 'GET', query: { aweme_id: 'abc', cursor: '0' } }, rBad);
+    check(
+      'api/comments 参数不对返回 400 + bad_params',
+      rBad._result().statusCode === 400 && rBad._result().jsonBody.errorCode === 'bad_params',
+      JSON.stringify(rBad._result().jsonBody)
+    );
+    const rMethod = createMockRes();
+    await commentsHandler({ method: 'POST', query: {} }, rMethod);
+    check('api/comments 非 GET 返回 405', rMethod._result().statusCode === 405);
+  }
+
   console.log('---');
   console.log('通过 ' + passes + ' 项，失败 ' + failures + ' 项');
   process.exit(failures ? 1 : 0);

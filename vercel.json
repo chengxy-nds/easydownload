@@ -10,6 +10,9 @@
     "api/parse.js": {
       "maxDuration": 60
     },
+    "api/comments.js": {
+      "maxDuration": 30
+    },
     "api/zip.js": {
       "maxDuration": 60
     }

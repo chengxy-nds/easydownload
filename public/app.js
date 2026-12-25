@@ -168,6 +168,7 @@ function saveCurrent(data) {
 
 function clearCurrentResult() {
   current = null;
+  resetComments();
   try { sessionStorage.removeItem(CURRENT_KEY); } catch { }
   const player = $('videoPlayer');
   if (player) {
@@ -1533,7 +1534,228 @@ function render(data) {
     resultEmptyEl.hidden = true;
     syncActiveHistory();
   }
+
+  // 4. 抖音评论区（非抖音自动隐藏；历史记录恢复走同一个 render，同样能加载）
+  setupComments(data);
 }
+
+/* ---------- 抖音评论区 ---------- */
+// 解析出抖音作品后自动拉第一页，之后点「加载更多」按 cursor 翻页；
+// total 是接口报的总数（含楼中楼回复），实际能加载的是一级评论，
+// 大评论区约 500 条封顶，所以标题和「已加载」分开写，不承诺拉全。
+const commentSectionEl = $('commentSection');
+const commentTitleEl = $('commentTitle');
+const commentMetaEl = $('commentMeta');
+const commentListEl = $('commentList');
+const commentStatusEl = $('commentStatus');
+const commentMoreBtn = $('commentMoreBtn');
+const commentCopyBtn = $('commentCopyBtn');
+let commentState = null;
+let commentSeq = 0;
+
+function fmtCount(n) {
+  const v = Number(n) || 0;
+  if (v >= 10000) return (v / 10000).toFixed(1).replace(/\.0$/, '') + '万';
+  return String(v);
+}
+
+function resetComments() {
+  commentSeq++;
+  commentState = null;
+  commentSectionEl.hidden = true;
+  commentListEl.innerHTML = '';
+  commentStatusEl.hidden = true;
+  commentMetaEl.hidden = true;
+  commentMoreBtn.hidden = true;
+  commentCopyBtn.hidden = true;
+}
+
+function setupComments(data) {
+  resetComments();
+  const awemeId = data && data.platform === 'douyin' ? String(data.noteId || '') : '';
+  if (!/^\d+$/.test(awemeId)) return;
+  commentState = {
+    seq: commentSeq,
+    awemeId,
+    cursor: 0,
+    hasMore: true,
+    loading: false,
+    loaded: [],
+    seen: new Set(),
+    total: null,
+  };
+  commentSectionEl.hidden = false;
+  commentTitleEl.textContent = '评论';
+  loadCommentsPage();
+}
+
+function syncCommentHead() {
+  const st = commentState;
+  if (!st) return;
+  commentTitleEl.textContent =
+    st.total === null ? '评论' : `评论 · 共 ${fmtCount(st.total)} 条（含回复）`;
+  commentMetaEl.hidden = st.total === null && !st.loaded.length;
+  commentMetaEl.textContent = st.loaded.length
+    ? `已加载 ${st.loaded.length} 条一级评论`
+    : '';
+  commentCopyBtn.hidden = !st.loaded.length;
+}
+
+function createCommentRow(c) {
+  const row = document.createElement('div');
+  row.className = 'comment-row';
+
+  const avatarWrap = document.createElement('div');
+  avatarWrap.className = 'comment-avatar';
+  if (c.author && c.author.avatar) {
+    const img = document.createElement('img');
+    img.src = c.author.avatar;
+    img.alt = '';
+    img.loading = 'lazy';
+    img.referrerPolicy = 'no-referrer';
+    img.addEventListener('error', () => {
+      if (img.dataset.proxied) { img.hidden = true; return; }
+      img.dataset.proxied = '1';
+      img.src = fileUrl(c.author.avatar, '', 'inline');
+    });
+    avatarWrap.appendChild(img);
+  } else {
+    const ph = document.createElement('span');
+    ph.textContent = ((c.author && c.author.name) || '抖').slice(0, 1);
+    avatarWrap.appendChild(ph);
+  }
+  row.appendChild(avatarWrap);
+
+  const main = document.createElement('div');
+  main.className = 'comment-main';
+
+  const head = document.createElement('div');
+  head.className = 'comment-head-line';
+  const name = document.createElement('span');
+  name.className = 'comment-name';
+  name.textContent = (c.author && c.author.name) || '抖音用户';
+  head.appendChild(name);
+  const metaBits = [];
+  if (c.ipLabel) metaBits.push(c.ipLabel);
+  if (c.createTime) metaBits.push(fmtRelativeTime(c.createTime * 1000));
+  if (metaBits.length) {
+    const meta = document.createElement('span');
+    meta.className = 'comment-sub';
+    meta.textContent = metaBits.join(' · ');
+    head.appendChild(meta);
+  }
+  main.appendChild(head);
+
+  const text = document.createElement('p');
+  text.className = 'comment-text';
+  text.textContent = c.text || '';
+  main.appendChild(text);
+
+  const imgs = Array.isArray(c.images) ? c.images : [];
+  if (imgs.length) {
+    const imgRow = document.createElement('div');
+    imgRow.className = 'comment-images';
+    imgs.forEach((im, i) => {
+      const pic = document.createElement('img');
+      pic.src = im.url;
+      pic.alt = '评论配图';
+      pic.loading = 'lazy';
+      pic.referrerPolicy = 'no-referrer';
+      pic.addEventListener('error', () => {
+        if (pic.dataset.proxied) { pic.hidden = true; return; }
+        pic.dataset.proxied = '1';
+        pic.src = fileUrl(im.url, '', 'inline');
+      });
+      pic.addEventListener('click', () => {
+        openLightbox('', '', imgs.map((x, j) => ({ url: x.url, width: x.width, height: x.height, index: j })), i);
+      });
+      imgRow.appendChild(pic);
+    });
+    main.appendChild(imgRow);
+  }
+
+  const footBits = [];
+  if (c.diggCount) footBits.push(`赞 ${fmtCount(c.diggCount)}`);
+  if (c.replyCount) footBits.push(`${fmtCount(c.replyCount)} 条回复`);
+  if (footBits.length) {
+    const foot = document.createElement('div');
+    foot.className = 'comment-foot';
+    foot.textContent = footBits.join(' · ');
+    main.appendChild(foot);
+  }
+
+  row.appendChild(main);
+  return row;
+}
+
+async function loadCommentsPage() {
+  const st = commentState;
+  if (!st || st.loading || !st.hasMore) return;
+  st.loading = true;
+  commentStatusEl.hidden = false;
+  commentStatusEl.textContent = st.loaded.length ? '正在加载更多评论…' : '正在加载评论…';
+  commentMoreBtn.hidden = true;
+  try {
+    const res = await fetch(
+      `/api/comments?aweme_id=${encodeURIComponent(st.awemeId)}&cursor=${st.cursor}`
+    );
+    const data = await res.json();
+    if (!commentState || commentState.seq !== st.seq) return;
+    if (!data || !data.ok) {
+      throw new Error((data && data.error) || '评论加载失败');
+    }
+    st.total = Number(data.total) || 0;
+    st.cursor = Number(data.cursor) || st.cursor;
+    st.hasMore = !!data.hasMore;
+    // 热门排序翻页时会有重复条目，按 cid 去重后再上屏
+    (Array.isArray(data.comments) ? data.comments : []).forEach((c) => {
+      if (!c || (c.cid && st.seen.has(c.cid))) return;
+      if (c.cid) st.seen.add(c.cid);
+      st.loaded.push(c);
+      commentListEl.appendChild(createCommentRow(c));
+    });
+    syncCommentHead();
+    if (!st.loaded.length) {
+      commentStatusEl.hidden = false;
+      commentStatusEl.textContent = '这条作品还没有评论。';
+      commentMoreBtn.hidden = true;
+    } else if (st.hasMore) {
+      commentStatusEl.hidden = true;
+      commentMoreBtn.hidden = false;
+      commentMoreBtn.disabled = false;
+      commentMoreBtn.textContent = '加载更多';
+    } else {
+      commentStatusEl.hidden = true;
+      commentMoreBtn.hidden = false;
+      commentMoreBtn.disabled = true;
+      commentMoreBtn.textContent = '没有更多了';
+    }
+  } catch (e) {
+    if (!commentState || commentState.seq !== st.seq) return;
+    commentStatusEl.hidden = false;
+    commentStatusEl.textContent =
+      (e && e.message ? e.message : '评论加载失败') + '，点下面按钮重试。';
+    commentMoreBtn.hidden = false;
+    commentMoreBtn.disabled = false;
+    commentMoreBtn.textContent = '重试';
+    st.hasMore = true;
+  } finally {
+    if (commentState && commentState.seq === st.seq) st.loading = false;
+  }
+}
+
+commentMoreBtn.addEventListener('click', loadCommentsPage);
+commentCopyBtn.addEventListener('click', () => {
+  const st = commentState;
+  if (!st || !st.loaded.length) return;
+  const text = st.loaded
+    .map((c) => `${(c.author && c.author.name) || '抖音用户'}：${(c.text || '').replace(/\s*\n\s*/g, ' ')}`)
+    .join('\n');
+  navigator.clipboard.writeText(text).then(
+    () => showToast(`已复制 ${st.loaded.length} 条评论`, { ms: 1800 }),
+    () => showToast('复制失败，请长按评论手动复制', { ms: 2600 })
+  );
+});
 
 function toggleCopyBody() {
   const toggleBtn = $('toggleCopyBtn');

@@ -1,0 +1,88 @@
+'use strict';
+/**
+ * Web Serverless API 公共适配层：api/parse.js 与 api/comments.js 共用。
+ * 1) 把 fetch 包成 core 要的 wx 形 request（注入约定见 core 头部）；
+ * 2) 把内存 Map 包成 storage（ttwid / buvid3 缓存在进程内存里，不写文件）；
+ * 3) 导出单例 core（同一进程内解析与评论共用同一份 ttwid 缓存）。
+ * 解析逻辑在 core/parse-core.js（唯一事实来源），本文件不放业务逻辑。
+ */
+const { createParseCore } = require('./core/parse-core');
+
+const FETCH_TIMEOUT_MS = 15000;
+
+/**
+ * fetch → wx 形 request，返回 { statusCode, data, header, cookies, finalUrl }。
+ * dataType 'json' 时先读文本再 JSON.parse（解析失败就当文本返回）；
+ * responseType 'arraybuffer' 时返回 ArrayBuffer；
+ * redirect 'manual' 时不跟随跳转（微博 show 看 302 用）。
+ * 超时或网络失败时 reject 一个 Error（core 不区分 AbortError，只认失败）。
+ */
+async function fetchRequest(opts) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), opts.timeout || FETCH_TIMEOUT_MS);
+  const headers = Object.assign({}, opts.header || {});
+  let body;
+  if (opts.data !== undefined && opts.data !== null) {
+    body = typeof opts.data === 'string' ? opts.data : JSON.stringify(opts.data);
+  }
+  let res;
+  try {
+    res = await fetch(opts.url, {
+      method: opts.method || 'GET',
+      headers,
+      body,
+      signal: ctrl.signal,
+      redirect: opts.redirect || 'follow',
+    });
+  } catch (e) {
+    clearTimeout(timer);
+    throw new Error(e && e.name === 'AbortError' ? '请求超时' : (e && e.message) || '网络请求失败');
+  }
+  clearTimeout(timer);
+  const header = {};
+  res.headers.forEach((v, k) => {
+    header[k] = v;
+  });
+  let cookies = [];
+  try {
+    if (typeof res.headers.getSetCookie === 'function') {
+      cookies = res.headers.getSetCookie();
+    }
+  } catch (e) {
+    // 忽略
+  }
+  if (!cookies.length) {
+    const sc = res.headers.get('set-cookie');
+    if (sc) cookies = [sc];
+  }
+  const out = { statusCode: res.status, header, cookies, finalUrl: res.url || undefined };
+  if (opts.responseType === 'arraybuffer') {
+    out.data = await res.arrayBuffer();
+  } else if (opts.dataType === 'json') {
+    const t = await res.text();
+    try {
+      out.data = JSON.parse(t);
+    } catch (e) {
+      out.data = t;
+    }
+  } else {
+    out.data = await res.text();
+  }
+  return out;
+}
+
+// 内存 storage：ttwid / buvid3 只放进程内存，不写文件、不持久化。
+const memStore = new Map();
+const storage = {
+  get: (k) => (memStore.has(k) ? memStore.get(k) : null),
+  set: (k, v) => {
+    memStore.set(k, v);
+  },
+  remove: (k) => {
+    memStore.delete(k);
+  },
+};
+
+const core = createParseCore({ request: fetchRequest, storage, platform: 'web' });
+
+module.exports = { core, fetchRequest, storage };
