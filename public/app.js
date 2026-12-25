@@ -1537,6 +1537,9 @@ function render(data) {
 
   // 4. 抖音评论区（非抖音自动隐藏；历史记录恢复走同一个 render，同样能加载）
   setupComments(data);
+
+  // 5. 提取字幕（只有带 https 视频直链的结果才显示按钮）
+  setupTranscribe(data);
 }
 
 /* ---------- 抖音评论区 ---------- */
@@ -1755,6 +1758,181 @@ commentCopyBtn.addEventListener('click', () => {
     () => showToast(`已复制 ${st.loaded.length} 条评论`, { ms: 1800 }),
     () => showToast('复制失败，请长按评论手动复制', { ms: 2600 })
   );
+});
+
+/* ---------- 提取字幕（硅基流动 SenseVoice 主 / Groq 备，经 /api/transcribe） ---------- */
+// 点视频卡里的「提取字幕」才转写（烧免费额度，不自动跑）；
+// 成功后字幕卡出现在评论区上方。硅基流动无时间戳：只显示文本段、复制全文、
+// 下 .txt；Groq 通道带时间戳，额外可下 .srt。不编造时间戳。
+const transcribeBtn = $('transcribeBtn');
+const subtitleSectionEl = $('subtitleSection');
+const subtitleMetaEl = $('subtitleMeta');
+const subtitleListEl = $('subtitleList');
+const subtitleStatusEl = $('subtitleStatus');
+const subtitleCopyBtn = $('subtitleCopyBtn');
+const subtitleSrtBtn = $('subtitleSrtBtn');
+const subtitleTxtBtn = $('subtitleTxtBtn');
+let subtitleState = null;
+let subtitleSeq = 0;
+
+function resetSubtitles() {
+  subtitleSeq++;
+  subtitleState = null;
+  transcribeBtn.hidden = true;
+  transcribeBtn.disabled = false;
+  transcribeBtn.textContent = '提取字幕';
+  subtitleSectionEl.hidden = true;
+  subtitleListEl.innerHTML = '';
+  subtitleMetaEl.hidden = true;
+  subtitleStatusEl.hidden = true;
+  subtitleCopyBtn.hidden = true;
+  subtitleSrtBtn.hidden = true;
+  subtitleTxtBtn.hidden = true;
+}
+
+function setupTranscribe(data) {
+  resetSubtitles();
+  const url = data && data.video && typeof data.video.url === 'string' ? data.video.url : '';
+  if (!/^https:\/\//i.test(url)) return;
+  subtitleState = { seq: subtitleSeq, url, loading: false, text: '', segments: [] };
+  transcribeBtn.hidden = false;
+}
+
+function fmtSrtTime(sec) {
+  const ms = Math.max(0, Math.round((Number(sec) || 0) * 1000));
+  const h = Math.floor(ms / 3600000);
+  const m = Math.floor((ms % 3600000) / 60000);
+  const s = Math.floor((ms % 60000) / 1000);
+  const r = ms % 1000;
+  const p2 = (n) => String(n).padStart(2, '0');
+  return `${p2(h)}:${p2(m)}:${p2(s)},${String(r).padStart(3, '0')}`;
+}
+
+function buildSrt(segments) {
+  return segments
+    .map((seg, i) => `${i + 1}\n${fmtSrtTime(seg.start)} --> ${fmtSrtTime(seg.end)}\n${seg.text}`)
+    .join('\n\n') + '\n';
+}
+
+function subtitleFullText() {
+  const st = subtitleState;
+  if (!st) return '';
+  if (st.segments.length) return st.segments.map((s) => s.text).join('\n');
+  return st.text || '';
+}
+
+const TRANSCRIBE_ERROR_TEXT = {
+  transcribe_not_configured: '字幕功能还没开通，过段时间再来试。',
+  transcribe_quota: '今天的免费转写额度用完了，明天再试。',
+  transcribe_fetch_failed: '这个视频拉不下来或格式不接受，重新解析再试，或换一条。',
+  transcribe_too_large: '这个视频太大了（超过 50MB），转写不了。',
+  rate_limited: '这一小时提取太多次了，过会儿再试。',
+  forbidden_origin: '请在 EasyDownload 页面里使用提取字幕。',
+};
+
+async function runTranscribe() {
+  const st = subtitleState;
+  if (!st || st.loading) return;
+  st.loading = true;
+  transcribeBtn.disabled = true;
+  transcribeBtn.textContent = '转写中…';
+  subtitleSectionEl.hidden = false;
+  subtitleListEl.innerHTML = '';
+  subtitleMetaEl.hidden = true;
+  subtitleCopyBtn.hidden = true;
+  subtitleSrtBtn.hidden = true;
+  subtitleTxtBtn.hidden = true;
+  subtitleStatusEl.hidden = false;
+  subtitleStatusEl.textContent = '正在转写，长视频要等一会儿…';
+  try {
+    const res = await fetch('/api/transcribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: st.url }),
+    });
+    const data = await res.json().catch(() => null);
+    if (!subtitleState || subtitleState.seq !== st.seq) return;
+    if (!data || !data.ok) {
+      const code = data && data.errorCode;
+      throw new Error(TRANSCRIBE_ERROR_TEXT[code] || (data && data.error) || '转写失败了，稍后再试。');
+    }
+    st.text = data.text || '';
+    st.provider = data.provider || '';
+    st.segments = Array.isArray(data.segments) ? data.segments : [];
+    st.hasTimestamps = st.segments.some((seg) => typeof seg.start === 'number');
+    if (!st.segments.length && !st.text) {
+      subtitleStatusEl.hidden = false;
+      subtitleStatusEl.textContent = '没听清说话内容，这条视频可能没有人声。';
+      return;
+    }
+    st.segments.forEach((seg) => {
+      const row = document.createElement('div');
+      row.className = 'subtitle-row';
+      if (st.hasTimestamps && typeof seg.start === 'number') {
+        const time = document.createElement('span');
+        time.className = 'subtitle-time';
+        time.textContent = fmtDuration(seg.start);
+        row.appendChild(time);
+      }
+      const text = document.createElement('p');
+      text.className = 'subtitle-text';
+      text.textContent = seg.text;
+      row.appendChild(text);
+      subtitleListEl.appendChild(row);
+    });
+    if (!st.segments.length && st.text) {
+      const p = document.createElement('p');
+      p.className = 'subtitle-text subtitle-plain';
+      p.textContent = st.text;
+      subtitleListEl.appendChild(p);
+    }
+    subtitleMetaEl.hidden = false;
+    subtitleMetaEl.textContent =
+      `共 ${st.segments.length} 段` + (data.duration ? ` · 视频 ${fmtDuration(data.duration)}` : '') +
+      (st.provider === 'siliconflow' ? ' · 硅基流动转写 · 无时间戳' : '') +
+      ' · 机器转写，可能有个别错字或繁体';
+    subtitleStatusEl.hidden = true;
+    subtitleCopyBtn.hidden = false;
+    subtitleSrtBtn.hidden = !(st.segments.length && st.hasTimestamps);
+    subtitleTxtBtn.hidden = false;
+    transcribeBtn.textContent = '重新提取';
+  } catch (e) {
+    if (!subtitleState || subtitleState.seq !== st.seq) return;
+    subtitleStatusEl.hidden = false;
+    subtitleStatusEl.textContent =
+      (e && e.message ? e.message : '转写失败了，稍后再试。') + ' 点「提取字幕」可重试。';
+    transcribeBtn.textContent = '提取字幕';
+  } finally {
+    if (subtitleState && subtitleState.seq === st.seq) {
+      st.loading = false;
+      transcribeBtn.disabled = false;
+      if (transcribeBtn.textContent === '转写中…') transcribeBtn.textContent = '提取字幕';
+    }
+  }
+}
+
+transcribeBtn.addEventListener('click', runTranscribe);
+subtitleCopyBtn.addEventListener('click', () => {
+  const text = subtitleFullText();
+  if (!text) return;
+  navigator.clipboard.writeText(text).then(
+    () => showToast('已复制字幕全文', { ms: 1800 }),
+    () => showToast('复制失败，请长按字幕手动复制', { ms: 2600 })
+  );
+});
+subtitleSrtBtn.addEventListener('click', () => {
+  const st = subtitleState;
+  if (!st || !st.segments.length || !st.hasTimestamps) return;
+  const blob = new Blob([buildSrt(st.segments)], { type: 'text/plain;charset=utf-8' });
+  triggerBlobDownload(blob, '字幕.srt');
+  showToast('已下载 字幕.srt', { ms: 2200 });
+});
+subtitleTxtBtn.addEventListener('click', () => {
+  const text = subtitleFullText();
+  if (!text) return;
+  const blob = new Blob([text + '\n'], { type: 'text/plain;charset=utf-8' });
+  triggerBlobDownload(blob, '字幕.txt');
+  showToast('已下载 字幕.txt', { ms: 2200 });
 });
 
 function toggleCopyBody() {

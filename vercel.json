@@ -13,6 +13,9 @@
     "api/comments.js": {
       "maxDuration": 30
     },
+    "api/transcribe.js": {
+      "maxDuration": 60
+    },
     "api/zip.js": {
       "maxDuration": 60
     }

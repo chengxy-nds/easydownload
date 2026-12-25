@@ -1189,6 +1189,249 @@ async function main() {
     check('api/comments 非 GET 返回 405', rMethod._result().statusCode === 405);
   }
 
+  // ---------- 提取字幕 api/transcribe（硅基流动主 / Groq 备，mock fetch） ----------
+  {
+    const transcribeHandler = require('../api/transcribe');
+    const realFetch = global.fetch;
+    const realSfKey = process.env.SILICONFLOW_API_KEY;
+    const realGroqKey = process.env.GROQ_API_KEY;
+    const mkReq = (over) => Object.assign({
+      method: 'POST',
+      headers: { origin: 'https://easydownload.xiaofucode.com', 'x-forwarded-for': '1.2.3.4' },
+      body: { url: 'https://v.douyin.com/video.mp4' },
+      socket: { remoteAddress: '1.2.3.4' },
+    }, over || {});
+    const groqOk = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        text: ' 你好世界 第二句 ',
+        duration: 12.5,
+        segments: [
+          { start: 0, end: 2.34, text: ' 你好世界 ' },
+          { start: 2.34, end: 5, text: '第二句' },
+          { start: 5, end: 6, text: '  ' },
+        ],
+      }),
+      text: async () => '',
+    });
+    // 硅基流动通道的下载响应（视频直链）和转写响应
+    const downloadOk = (bytes) => async () => ({
+      ok: true,
+      status: 200,
+      headers: { get: (k) => (k === 'content-type' ? 'video/mp4' : k === 'content-length' ? String(bytes || 1024) : null) },
+      arrayBuffer: async () => new ArrayBuffer(bytes || 1024),
+      text: async () => '',
+    });
+    const sfOk = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ text: '<|zh|><|HAPPY|>你好世界。这是第二句！还有第三句；完了…', duration: 9 }),
+      text: async () => '',
+    });
+    const sfErr = (status) => async () => ({
+      ok: false, status, json: async () => ({}), text: async () => 'upstream error',
+    });
+    try {
+      // 硅基流动正常转写：下载直链 + multipart 上传 + 清洗标签 + 按标点切句、无时间戳
+      process.env.SILICONFLOW_API_KEY = 'sf-test-key';
+      delete process.env.GROQ_API_KEY;
+      transcribeHandler._resetRateLimit();
+      const sfCalls = [];
+      global.fetch = async (u, opts) => {
+        sfCalls.push({ u, opts });
+        return String(u).includes('siliconflow') ? sfOk() : downloadOk()();
+      };
+      const rSf = createMockRes();
+      await transcribeHandler(mkReq(), rSf);
+      const sfBody = rSf._result().jsonBody;
+      check(
+        'api/transcribe 硅基流动转写：清洗 <|..|> 标签、按标点切句、start/end 为 null、provider 标记',
+        rSf._result().statusCode === 200 && sfBody.ok === true && sfBody.provider === 'siliconflow' &&
+          sfBody.text === '你好世界。这是第二句！还有第三句；完了…' &&
+          sfBody.segments.length === 4 &&
+          sfBody.segments[0].text === '你好世界。' && sfBody.segments[0].start === null &&
+          sfBody.segments[3].text === '完了…' && sfBody.duration === 9,
+        JSON.stringify(sfBody)
+      );
+      const sfUpload = sfCalls.find((c) => String(c.u).includes('siliconflow'));
+      const sfFile = sfUpload && sfUpload.opts.body.get('file');
+      check(
+        'api/transcribe 硅基流动请求形态：.cn 域名 + Bearer + multipart file(video.mp4) + SenseVoiceSmall',
+        sfCalls.length === 2 && sfCalls[0].u === 'https://v.douyin.com/video.mp4' &&
+          sfUpload.u === 'https://api.siliconflow.cn/v1/audio/transcriptions' &&
+          sfUpload.opts.headers.Authorization === 'Bearer sf-test-key' &&
+          sfUpload.opts.body.get('model') === 'FunAudioLLM/SenseVoiceSmall' &&
+          sfFile && sfFile.name === 'video.mp4' && sfFile.type === 'video/mp4' && sfFile.size === 1024,
+        JSON.stringify(sfCalls.map((c) => c.u))
+      );
+
+      // 双通道优先级：两个 key 都有时走硅基流动，不调 Groq
+      process.env.GROQ_API_KEY = 'groq-test-key';
+      transcribeHandler._resetRateLimit();
+      const bothCalls = [];
+      global.fetch = async (u, opts) => {
+        bothCalls.push(String(u));
+        return String(u).includes('siliconflow') ? sfOk() : downloadOk()();
+      };
+      const rBoth = createMockRes();
+      await transcribeHandler(mkReq(), rBoth);
+      check(
+        'api/transcribe 双 key 时优先硅基流动',
+        rBoth._result().jsonBody.provider === 'siliconflow' &&
+          !bothCalls.some((u) => u.includes('groq.com')),
+        JSON.stringify(bothCalls)
+      );
+
+      // 硅基流动下载超限 / 下载失败
+      delete process.env.GROQ_API_KEY;
+      transcribeHandler._resetRateLimit();
+      global.fetch = async (u) => (String(u).includes('siliconflow') ? sfOk() : downloadOk(60 * 1024 * 1024)());
+      const rTooLarge = createMockRes();
+      await transcribeHandler(mkReq(), rTooLarge);
+      global.fetch = async () => { throw new Error('network down'); };
+      const rDlFail = createMockRes();
+      await transcribeHandler(mkReq(), rDlFail);
+      check(
+        'api/transcribe 硅基流动下载超 50MB 返回 transcribe_too_large，下载失败返回 transcribe_fetch_failed',
+        rTooLarge._result().statusCode === 413 &&
+          rTooLarge._result().jsonBody.errorCode === 'transcribe_too_large' &&
+          rDlFail._result().jsonBody.errorCode === 'transcribe_fetch_failed',
+        JSON.stringify([rTooLarge._result().jsonBody, rDlFail._result().jsonBody])
+      );
+
+      // 硅基流动错误映射：400 格式 / 401 key 或实名 / 429 额度
+      transcribeHandler._resetRateLimit();
+      const sfErrFetch = (status) => async (u) =>
+        (String(u).includes('siliconflow') ? sfErr(status)() : downloadOk()());
+      global.fetch = sfErrFetch(400);
+      const rSf400 = createMockRes();
+      await transcribeHandler(mkReq(), rSf400);
+      global.fetch = sfErrFetch(401);
+      const rSf401 = createMockRes();
+      await transcribeHandler(mkReq(), rSf401);
+      global.fetch = sfErrFetch(429);
+      const rSf429 = createMockRes();
+      await transcribeHandler(mkReq(), rSf429);
+      check(
+        'api/transcribe 硅基流动 400/401/429 映射 fetch_failed/not_configured/quota',
+        rSf400._result().jsonBody.errorCode === 'transcribe_fetch_failed' &&
+          rSf401._result().jsonBody.errorCode === 'transcribe_not_configured' &&
+          rSf429._result().jsonBody.errorCode === 'transcribe_quota',
+        JSON.stringify([rSf400._result().jsonBody, rSf401._result().jsonBody, rSf429._result().jsonBody])
+      );
+
+      // Groq 备用通道：只有 GROQ_API_KEY 时走 Groq，带时间戳
+      delete process.env.SILICONFLOW_API_KEY;
+      process.env.GROQ_API_KEY = 'test-key';
+      transcribeHandler._resetRateLimit();
+      let groqCall = null;
+      global.fetch = async (u, opts) => { groqCall = { u, opts }; return groqOk(); };
+      const rOk = createMockRes();
+      await transcribeHandler(mkReq(), rOk);
+      const okBody = rOk._result().jsonBody;
+      check(
+        'api/transcribe Groq 备用通道归一化（去空段、trim、duration、provider）',
+        rOk._result().statusCode === 200 && okBody.ok === true && okBody.provider === 'groq' &&
+          okBody.text === '你好世界 第二句' && okBody.duration === 12.5 &&
+          okBody.segments.length === 2 && okBody.segments[0].text === '你好世界' &&
+          okBody.segments[1].start === 2.34,
+        JSON.stringify(okBody)
+      );
+      check(
+        'api/transcribe 调 Groq 用 url 直链 + Bearer + verbose_json 分段时间戳',
+        groqCall && groqCall.u === 'https://api.groq.com/openai/v1/audio/transcriptions' &&
+          groqCall.opts.headers.Authorization === 'Bearer test-key' &&
+          groqCall.opts.body.get('url') === 'https://v.douyin.com/video.mp4' &&
+          groqCall.opts.body.get('model') === 'whisper-large-v3' &&
+          groqCall.opts.body.get('language') === 'zh' &&
+          groqCall.opts.body.get('response_format') === 'verbose_json' &&
+          groqCall.opts.body.get('timestamp_granularities[]') === 'segment',
+        groqCall ? String(groqCall.u) : 'no call'
+      );
+
+      // 两个 key 都没配：明确 not_configured，不发请求
+      delete process.env.GROQ_API_KEY;
+      transcribeHandler._resetRateLimit();
+      let fetchCalls = 0;
+      global.fetch = async () => { fetchCalls++; return groqOk(); };
+      const rNoKey = createMockRes();
+      await transcribeHandler(mkReq(), rNoKey);
+      check(
+        'api/transcribe 双 key 都没配返回 transcribe_not_configured 且不发请求',
+        rNoKey._result().statusCode === 503 &&
+          rNoKey._result().jsonBody.errorCode === 'transcribe_not_configured' && fetchCalls === 0,
+        JSON.stringify(rNoKey._result().jsonBody)
+      );
+
+      // Origin 防护：无 origin / 外站 origin 都拒绝，本地放行（硅基流动通道）
+      process.env.SILICONFLOW_API_KEY = 'sf-test-key';
+      transcribeHandler._resetRateLimit();
+      global.fetch = async (u) => (String(u).includes('siliconflow') ? sfOk() : downloadOk()());
+      const rNoOrigin = createMockRes();
+      await transcribeHandler(mkReq({ headers: { 'x-forwarded-for': '1.2.3.4' } }), rNoOrigin);
+      const rForeign = createMockRes();
+      await transcribeHandler(mkReq({
+        headers: { origin: 'https://evil.example.com', 'x-forwarded-for': '1.2.3.4' },
+      }), rForeign);
+      const rLocal = createMockRes();
+      await transcribeHandler(mkReq({
+        headers: { referer: 'http://localhost:3000/', 'x-forwarded-for': '1.2.3.5' },
+      }), rLocal);
+      check(
+        'api/transcribe 无/外站 Origin 返回 403 forbidden_origin，本地开发放行',
+        rNoOrigin._result().statusCode === 403 &&
+          rNoOrigin._result().jsonBody.errorCode === 'forbidden_origin' &&
+          rForeign._result().statusCode === 403 &&
+          rLocal._result().statusCode === 200,
+        JSON.stringify([rNoOrigin._result(), rForeign._result(), rLocal._result().statusCode])
+      );
+
+      // 参数校验：http / 缺 url / 非 POST
+      transcribeHandler._resetRateLimit();
+      const rHttp = createMockRes();
+      await transcribeHandler(mkReq({ body: { url: 'http://example.com/v.mp4' } }), rHttp);
+      const rMissing = createMockRes();
+      await transcribeHandler(mkReq({ body: {} }), rMissing);
+      const rGet = createMockRes();
+      await transcribeHandler(mkReq({ method: 'GET' }), rGet);
+      check(
+        'api/transcribe 参数校验：http/缺 url 返回 400 bad_params，非 POST 返回 405',
+        rHttp._result().statusCode === 400 && rHttp._result().jsonBody.errorCode === 'bad_params' &&
+          rMissing._result().statusCode === 400 && rGet._result().statusCode === 405,
+        JSON.stringify([rHttp._result().jsonBody, rMissing._result().jsonBody, rGet._result().statusCode])
+      );
+
+      // IP 限流：同 IP 一小时 20 次，第 21 次 429 且不再下载/转写
+      transcribeHandler._resetRateLimit();
+      let okCalls = 0;
+      global.fetch = async (u) => {
+        okCalls++;
+        return String(u).includes('siliconflow') ? sfOk() : downloadOk()();
+      };
+      let lastStatus = 0;
+      for (let i = 0; i < 21; i++) {
+        const r = createMockRes();
+        await transcribeHandler(mkReq(), r);
+        lastStatus = r._result().statusCode;
+        if (i === 20) {
+          check(
+            'api/transcribe 同 IP 第 21 次返回 429 rate_limited 且不再调上游',
+            lastStatus === 429 && r._result().jsonBody.errorCode === 'rate_limited' && okCalls === 40,
+            JSON.stringify({ lastStatus, okCalls })
+          );
+        }
+      }
+    } finally {
+      global.fetch = realFetch;
+      if (realSfKey === undefined) delete process.env.SILICONFLOW_API_KEY;
+      else process.env.SILICONFLOW_API_KEY = realSfKey;
+      if (realGroqKey === undefined) delete process.env.GROQ_API_KEY;
+      else process.env.GROQ_API_KEY = realGroqKey;
+      transcribeHandler._resetRateLimit();
+    }
+  }
+
   console.log('---');
   console.log('通过 ' + passes + ' 项，失败 ' + failures + ' 项');
   process.exit(failures ? 1 : 0);

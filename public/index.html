@@ -37,7 +37,7 @@
   </script>
   <link rel="icon" type="image/svg+xml" href="/logo-mark.svg">
   <link rel="apple-touch-icon" href="/logo-mark.svg">
-  <link rel="stylesheet" href="/styles.css?v=f08640dd">
+  <link rel="stylesheet" href="/styles.css?v=8aeab89d">
   <link rel="stylesheet" href="/gooey-nav.css">
   <link rel="stylesheet" href="/star-border.css">
   <link rel="stylesheet" href="/specular-button.css">
@@ -224,6 +224,7 @@
               <button id="dlVideoBtn" class="btn-soft video-primary primary-soft" type="button">下载视频</button>
               <button id="dlAudioBtn" class="btn-soft video-side" type="button" hidden>音频</button>
               <button id="dlVideoCoverBtn" class="btn-soft video-side" type="button" hidden>封面</button>
+              <button id="transcribeBtn" class="btn-soft video-side" type="button" hidden>提取字幕</button>
             </div>
             <p id="videoNote" class="hint" hidden></p>
             <p id="videoShareHint" class="hint" hidden>点“下载视频”后，在分享页选“存储视频”，直接存到相册</p>
@@ -270,7 +271,22 @@
             </div>
           </div>
 
-          <!-- 4. 抖音评论区（仅抖音解析结果显示，app.js 分页加载） -->
+          <!-- 4. 字幕卡（视频结果点「提取字幕」后出现，app.js 转写渲染） -->
+          <div id="subtitleSection" class="card-surface subtitle-card" hidden>
+            <div class="card-head subtitle-head">
+              <span class="card-title">字幕</span>
+              <div class="subtitle-actions">
+                <button id="subtitleCopyBtn" class="pill-action primary-soft" type="button" hidden>复制全文</button>
+                <button id="subtitleSrtBtn" class="pill-action" type="button" hidden>下载 .srt</button>
+                <button id="subtitleTxtBtn" class="pill-action" type="button" hidden>下载 .txt</button>
+              </div>
+            </div>
+            <p id="subtitleMeta" class="subtitle-meta" hidden></p>
+            <div id="subtitleList" class="subtitle-list"></div>
+            <p id="subtitleStatus" class="hint subtitle-status" hidden></p>
+          </div>
+
+          <!-- 5. 抖音评论区（仅抖音解析结果显示，app.js 分页加载） -->
           <div id="commentSection" class="card-surface comment-card" hidden>
             <div class="card-head comment-head">
               <span id="commentTitle" class="card-title">评论</span>
@@ -496,7 +512,7 @@
   <script src="/gooey-nav.js"></script>
   <script src="/star-border.js"></script>
   <script src="/specular-button.js"></script>
-  <script src="/app.js?v=c8d41f20"></script>
+  <script src="/app.js?v=b444d8bc"></script>
 </body>
 
 </html>
