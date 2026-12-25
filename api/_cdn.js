@@ -127,6 +127,11 @@ const PLATFORM_CDN = [
     referer: 'https://share.kwaiying.com/',
     suffixes: ['wsukwai.com'],
   },
+  {
+    // 微信视频号：视频/封面 finder.video.qq.com，头像 wx.qlogo.cn
+    referer: 'https://channels.weixin.qq.com/',
+    suffixes: ['finder.video.qq.com', 'wx.qlogo.cn'],
+  },
 ];
 
 const ALLOWED_SUFFIXES = PLATFORM_CDN.reduce((acc, g) => acc.concat(g.suffixes), []);

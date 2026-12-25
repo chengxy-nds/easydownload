@@ -31,6 +31,7 @@ const PLATFORM_META = {
   meipai: { name: '美拍', mono: '拍', monoClass: 'mono-meipai', icon: 'picon-22' },
   peiyinxiu: { name: '配音秀', mono: '配', monoClass: 'mono-peiyinxiu', icon: 'picon-23' },
   kuaiying: { name: '快影', mono: '快', monoClass: 'mono-kuaiying', icon: 'picon-24' },
+  channels: { name: '视频号', mono: '视', monoClass: 'mono-channels', icon: 'picon-25' },
 };
 
 function platformMeta(p) {

@@ -2538,6 +2538,13 @@ async function main() {
     JSON.stringify(fbFlow)
   );
 
+  // 微信视频号：核心只识别（channels_needs_server），小程序走 Vercel 兜底，媒体走中转
+  check('视频号 sph 短链识别为 channels', parse.detectPlatform('https://weixin.qq.com/sph/ADEJYAlc7w') === 'channels');
+  const chDirect = await parse.parseNote('https://weixin.qq.com/sph/ADEJYAlc7w');
+  check('视频号直连返回 channels_needs_server 触发兜底', !!chDirect && chDirect.ok === false && chDirect.errorCode === 'channels_needs_server', JSON.stringify(chDirect));
+  check('视频号媒体走 /api/file 中转', parse.PROXIED_PLATFORMS.channels === true && parse.normalizeMediaUrl('https://finder.video.qq.com/251/20302/stodownload?encfilekey=v', true).indexOf('/api/file?url=') !== -1);
+  check('视频号解密代理地址不套第二层中转', parse.normalizeMediaUrl('https://easydownload.xiaofucode.com/api/channels-file?url=x&dk=1', true) === 'https://easydownload.xiaofucode.com/api/channels-file?url=x&dk=1');
+
   const badLink = await parse.parseNote('https://www.baidu.com/s?wd=test');
   check('非小红书/抖音/快手/哔哩哔哩链接返回 bad_link', !!badLink && badLink.ok === false && badLink.errorCode === 'bad_link');
   const emptyInput = await parse.parseNote('   ');

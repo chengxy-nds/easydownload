@@ -6150,10 +6150,13 @@ async function parseTikTok(inputUrl) {
   };
 }
 
-// ---------- 微信视频号（显式诚实说明不支持） ----------
+// ---------- 微信视频号（服务端解析：免费代理优先、元宝 cookie 兜底） ----------
 
 function isWeixinChannelsUrl(url) {
-  return hostMatches(url, PLATFORM_HOSTS.channels);
+  const u = String(url || '');
+  if (hostMatches(u, PLATFORM_HOSTS.channels)) return true;
+  // 分享短链 weixin.qq.com/sph/<id>；只认 /sph/ 路径，别误伤 mp.weixin.qq.com 公众号
+  return /^(?:https?:\/\/)?weixin\.qq\.com\/sph\/[A-Za-z0-9_-]+/i.test(u.trim());
 }
 
 // ---------- 入口 ----------
@@ -6205,10 +6208,12 @@ async function parseNote(input) {
     };
   }
   if (target === 'channels') {
+    // 视频号解析要走服务端（代理/元宝 cookie 不能下发客户端），
+    // 共享核心只识别，小程序靠这个错误码走 Vercel 兜底。
     return {
       ok: false,
-      errorCode: 'channels_unsupported',
-      error: '微信视频号不支持网页/小程序链接解析：视频号无公开外部链接且视频流为客户端加密，需要桌面端本地代理抓包解密，当前工具无法实现。',
+      errorCode: 'channels_needs_server',
+      error: '视频号需要服务器解析，请通过网页版解析。',
     };
   }
   if (target === 'jianying') {

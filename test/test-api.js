@@ -491,14 +491,109 @@ async function main() {
     platform: 'web',
   });
 
-  // 微信视频号校验
+  // 微信视频号校验（服务端解析：免费代理优先、元宝 cookie 兜底）
   check('detectPlatform 识别微信视频号域名', intlCore.detectPlatform('https://channels.weixin.qq.com/platform/post/123') === 'channels');
-  const chRes = await intlCore.parseNote('https://finder.video.qq.com/251/20302/stodownload?encfilekey=abc');
-  check('微信视频号诚实返回 channels_unsupported', chRes.ok === false && chRes.errorCode === 'channels_unsupported', JSON.stringify(chRes));
+  check('detectPlatform 识别视频号分享短链 sph', intlCore.detectPlatform('https://weixin.qq.com/sph/ADEJYAlc7w') === 'channels');
+  check('detectPlatform 不误伤公众号 mp.weixin.qq.com', intlCore.detectPlatform('https://mp.weixin.qq.com/s/abc123') !== 'channels');
+  const chRes = await intlCore.parseNote('https://weixin.qq.com/sph/ADEJYAlc7w');
+  check('共享核心对视频号返回 channels_needs_server（小程序走 Vercel 兜底）', chRes.ok === false && chRes.errorCode === 'channels_needs_server', JSON.stringify(chRes));
   {
-    const rCh = createMockRes();
-    await parseHandler({ method: 'POST', body: { input: 'https://channels.weixin.qq.com/platform/post/123' } }, rCh);
-    check('api/parse 对视频号返回 200 + channels_unsupported', rCh._result().statusCode === 200 && rCh._result().jsonBody.errorCode === 'channels_unsupported');
+    // api/parse 拦截视频号并走代理（stub 全局 fetch，不发真实请求）
+    const realFetch = global.fetch;
+    global.fetch = async (url) => {
+      const u = String(url);
+      if (u.indexOf('api.aiys.net') !== -1) {
+        return {
+          ok: true, status: 200,
+          headers: { get: () => null },
+          json: async () => ({ code: 200, msg: '解析成功', data: {
+            title: '标题文案', desc: '标题文案', cover: 'https://finder.video.qq.com/251/20304/stodownload?encfilekey=c',
+            url: 'https://finder.video.qq.com/251/20302/stodownload?encfilekey=v', quality: '高清', duration: 30,
+            author: { name: '作者', id: '', avatar: 'https://wx.qlogo.cn/finderhead/x' }, images: [],
+          } }),
+        };
+      }
+      // probeEncrypted 的 Range 探测
+      return { ok: true, status: 206, headers: { get: (k) => (k === 'x-encflag' ? '0' : null) }, body: null };
+    };
+    try {
+      const rCh = createMockRes();
+      await parseHandler({ method: 'POST', body: { input: 'https://weixin.qq.com/sph/ADEJYAlc7w' } }, rCh);
+      const jb = rCh._result().jsonBody;
+      check('api/parse 视频号代理解析成功', rCh._result().statusCode === 200 && jb.ok === true && jb.platform === 'channels' && jb.video.url.indexOf('finder.video.qq.com') !== -1 && jb.author.name === '作者', JSON.stringify(jb));
+    } finally {
+      global.fetch = realFetch;
+    }
+  }
+  {
+    // channels 模块：代理失败 -> 元宝兜底；加密 -> channels-file 解密代理地址；无 cookie 降级报错
+    const { parseChannels } = require('../api/lib/channels');
+    const jsonRes = (obj, status) => ({ ok: (status || 200) < 300, status: status || 200, headers: { get: () => null }, json: async () => obj });
+    const yuanbaoFetch = (feedInfo) => async (url, opts) => {
+      const u = String(url);
+      if (u.indexOf('api.aiys.net') !== -1) return jsonRes({ code: 500, msg: '挂了' }, 500);
+      if (u.indexOf('yuanbao.tencent.com') !== -1) {
+        check('元宝兜底带 env cookie 且 body 含 type/scene', !!(opts && opts.headers && opts.headers.Cookie === 'hy_user=x; hy_token=y') && JSON.parse(opts.body).type === 'video_channel_url' && JSON.parse(opts.body).scene === 1);
+        return jsonRes({ data: { playable_url: 'https://channels.weixin.qq.com/finder-preview/pages/feed?token=tok123&eid=eid456', wx_export_id: 'eid456' } });
+      }
+      if (u.indexOf('get_feed_info') !== -1) {
+        const b = JSON.parse(opts.body);
+        check('get_feed_info 带 generalToken+exportId', b.baseReq.generalToken === 'tok123' && b.exportId === 'eid456');
+        return jsonRes({ data: { feedInfo } });
+      }
+      throw new Error('unexpected channels mock url: ' + u);
+    };
+    const plain = await parseChannels('https://weixin.qq.com/sph/ADEJYAlc7w', {
+      fetchImpl: yuanbaoFetch({ videoUrl: 'https://finder.video.qq.com/251/20302/stodownload?encfilekey=v&token=t', decodeKey: 0, description: '兜底文案', nickname: '兜底作者' }),
+      env: { YUANBAO_COOKIE: 'hy_user=x; hy_token=y' },
+    });
+    check('代理失败走元宝兜底拿到直链', plain.ok === true && plain.video.url.indexOf('encfilekey=v') !== -1 && plain.author.name === '兜底作者', JSON.stringify(plain));
+    const enc = await parseChannels('https://weixin.qq.com/sph/ADEJYAlc7w', {
+      fetchImpl: yuanbaoFetch({ videoUrl: 'https://finder.video.qq.com/251/20302/stodownload?encfilekey=v', decodeKey: 1233185028, description: '加密文案' }),
+      env: { YUANBAO_COOKIE: 'hy_user=x; hy_token=y' },
+    });
+    check('加密视频改写成 channels-file 解密代理', enc.ok === true && enc.video.url.indexOf('/api/channels-file?url=') !== -1 && enc.video.url.indexOf('dk=1233185028') !== -1, JSON.stringify(enc));
+    const noCookie = await parseChannels('https://weixin.qq.com/sph/ADEJYAlc7w', {
+      fetchImpl: async () => jsonRes({ code: 500 }, 500),
+      env: {},
+    });
+    check('代理挂且无 cookie 时如实报错不编造', noCookie.ok === false && noCookie.errorCode === 'channels_error', JSON.stringify(noCookie));
+    const encNoCookie = await parseChannels('https://weixin.qq.com/sph/ADEJYAlc7w', {
+      fetchImpl: async (url) => {
+        if (String(url).indexOf('api.aiys.net') !== -1) {
+          return jsonRes({ code: 200, data: { desc: 'x', url: 'https://finder.video.qq.com/251/20302/stodownload?encfilekey=v', author: {}, images: [] } });
+        }
+        return { ok: true, status: 206, headers: { get: (k) => (k === 'x-encflag' ? '1' : null) }, body: null };
+      },
+      env: {},
+    });
+    check('代理返回加密视频且无 cookie 时明确提示解不开', encNoCookie.ok === false && encNoCookie.errorCode === 'channels_encrypted', JSON.stringify(encNoCookie));
+  }
+  {
+    // ISAAC64 回归向量 + channels-file 解密往返
+    const cf = require('../api/channels-file')._internals;
+    const ks = cf.isaacKeystream(1233185028, 131072);
+    check('ISAAC64 密钥流命中公开回归向量', ks.slice(0, 64).toString('hex') === '59cd728cbf3e0f6c525f36b3079a51cd606cd7f9af2b30dccf6decbccc7563fa14ffc4254d415520fc6bf0c68bb14b086b34d0cab535aa463c05a027ba8e7770');
+    const plainBuf = Buffer.alloc(200000, 7);
+    plainBuf.write('ftypisom', 4, 'ascii');
+    const cipher = Buffer.from(plainBuf);
+    cf.decryptChunk(cipher, ks, 0); // XOR 自反：明文加密
+    check('加密后文件头不再是 ftyp', cipher.slice(4, 12).toString('ascii') !== 'ftypisom');
+    const rCf = createMockRes();
+    await cf.handle(
+      { method: 'GET', query: { url: 'https://finder.video.qq.com/251/20302/stodownload?encfilekey=v', dk: '1233185028', mode: 'inline' }, headers: {} },
+      rCf,
+      { fetchImpl: async () => ({
+          ok: true, status: 200,
+          headers: { get: (k) => (k === 'content-length' ? String(cipher.length) : null) },
+          body: { getReader: () => { let sent = false; return { read: async () => { if (sent) return { done: true }; sent = true; return { done: false, value: new Uint8Array(cipher) }; } }; } },
+        }) }
+    );
+    const outBuf = rCf._result().body;
+    check('channels-file 解密还原明文（含 128KiB 后原样透传）', outBuf.equals(plainBuf), 'len=' + outBuf.length);
+    const rBad = createMockRes();
+    await cf.handle({ method: 'GET', query: { url: 'https://evil.example.com/x.mp4', dk: '1' }, headers: {} }, rBad, { fetchImpl: async () => { throw new Error('should not fetch'); } });
+    check('channels-file 拒绝非 finder 域名', rBad._result().statusCode === 400);
   }
 
   // X (Twitter) 校验

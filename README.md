@@ -177,3 +177,4 @@ npm test
 - **时效直链**：B 站 `playurl` 直链带临时签名（约 25 分钟过期），历史记录重新打开该条目时会自动重新解析刷新直链。
 - **仅文本仓库约束**：本仓库仅存放文本源码与纯文本内联 SVG/CSS，不提交二进制图片资产。
 - **提取字幕**：视频结果可提取字幕文案，走硅基流动 SenseVoiceSmall（免费，无时间戳），需在 Vercel 环境变量配置 `SILICONFLOW_API_KEY`；可选配 `GROQ_API_KEY` 作备用通道（Whisper，带分段时间戳）。未配置时接口返回 `transcribe_not_configured`。
+- **微信视频号**：免费代理优先解析；可选配 Vercel 环境变量 `YUANBAO_COOKIE`（腾讯元宝网页版登录 cookie）作兜底，代理失效或视频加密时走元宝通道，加密视频经 `/api/channels-file` 做 ISAAC64 解密后下载。未配置时只走代理。

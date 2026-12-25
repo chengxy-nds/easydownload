@@ -9,7 +9,7 @@ function detectInputPlatform(text) {
   const urls = String(text || '').match(/(?:https?:\/\/|[a-z0-9-]+\.[a-z]{2,}\/)[^\s"'<>，。；！？、）】》]*/gi) || [];
   for (let i = 0; i < urls.length; i++) {
     const plat = parse.detectPlatform(urls[i]);
-    if (plat && plat !== 'channels') {
+    if (plat) {
       return { icon: history.platformMeta(plat).icon };
     }
   }

@@ -92,7 +92,7 @@ async function parseViaVercel(input) {
 async function parseWithFallback(input) {
   const direct = await core.parseNote(input);
   if (direct.ok) return { result: direct, via: 'direct' };
-  if (direct.errorCode === 'channels_unsupported' || direct.errorCode === 'bad_input') {
+  if (direct.errorCode === 'bad_input') {
     return { result: direct, via: 'none', directError: direct.error };
   }
   let fb = null;
@@ -108,13 +108,15 @@ async function parseWithFallback(input) {
 // 海外平台（X / Instagram / Reddit / TikTok）CDN 在国内受限且子域名多，统一走 Vercel /api/file 中转。
 // 好看视频、皮皮搞笑的视频 CDN 子域名也不固定（vd*.bdstatic.com、video01/video03.szsttkj.com），
 // 小程序白名单不支持通配符，同样走中转；微视、最右的 CDN 域名固定，直连即可。
-const PROXIED_PLATFORMS = { x: true, twitter: true, instagram: true, reddit: true, tiktok: true, haokan: true, pipigx: true, cctv: true, yangshipin: true, lishipin: true, pindao: true, oasis: true, meipai: true, peiyinxiu: true };
+const PROXIED_PLATFORMS = { x: true, twitter: true, instagram: true, reddit: true, tiktok: true, haokan: true, pipigx: true, cctv: true, yangshipin: true, lishipin: true, pindao: true, oasis: true, meipai: true, peiyinxiu: true, channels: true };
 
 function normalizeMediaUrl(url, forceProxy) {
   if (!url || !/^https?:\/\//i.test(url)) return url;
   const httpsUrl = url.replace(/^http:\/\//i, 'https://');
   const base = getVercelFileUrl();
   if (httpsUrl.indexOf(base) === 0) return httpsUrl;
+  // 视频号加密视频的解密代理地址本身就是本站接口，别再套一层 /api/file
+  if (httpsUrl.indexOf('/api/channels-file') !== -1) return httpsUrl;
   // sns-img-al.xhscdn.com 校验 Referer，小程序直连/预览会 403，改走中转补 Referer
   const needsRefererProxy = /^https:\/\/sns-img-al\.xhscdn\.com\//i.test(httpsUrl);
   if (forceProxy || needsRefererProxy) {

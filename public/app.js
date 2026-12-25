@@ -257,6 +257,7 @@ const PLATFORM_META = {
   meipai: { name: '美拍', icon: 'picon-22' },
   peiyinxiu: { name: '配音秀', icon: 'picon-23' },
   kuaiying: { name: '快影', icon: 'picon-24' },
+  channels: { name: '视频号', icon: 'picon-25' },
 };
 
 function platformMeta(p) {
@@ -295,6 +296,7 @@ const PLATFORM_HOST_RULES = [
   ['meipai', ['meipai.com']],
   ['peiyinxiu', ['peiyinxiu.com']],
   ['kuaiying', ['share.kwaiying.com']],
+  ['channels', ['channels.weixin.qq.com', 'weixin.qq.com']],
   ['weibo', ['weibo.com', 'weibo.cn', 't.cn']],
 ];
 
@@ -438,6 +440,12 @@ function hideToast() {
 }
 
 function fileUrl(url, filename, mode) {
+  // 视频号加密视频的解密代理地址本身就是本站接口，别再套一层 /api/file
+  if (String(url || '').indexOf('/api/channels-file') !== -1) {
+    return url +
+      (filename ? `&filename=${encodeURIComponent(filename)}` : '') +
+      (mode ? `&mode=${encodeURIComponent(mode)}` : '');
+  }
   return `/api/file?url=${encodeURIComponent(url)}` +
     (filename ? `&filename=${encodeURIComponent(filename)}` : '') +
     (mode ? `&mode=${encodeURIComponent(mode)}` : '');

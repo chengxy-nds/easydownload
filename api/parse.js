@@ -58,6 +58,21 @@ module.exports = async function handler(req, res) {
       });
     }
   }
+  // 微信视频号：免费代理优先、元宝 cookie 兜底，都只能在服务端跑
+  // （cookie 不能下发客户端），共享核心只负责识别。
+  if (/weixin\.qq\.com\/sph\/|channels\.weixin\.qq\.com\//i.test(input)) {
+    try {
+      const { parseChannels } = require('./lib/channels');
+      const result = await parseChannels(input);
+      return res.status(200).json(result);
+    } catch (e) {
+      return res.status(200).json({
+        ok: false,
+        errorCode: 'channels_error',
+        error: '视频号解析失败，稍后再试一次。',
+      });
+    }
+  }
   const result = await core.parseNote(input);
   if (!result.ok && (result.errorCode === 'bad_input' || result.errorCode === 'bad_link')) {
     return res.status(400).json(result);

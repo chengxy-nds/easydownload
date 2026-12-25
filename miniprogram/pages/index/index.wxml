@@ -4,7 +4,7 @@
     <view class="hero-main">
       <text class="hero-label">支持平台</text>
       <view class="kpi-value">
-        <text class="kpi-num">24</text>
+        <text class="kpi-num">25</text>
         <text class="kpi-unit">平台</text>
       </view>
     </view>
@@ -33,6 +33,7 @@
       <view class="picon picon-22"></view>
       <view class="picon picon-23"></view>
       <view class="picon picon-24"></view>
+      <view class="picon picon-25"></view>
     </view>
   </view>
 

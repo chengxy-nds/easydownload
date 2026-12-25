@@ -18,6 +18,9 @@
     },
     "api/zip.js": {
       "maxDuration": 60
+    },
+    "api/channels-file.js": {
+      "maxDuration": 60
     }
   },
   "headers": [

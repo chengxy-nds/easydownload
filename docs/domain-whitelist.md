@@ -61,7 +61,7 @@
 | `web-v01.izuiyou.com` | 最右视频 |
 | `web-f01.izuiyou.com` | 最右封面 |
 
-> 好看视频、皮皮搞笑的视频 CDN 子域名不固定（`vd*.bdstatic.com`、`video01/video03.szsttkj.com`），小程序白名单不支持通配符，所以这两个平台在小程序里走 Vercel `/api/file` 中转（已在 `miniprogram/utils/parse.js` 的 `PROXIED_PLATFORMS` 里），不用加下载域名。央视、央视频同理（`vod.cntv.cdn20.com`、`mp4outplaycloud-cdn.ysp.cctv.cn` 及封面 `p*.img.cctvpic.com`），也走 `/api/file` 中转。腾讯频道同理（视频 `qchannelvideo.photo.qq.com` + 封面 `channel.qpic.cn` / `channelgz.photo.store.qq.com` 按帖子轮换），也走 `/api/file` 中转。绿洲同理（视频 `oasis.video.weibocdn.com` 会 302 到 `aliproxy.video.weibocdn.com`），也走 `/api/file` 中转。美拍同理（视频 `mvvideo*` / 签名地址 `mvvideoshare*` / 封面 `mvimg*` 均为编号子域名），也走 `/api/file` 中转。配音秀同理（视频 `video*` / 封面 `img*` 编号按作品轮换），也走 `/api/file` 中转；且合并接口必须带 Referer，小程序端不能设 Referer，走 Vercel 兜底解析。
+> 好看视频、皮皮搞笑的视频 CDN 子域名不固定（`vd*.bdstatic.com`、`video01/video03.szsttkj.com`），小程序白名单不支持通配符，所以这两个平台在小程序里走 Vercel `/api/file` 中转（已在 `miniprogram/utils/parse.js` 的 `PROXIED_PLATFORMS` 里），不用加下载域名。央视、央视频同理（`vod.cntv.cdn20.com`、`mp4outplaycloud-cdn.ysp.cctv.cn` 及封面 `p*.img.cctvpic.com`），也走 `/api/file` 中转。腾讯频道同理（视频 `qchannelvideo.photo.qq.com` + 封面 `channel.qpic.cn` / `channelgz.photo.store.qq.com` 按帖子轮换），也走 `/api/file` 中转。绿洲同理（视频 `oasis.video.weibocdn.com` 会 302 到 `aliproxy.video.weibocdn.com`），也走 `/api/file` 中转。美拍同理（视频 `mvvideo*` / 签名地址 `mvvideoshare*` / 封面 `mvimg*` 均为编号子域名），也走 `/api/file` 中转。配音秀同理（视频 `video*` / 封面 `img*` 编号按作品轮换），也走 `/api/file` 中转；且合并接口必须带 Referer，小程序端不能设 Referer，走 Vercel 兜底解析。微信视频号同理：解析只能在服务端跑（免费代理优先、元宝 cookie 兜底），小程序走 Vercel `/api/parse`，媒体走 `/api/file` 中转，加密视频走 `/api/channels-file` 解密代理，不用新增小程序白名单域名。
 
 ## 三、网页 `/api/file` 代理白名单（代码 `api/_cdn.js`）
 
@@ -93,6 +93,7 @@
 | 美拍 | `https://www.meipai.com/` | `meitudata.com`（视频 `mvvideo*` / 签名地址 `mvvideoshare*` / 封面 `mvimg*` / 头像 `maavatar*`）、`meitubase.com`（`cracl` 中转） |
 | 配音秀 | `https://peiyinxiu.com/` | `peiyinxiu.com`（视频 `video*` / 封面 `img*`，编号按作品轮换） |
 | 快影 | `https://share.kwaiying.com/` | `ali-ky.video.yximgs.com`（视频）、`ali-ky.static.yximgs.com`（封面）、`p4-ky.wsukwai.com` / `p5-ky.wsukwai.com`（头像/备用封面） |
+| 微信视频号 | `https://channels.weixin.qq.com/` | `finder.video.qq.com`（视频/封面）、`wx.qlogo.cn`（头像） |
 
 ## 待办
 
